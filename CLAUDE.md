@@ -2963,6 +2963,7 @@ nettoie — sans quoi un retour en arrière se cacherait sous une marge.
 | `staging` | `devoptiq-staging` | `devoptiq_sandbox` | **Bac à sable Maël + Claude.** On y développe sans pression, on pousse quand une nouveauté est finie. |
 | `nouveau-point` | `devoptiq` | `neondb` | **Version officielle interne AFDEC.** On n'y pousse que du fini. |
 | `optiqfluent-staging` | `optiqfluent-staging` | `optiqfluent_pilot` | **Pilote ARaymond (Inde).** On n'y touche pas ; les correctifs partent le soir (nuit là-bas). |
+| `demo-optiq` | `devoptiq-demo` | Base démo (vide) | **DEMO OPTIQ.** Ne porte aucun code propre : elle suit `staging`. Base nue — deux comptes admin, aucune carto. |
 
 - ⚠️ **`nouveau-point`, pas `main`.** C'est cette branche qui alimente le service
   `devoptiq` (vérifié dans la console Cloud Run). `main` n'a pas bougé depuis mai.
@@ -2979,6 +2980,103 @@ nettoie — sans quoi un retour en arrière se cacherait sous une marge.
   en arrière. Son déclenchement automatique est retiré — il reste lançable à la main,
   dans le même groupe `concurrency` que `deploy-officielle.yml` pour que les deux ne
   déploient jamais en même temps.
+
+### DEMO OPTIQ — une quatrième instance, sur une base NUE (2026-11-28)
+
+Pour montrer le produit. Les trois autres instances portent des données de
+travail : on ne peut pas ouvrir staging devant quelqu'un qui découvre l'outil
+sans lui montrer les cartos d'AFDEC, et la carto FluidClip du pilote encore
+moins. La démo part donc de l'écran que verra l'informatique d'un client le
+jour de l'installation — **rien**, et deux comptes pour entrer.
+
+- **branche `demo-optiq`** · service `devoptiq-demo` · workflow
+  `.github/workflows/deploy-demo.yml` · secrets `DEMO_DATABASE_URL` et
+  `DEMO_SECRET_KEY` · carte du hub en **quatrième**, avant OptiqPulse
+  (`.acc-demo`, prune `#7b3fa0` — la seule teinte libre de la rangée).
+- ⚠️ **Elle ne porte AUCUN code propre, et c'est la décision qui compte** :
+  `demo-optiq` est `staging` au commit près, rafraîchie par
+  `git push origin staging:demo-optiq`. Un écart entre les deux ferait de la
+  démo une **troisième version à maintenir** — c'est exactement le prix qu'on
+  paie déjà sur le pilote, où trois fichiers d'écran sont gelés et où chaque
+  report se vérifie à la commande.
+
+**Ce que le démarrage laisse sur une base vide, et rien d'autre.** Mesuré sur un
+PostgreSQL 16 jetable monté par le démarrage NORMAL de l'application : **61
+tables** et **6 lignes** dans `app_settings` (les marqueurs des reprises qui ne
+se jouent qu'une fois — `statuts_quatre_paliers`, `roles_communs`,
+`roles_hors_carte`, `entites_nom_unique`, `socle_cartos_existantes`,
+`notes_evaluation_reprise`). Zéro entité, zéro activité, zéro rôle, zéro outil.
+- ⚠️ `assurer_roles_permanents` — qui crée le rôle système « Développeur de
+  compétences » — n'est appelé que depuis `gestion_rh.py`, **avec une entité** :
+  sans carto, il ne crée rien. Le rôle naîtra à la première visite de la page RH
+  sur une carto, comme partout ailleurs.
+- ⚠️ `DEMO_SEED` n'est pas posé (c'est lui qui sème `recent_events`), et
+  `WITH_TESTS` non plus : le Dockerfile bake `TESTPANEL_ENABLED=0`, donc il n'y a
+  rien à passer — **ne pas le remettre dans ce workflow**. `/testpanel` n'a aucune
+  authentification, et une instance qu'on MONTRE à quelqu'un ne doit surtout pas
+  l'exposer. Le profil est celui de l'officielle (`--memory 2Gi --timeout 120`),
+  pas celui de staging : `--no-cpu-throttling` ne sert qu'à la suite de tests et
+  facture le CPU tant qu'une instance vit.
+- ⚠️ **`ADMIN_EMAIL` / `ADMIN_PASSWORD` sont volontairement ABSENTS.** Le
+  bootstrap du démarrage n'en créerait **qu'un seul**, nommé « Admin
+  OptiqFluent ». Les journaux Cloud Run diront donc « Aucun utilisateur en base
+  […] personne ne pourra se connecter » jusqu'au semis : c'est normal.
+
+⚠️⚠️ **Et le workflow REFUSE sans ses deux secrets, avant le build.** Un
+`DATABASE_URL` vide ne fait pas échouer l'application : `Code/app.py` fait
+`if db_url: … else: sqlite:///…` et retombe sur un SQLite **éphémère dans le
+conteneur**. Sur Cloud Run l'instance démarre et paraît saine — mais chaque
+démarrage à froid efface tout et chaque instance a sa copie : une démo qui se
+remet à zéro sous les yeux de celui à qui on la montre. Et « une variable VIDE
+n'est pas une variable ABSENTE » : un secret inexistant ne laisse pas la clé
+absente, `--set-env-vars` la crée VIDE. Le premier déploiement d'une branche
+neuve tomberait donc pile dans ce trou, **sans aucun signal**. D'où un contrôle
+explicite (même forme que celui de `PROMPTS_KEY`), qui nomme le ou les secrets
+manquants et s'arrête avant de brûler un build.
+ℹ️ Les trois autres workflows ne l'ont PAS : ils tournent et leurs secrets
+existent. Le leur ajouter se décide à part — c'est toucher trois déploiements
+vivants pour un trou qui ne s'ouvrirait qu'en retirant un secret.
+
+**Les deux comptes — `tools/db/seed_demo_optiq.sql`**, dans la forme de ses
+voisins (inventaire en lecture seule · un bloc atomique · relecture). Maël
+Girardin (`mael.pierre.girardin@icloud.com`) et Hubert Grandjean
+(`h.grandjean@afdec.fr`), tous deux `administrateur`, `lang='fr'`, empreintes
+PBKDF2-SHA256 600 000 produites par `Code/security.py` — jamais
+`generate_password_hash`. Mot de passe `testtest`, celui de staging et de
+l'officielle (il est déjà écrit en clair dans ce fichier) : à changer depuis
+Paramètres si la démo sort d'AFDEC.
+- ⚠️ **Le garde-fou REFUSE sur une base qui porte une entité, une activité ou un
+  rôle.** C'est l'inverse des autres semis, qui se gardent d'un REJEU : ici on se
+  garde de la mauvaise BASE — les quatre vivent sur le même endpoint Neon, et une
+  URL mal choisie dans la console sème chez un client. Idempotent par e-mail : un
+  rejeu ne duplique rien et ne réécrit pas le mot de passe de quelqu'un qui l'a
+  changé.
+- ⚠️ **ORDRE : le service démarre d'ABORD, le semis ensuite.** C'est le démarrage
+  qui crée les tables (`create_all` + les migrations à chaud) ; sans lui, `users`
+  n'existe pas.
+- ⚠️⚠️ **`ROW_COUNT_SAFE()` n'existe pas.** Première écriture du bloc : j'avais
+  inventé cette fonction pour compter les lignes insérées. PostgreSQL n'en expose
+  **aucune** — c'est `GET DIAGNOSTICS n = ROW_COUNT;`. Un appel inventé fait
+  échouer le bloc ENTIER, les deux comptes compris. Même famille que
+  `round(double precision, integer)` : une fonction qui n'existe pas ne se voit
+  qu'en jouant la requête.
+
+Éprouvé sur un **vrai PostgreSQL 16** (conteneur jetable, schéma monté par le
+démarrage normal de l'application), **requête par requête** et non en bloc :
+requête 1 rend `demo_optiq` à zéro partout ; requête 2 crée 2 comptes ; requête
+3 les relit (`administrateur`, `fr`, `password_changed_at` NULL, empreinte de
+102 signes) et montre le reste à zéro ; le rejeu crée 0 ; et le garde-fou mord
+sur les **trois** tables qu'il regarde, chaque fois avec **0 compte écrit**.
+Hub : 5 cartes dans l'ordre `prod · staging · pilote · demo · pulse`, accolades
+de `hub.css` équilibrées (354 règles), tous les accents employés déclarés.
+
+**Ce qui reste à l'utilisateur** (je n'y ai pas accès) : créer la base Neon,
+poser `DEMO_DATABASE_URL` et `DEMO_SECRET_KEY` en secrets GitHub, puis coller le
+semis. ℹ️ La démo n'apparaîtra dans la page **Courrier** du hub et dans
+**OptiqPulse** qu'à leur PROCHAIN déploiement : les deux composent leur liste de
+bases à partir des services Cloud Run **au moment du déploiement**, et le
+service n'existe pas encore.
+
 ### Importer des données — la fenêtre d'import de la page Carte (2026-09-19)
 
 Remplace l'ancien « Import IA global » : `import_full_modal.html`,

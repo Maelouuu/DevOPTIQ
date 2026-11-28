@@ -73,6 +73,16 @@ INSTANCES = [
         "liens": [{"libelle": "Cartographie", "href": "/cartography/editor"}],
     },
     {
+        "cle": "demo", "nom": "DEMO OPTIQ", "variante": "Démonstration",
+        "service": "devoptiq-demo", "url": _url("devoptiq-demo"), "sonde": "/login",
+        "accent": "demo",
+        "pour": "Montrer le produit — 2 comptes administrateurs",
+        "branche": "demo-optiq",
+        "base": "Base démo (vide)",
+        "resume": "La même app que staging, base NUE : aucune carto, aucune entité. "
+                  "Se rafraîchit par « git push origin staging:demo-optiq ».",
+    },
+    {
         "cle": "pulse", "nom": "OptiqPulse", "variante": "Suivi d'audience",
         "service": "optiq-pulse", "url": _url("optiq-pulse"), "sonde": "/login",
         "accent": "pulse",
@@ -92,6 +102,8 @@ SERVICES_RUN = [
      "workflow": "deploy-staging.yml", "declencheur": "push sur staging"},
     {"service": "optiqfluent-staging", "sert": "OptiqFluent Pilote", "accent": "pilote",
      "workflow": "— (déploiement manuel)", "declencheur": "tools/deploy/deploy_cloudrun.sh"},
+    {"service": "devoptiq-demo", "sert": "DEMO OPTIQ", "accent": "demo",
+     "workflow": "deploy-demo.yml", "declencheur": "push sur demo-optiq"},
     {"service": "optiq-pulse", "sert": "OptiqPulse", "accent": "pulse",
      "workflow": "deploy-pulse.yml", "declencheur": "push touchant pulse/**"},
     {"service": "optiq-hub", "sert": "Ce hub", "accent": "hub",
@@ -116,6 +128,12 @@ BASES_NEON = [
      "endpoint": None,
      "secret": "PROD_DATABASE_URL",
      "note": "Données clients. Ne jamais y jouer un plan sans simulation."},
+    {"base": "Base démo", "accent": "demo",
+     "sert": "DEMO OPTIQ",
+     "endpoint": None,
+     "secret": "DEMO_DATABASE_URL",
+     "note": "Vide par construction : les 2 comptes admin, rien d'autre. "
+             "Semée par tools/db/seed_demo_optiq.sql."},
 ]
 
 
@@ -191,6 +209,9 @@ BRANCHES = [
      "role": "Version officielle interne AFDEC. On n'y pousse que du fini."},
     {"nom": "optiqfluent-staging", "accent": "pilote", "deploie": "optiqfluent-staging",
      "role": "Pilote ARaymond : rebranding, licence, prompts chiffrés. On n'y touche pas."},
+    {"nom": "demo-optiq", "accent": "demo", "deploie": "devoptiq-demo",
+     "role": "Démonstration. Ne porte aucun code propre : suit staging, "
+             "rafraîchie par « git push origin staging:demo-optiq »."},
     {"nom": "prod-stable", "accent": "prod", "deploie": "— (plus de déploiement auto)",
      "role": "Figée au 07/05/2026, pré-OptiqCarto. Ne rien y pousser."},
 ]
@@ -198,6 +219,7 @@ BRANCHES = [
 WORKFLOWS = [
     {"fichier": "deploy-staging.yml", "titre": "Deploy → Staging", "cible": "devoptiq-staging"},
     {"fichier": "deploy-officielle.yml", "titre": "Deploy → Version officielle", "cible": "devoptiq"},
+    {"fichier": "deploy-demo.yml", "titre": "Deploy → DEMO OPTIQ", "cible": "devoptiq-demo"},
     {"fichier": "deploy-production.yml", "titre": "Deploy → Production (manuel)", "cible": "devoptiq"},
     {"fichier": "deploy-pulse.yml", "titre": "Deploy → OptiqPulse", "cible": "optiq-pulse"},
     {"fichier": "deploy-hub.yml", "titre": "Deploy → Hub", "cible": "optiq-hub"},
@@ -208,6 +230,7 @@ SECRETS = [
     ("STAGING_DATABASE_URL", "Base staging"),
     ("PROD_DATABASE_URL", "Base de production"),
     ("PILOT_DATABASE_URL", "Base du pilote"),
+    ("DEMO_DATABASE_URL · DEMO_SECRET_KEY", "Base et clé de session de DEMO OPTIQ"),
     ("PROMPTS_KEY", "Déchiffrement des prompts IA"),
     ("PULSE_PASSWORD", "Accès OptiqPulse"),
     ("HUB_PASSWORD", "Accès à ce hub"),

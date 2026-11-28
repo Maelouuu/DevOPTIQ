@@ -668,13 +668,14 @@ def _require_auth():
       <li><code>main</code> — production stable (merger uniquement les versions validées)</li>
       <li><code>optiqfluent-beta-test</code> — distribution client OptiqFluent (basée sur <code>staging</code>, voir <a href="#distribution">Distribution</a>)</li>
     </ul>
-    <h3>Trois branches, trois instances, trois bases</h3>
+    <h3>Quatre branches, quatre instances, quatre bases</h3>
     <table>
       <thead><tr><th>Branche</th><th>Service Cloud Run</th><th>Base</th><th>À quoi elle sert</th></tr></thead>
       <tbody>
         <tr><td><code>staging</code></td><td><code>devoptiq-staging</code></td><td><code>devoptiq_sandbox</code></td><td>Bac à sable. On y développe, on pousse quand une nouveauté est finie.</td></tr>
         <tr><td><code>nouveau-point</code></td><td><code>devoptiq</code></td><td><code>neondb</code></td><td><strong>Version officielle interne AFDEC.</strong> On n'y pousse que du fini.</td></tr>
         <tr><td><code>optiqfluent-staging</code></td><td><code>optiqfluent-staging</code></td><td><code>optiqfluent_pilot</code></td><td><strong>Pilote ARaymond (Inde).</strong> Les correctifs partent le soir — nuit là-bas.</td></tr>
+        <tr><td><code>demo-optiq</code></td><td><code>devoptiq-demo</code></td><td>Base démo</td><td><strong>Démonstration.</strong> Ne porte aucun code propre : elle suit <code>staging</code> (<code>git push origin staging:demo-optiq</code>). Base <strong>vide</strong> — deux comptes administrateurs, aucune carto.</td></tr>
       </tbody>
     </table>
     <ul>
