@@ -3042,9 +3042,14 @@ voisins (inventaire en lecture seule · un bloc atomique · relecture). Maël
 Girardin (`mael.pierre.girardin@icloud.com`) et Hubert Grandjean
 (`h.grandjean@afdec.fr`), tous deux `administrateur`, `lang='fr'`, empreintes
 PBKDF2-SHA256 600 000 produites par `Code/security.py` — jamais
-`generate_password_hash`. Mot de passe `testtest`, celui de staging et de
-l'officielle (il est déjà écrit en clair dans ce fichier) : à changer depuis
-Paramètres si la démo sort d'AFDEC.
+`generate_password_hash`. Mot de passe **`testtest`**, et **rien d'autre ne le
+partage** : à changer depuis Paramètres si la démo sort d'AFDEC.
+- ⚠️ La première rédaction disait « celui de staging et de l'officielle », lu
+  dans ce fichier même — **c'était faux**, celui des deux instances avait changé
+  sans que la doc suive, et la première connexion à la démo a échoué. Le semis,
+  lui, était juste. Un mot de passe recopié d'une doc ne se vérifie pas tout
+  seul : ici il se vérifie hors ligne, en passant l'empreinte du fichier livré
+  à `verify_password`.
 - ⚠️ **Le garde-fou REFUSE sur une base qui porte une entité, une activité ou un
   rôle.** C'est l'inverse des autres semis, qui se gardent d'un REJEU : ici on se
   garde de la mauvaise BASE — les quatre vivent sur le même endpoint Neon, et une
@@ -4944,9 +4949,17 @@ la version officielle. ⚠️ Le garde-fou `--expect-db` de `reset_db.py` ne val
 tant que les deux bases portaient le MÊME NOM : il passait des deux côtés. Deux noms
 distincts, c'est ce qui rend la vérification réelle.
 
-**Comptes** (les deux instances) : `mael.pierre.girardin@icloud.com` / `testtest`,
+**Comptes** (les deux instances) : `mael.pierre.girardin@icloud.com`,
 administrateur. `afdec.enterprise.services@gmail.com` n'existe plus nulle part ;
 elle reste seulement dans `DEFAULT_FRENCH_ACCOUNTS` (langue, pas connexion).
+⚠️⚠️ **Le mot de passe de ces deux instances n'est PLUS écrit ici, et ne doit pas
+l'être.** Cette ligne a porté `testtest` pendant des mois alors qu'il avait été
+changé depuis : le 28/11/2026 je l'ai recopié de bonne foi pour annoncer les
+comptes de la démo, et la connexion a échoué. Une doc qui affirme un mot de
+passe périmé est pire qu'une doc qui n'en dit rien — elle fait chercher le
+défaut ailleurs. Et le rétablir en clair serait pire encore : c'est celui de la
+base qui porte les données RÉELLES de l'entreprise. Il se demande à son
+propriétaire, ou se repose avec `tools/db/set_password.py`.
 
 ### Sauvegarder et restaurer (`tools/db/`)
 

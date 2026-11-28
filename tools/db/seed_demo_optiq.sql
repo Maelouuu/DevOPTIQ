@@ -12,12 +12,17 @@
 --   • Maël Girardin   · mael.pierre.girardin@icloud.com · administrateur
 --   • Hubert Grandjean · h.grandjean@afdec.fr            · administrateur
 --
--- ⚠️ MOT DE PASSE : `testtest` pour les deux — le même que sur staging et sur
---    la version officielle (il est écrit dans CLAUDE.md). Les empreintes
---    ci-dessous sont des PBKDF2-SHA256 à 600 000 itérations produites par
---    `Code/security.py` ; chacune porte son propre sel. Si la démo doit être
---    montrée à quelqu'un d'extérieur à AFDEC, changez-le depuis Paramètres
---    après la première connexion.
+-- ⚠️ MOT DE PASSE : `testtest` pour les deux, et RIEN D'AUTRE NE LE PARTAGE.
+--    Les empreintes ci-dessous sont des PBKDF2-SHA256 à 600 000 itérations
+--    produites par `Code/security.py` ; chacune porte son propre sel. Si la
+--    démo doit être montrée à quelqu'un d'extérieur à AFDEC, changez-le depuis
+--    Paramètres après la première connexion.
+--    ⚠️ La première rédaction annonçait « le même que sur staging et sur la
+--    version officielle », lu dans CLAUDE.md — c'était FAUX, celui des deux
+--    instances avait changé sans que la doc suive, et la première connexion à
+--    la démo a échoué sur un semis pourtant juste. Le mot de passe de CE
+--    fichier se vérifie hors ligne, en passant une des empreintes ci-dessous à
+--    `Code.security.verify_password` ; ne le déduisez d'aucune autre source.
 --
 -- ⚠️ `neondb` (officielle AFDEC), la base de staging et `optiqfluent_pilot`
 --    (pilote ARaymond) vivent sur le MÊME endpoint Neon. LANCEZ D'ABORD LA
