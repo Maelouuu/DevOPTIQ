@@ -422,6 +422,7 @@ class TestLeLienDuMailPartEnHttps:
             "sans forwarded_allow_ips, le lien de réinitialisation part en http")
 
 
+@sans_source
 class TestLaCISurveilleAussiLeJavaScript:
     """⚠️⚠️ `tests.yml` ne se déclenchait que sur `Code/**` et `tests/**`.
 

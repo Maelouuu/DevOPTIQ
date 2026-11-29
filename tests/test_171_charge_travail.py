@@ -2112,11 +2112,28 @@ class TestLePoidsDUnRolePourLaPageRoles:
         i = h.index("block_poids")
         assert "{% if item.poids %}" in h[max(0, i - 900):i]
 
-    def test_la_page_Roles_ne_tombe_PAS_sans_analyse_de_temps(self, auth_client):
+    def test_la_page_Roles_ne_tombe_PAS_sans_analyse_de_temps(self, auth_client,
+                                                              monkeypatch):
         """La charge est un confort sur cet écran, pas son sujet : une
-        instance sans analyse doit continuer d'afficher ses rôles."""
-        py = _sans_commentaires_js(_lire("Code/routes/roles_view.py"))
-        assert "except" in py.split("poids_des_roles", 1)[1][:260]
+        instance sans analyse — ou dont le calcul lève — doit continuer
+        d'afficher ses rôles.
+
+        ⚠️ Ce cas lisait `Code/routes/roles_view.py` comme du TEXTE pour y
+        chercher un `except` : vert ici, ROUGE à chaque exécution dans l'arbre
+        d'image, qui est compilé en bytecode et n'a aucun `.py` sous `Code/`.
+        Réécrit sur le COMPORTEMENT — on fait LEVER le calcul et on regarde si
+        la page tient — ce qui est portable et plus fort : il mordrait aussi
+        sur une garde écrite autrement.
+
+        ⚠️ L'espion vise `Code.charge_travail`, pas le module de la vue :
+        l'import est fait DANS la fonction, donc c'est l'attribut du module
+        source qui est résolu à l'appel."""
+        import Code.charge_travail as ct
+
+        def boum(*a, **k):
+            raise RuntimeError("la charge est indisponible")
+
+        monkeypatch.setattr(ct, "poids_des_roles", boum)
         assert auth_client.get('/roles_view/').status_code == 200
 
     def test_le_cout_ne_grandit_PAS_avec_le_nombre_de_roles(self, auth_client, ids):

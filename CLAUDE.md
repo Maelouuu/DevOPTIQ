@@ -13199,6 +13199,39 @@ Mesures : **25 cliquets remis en défaut un par un, 25 tombés** (15 sur
 `test_173`, 4 sur `test_72`, 6 sur `test_174`). Les deux fichiers : **43 cas
 en 5 secondes**.
 
+
+#### ⚠️⚠️ Trois rouges dans l'arbre d'image — et ils étaient tous à moi
+
+`tools/repet_image.sh` les a trouvés juste après la livraison. Les trois
+relevaient de la même famille, celle qui est écrite ici depuis des mois :
+**un contrôle qui lit un FICHIER rougit là où ce fichier n'existe pas.**
+
+| cas | ce qu'il lisait | pourquoi c'est absent |
+|---|---|---|
+| `test_171::test_la_page_Roles_ne_tombe_PAS…` | `Code/routes/roles_view.py` | l'arbre est compilé en **bytecode**, aucun `.py` sous `Code/` |
+| `test_72::test_un_push_sur_static…` | `.github/workflows/tests.yml` | **`.github` est exclu** du contexte de build |
+| `test_72::test_le_navigateur_est_installe_en_CI` | idem | idem |
+
+⚠️ Le premier datait de la veille (`26399eb314`) : il rougissait **déjà** à
+chaque exécution sur l'instance. C'est la **neuvième** occurrence de ce piège,
+et la première que j'aie commise *après* l'avoir documentée.
+
+Les deux traitements sont différents, et le choix compte :
+- **`test_171` est RÉÉCRIT sur le comportement** : on fait LEVER
+  `Code.charge_travail.poids_des_roles` et on regarde si la page tient
+  toujours. Portable, et plus fort — il mordrait aussi sur une garde écrite
+  autrement. ⚠️ L'espion vise le module SOURCE, pas celui de la vue : l'import
+  est fait DANS la fonction, donc c'est l'attribut de `Code.charge_travail`
+  qui est résolu à l'appel.
+- **`test_72` SAUTE**, via le marqueur `sans_source` que ce fichier portait
+  déjà. Ici le workflow EST le sujet : il n'y a rien à réécrire sur le
+  comportement, et le contrôle garde tout son sens là où un workflow se rédige
+  — sur le poste et en CI.
+
+Règle : avant d'écrire un contrôle qui ouvre un fichier, se demander s'il
+existe dans l'arbre d'image. `Code/**.py` et `.github/**` n'y sont pas ;
+`static/`, `tests/` et `gunicorn.conf.py`, si.
+
 ---
 
 ## Notes importantes (suite)
