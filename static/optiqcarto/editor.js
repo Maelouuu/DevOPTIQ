@@ -5939,11 +5939,29 @@ function _restoreBand(idx) {
 function _setBandHeight(idx, hauteur) {
   const band = state.bands[idx];
   if (!band) return;
-  const nouvelle = Math.max(60, Math.min(800, parseInt(hauteur, 10) || 150));
+  const haut = _hautDeBande(idx);
+  // ⚠️ On ne RÉDUIT pas une bande sous ce qu'elle contient : ses activités en
+  // sortiraient par le bas et tomberaient dans la bande suivante — ou dans
+  // AUCUNE, sous la dernière. Trouvé par la promenade aléatoire de
+  // tests/test_174, pas signalé : personne ne l'avait vu.
+  let plancher = 60;
+  for (const s of state.shapes) {
+    if (s.deleted) continue;
+    const m = s.y + s.h / 2;
+    if (m >= haut && m < haut + band.height) {
+      plancher = Math.max(plancher, Math.ceil(m - haut) + 1);
+    }
+  }
+  // ⚠️ Le plancher du CONTENU l'emporte sur le plafond de 800 du champ : une
+  // bande importée de Visio peut déjà être plus haute, et on ne casse pas
+  // l'agencement de quelqu'un pour respecter une borne d'interface.
+  const demandee = Math.max(60, Math.min(800, parseInt(hauteur, 10) || 150));
+  const nouvelle = Math.max(plancher, demandee);
+  if (nouvelle !== demandee) showToast(_L('editor.band_min', nouvelle));
   const delta = nouvelle - band.height;
   if (!delta) return;
   // Seuil = BAS de la bande : ce qu'elle contient ne bouge pas, le reste suit.
-  _decalerSous(_hautDeBande(idx) + band.height, delta);
+  _decalerSous(haut + band.height, delta);
   band.height = nouvelle;
   snapshot();
   render();

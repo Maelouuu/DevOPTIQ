@@ -275,8 +275,11 @@ class TestHauteurDUneBande:
         assert editeur.evaluate(OU_SONT) == avant
 
     def test_la_hauteur_est_bornee(self, editeur):
+        """Plancher absolu de 60 px sur une bande VIDE, plafond de 800 ; le
+        plancher qui dépend du CONTENU est le sujet de test_174."""
         editeur.evaluate(DECOR)
-        editeur.evaluate("() => { _setBandHeight(0, 5); }")
+        editeur.evaluate("() => { state.shapes = []; render();"
+                         " _setBandHeight(0, 5); }")
         assert editeur.evaluate("() => state.bands[0].height") == 60
         editeur.evaluate("() => { _setBandHeight(0, 9000); }")
         assert editeur.evaluate("() => state.bands[0].height") == 800

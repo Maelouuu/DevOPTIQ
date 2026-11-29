@@ -13117,6 +13117,88 @@ bande et aller-retour neutres, bande masquée à 6,96:1, zéro erreur console,
 zéro débordement horizontal. `editor.js` et `style.css` resynchronisés dans le
 dépôt OptiqCarto (LF, écart 0).
 
+
+### LA PROMENADE : des gestes au hasard, des INVARIANTS après chacun (2026-11-29)
+
+Suite immédiate des trois défauts ci-dessus, et réponse à la question qu'ils
+posaient : **comment s'assurer d'une version propre, au lieu de l'espérer ?**
+
+⚠️⚠️ **Écrire un cliquet après chaque signalement ne suffit pas, et c'est
+mesurable.** Les trois défauts du 29/11 vivaient dans du code en service
+depuis des mois, relu plusieurs fois. Personne n'avait pensé à les vérifier —
+donc personne n'aurait écrit le cas qui les attrape. On rattrape toujours d'un
+coup de retard.
+
+**Un INVARIANT ne décrit aucun geste.** Il dit ce qui doit rester vrai quoi
+qu'on fasse. On tire alors les gestes au hasard et on vérifie après chacun.
+`tests/test_174_promenade_editeur.py` en porte trois :
+
+| | |
+|---|---|
+| **I1** | une étiquette est SUR sa flèche (≤ 3 px) |
+| **I2** | une activité est dans la bande où elle était |
+| **I3** | aucune coordonnée hors des nombres — c'est ce qui FIGE la page (`rect x="Infinity"`) sans lever la moindre erreur |
+
+Six gestes tirés au sort : déplacer, redimensionner, masquer une bande, la
+rendre, changer sa hauteur, changer un ancrage.
+
+#### Ce que la mesure dit, et c'est le cœur
+
+Les quatre défauts remis un par un, comptés sur **12 graines × 300 pas** :
+
+| défaut | graines qui l'attrapent | premier geste |
+|---|---|---|
+| **code actuel** | **0 / 12** — aucun faux positif | — |
+| le label ne suit pas | **12 / 12** | geste 0 |
+| la hauteur ne décale rien | **12 / 12** | geste 61 |
+| la réduction éjecte le contenu | **12 / 12** | geste 109 |
+| `_restoreBand` ne rend rien | **5 / 12** | geste 271 |
+
+⚠️ **Les trois défauts signalés par le pilote sont attrapés sans qu'aucun
+n'ait été écrit pour eux.** C'est tout l'intérêt du procédé.
+
+⚠️ **Et la dernière ligne dit sa limite** : le hasard attrape ce qu'il
+CROISE. Au premier réglage — 3 graines × 200 pas — ce défaut-là passait à
+côté. D'où 12 × 300, et surtout : **les cas nommés de `test_173` restent**.
+Les deux filets se complètent, aucun ne suffit. Une promenade n'est pas une
+preuve d'absence.
+
+⚠️ Le hasard est à **GRAINE FIXE** (congruence linéaire, `s = s*1664525 +
+1013904223`) : la même graine rejoue exactement la même promenade. Un test
+instable ne se lit plus. Un cas le vérifie dans les deux sens — les graines
+donnent des promenades différentes, et la même graine donne la même.
+
+⚠️ Deux garde-fous de volume, sans lesquels le fichier verdirait sans rien
+lire : la promenade doit jouer **au moins 150 gestes sur 300** (les autres
+sont sautés : pas de bande vide à masquer, rien à restaurer), et `test_173`
+vérifie que le harnais exécute bien le vrai `editor.js`.
+
+#### ⚠️⚠️ Le QUATRIÈME défaut, que personne n'avait signalé
+
+La promenade l'a trouvé au geste 109 : **réduire une bande sous la taille de
+son contenu éjectait ses activités**. Elles sortaient par le bas et tombaient
+dans la bande suivante — ou dans **AUCUNE** sous la dernière.
+
+`_setBandHeight` calcule donc un plancher depuis ce que la bande contient, et
+`showToast(_L('editor.band_min', …))` dit pourquoi la valeur a bougé : une
+saisie refusée en silence se lit comme un champ cassé. Une bande VIDE, elle,
+se réduit librement jusqu'à 60 px.
+⚠️ Conséquence : `test_173::test_la_hauteur_est_bornee` a été **réécrit** — le
+plancher absolu ne vaut plus que sur une bande vide.
+
+#### Ce que ce filet n'attrape pas, et qu'il faut dire
+
+- ce qu'aucun invariant ne décrit (le contraste d'une bande masquée, par
+  exemple : c'est un cas nommé de `test_173`) ;
+- ce qui ne casse rien mais se voit mal — il n'y a que l'œil pour ça ;
+- les gestes que la promenade ne joue pas (créer une flèche, grouper, un
+  import VSDX). La liste des six gestes est le périmètre réel du filet, et
+  l'étendre est la façon de l'élargir.
+
+Mesures : **25 cliquets remis en défaut un par un, 25 tombés** (15 sur
+`test_173`, 4 sur `test_72`, 6 sur `test_174`). Les deux fichiers : **43 cas
+en 5 secondes**.
+
 ---
 
 ## Notes importantes (suite)
