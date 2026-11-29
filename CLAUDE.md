@@ -13232,6 +13232,131 @@ Règle : avant d'écrire un contrôle qui ouvre un fichier, se demander s'il
 existe dans l'arbre d'image. `Code/**.py` et `.github/**` n'y sont pas ;
 `static/`, `tests/` et `gunicorn.conf.py`, si.
 
+
+### LES PHOTOS DE L'APPLICATION — montrer au lieu d'affirmer (2026-11-29)
+
+« Le panel de tests, honnêtement il ne m'aide en rien. » Mesuré avant de
+redessiner, en interrogeant l'API en direct :
+
+> dernière exécution : **16 septembre**. Deux mois et demi. Sur **2 185
+> tests** quand il y en a 5 176 aujourd'hui.
+
+Il affichait une photo périmée d'un tiers de l'application, et il le ferait
+toujours : il attend qu'on clique « Lancer » et qu'on patiente trois minutes,
+ce que personne ne fait, et qui coûte deux processeurs à l'instance.
+
+⚠️⚠️ **Et trois maquettes ont été refusées avant celle-ci** — « très joli
+mais très peu pratique, c'est très opaque ». Le mot était juste : elles
+AFFIRMAIENT que tout allait bien (« 5 176 vérifications passées », des
+pastilles vertes) sans rien MONTRER. C'est exactement le reproche fait au
+panel, refait en plus beau. La leçon : sur cet écran, une affirmation qu'on
+ne peut pas vérifier soi-même est une boîte noire, quelle que soit sa mise en
+page.
+
+#### Ce qui remplace : la machine fait les gestes et PHOTOGRAPHIE
+
+`tools/photos/prendre.py` monte une instance JETABLE (SQLite temporaire, la
+vraie carto `map_rfq_fluidclip.json`, un compte), l'ouvre dans Chromium, joue
+les gestes de `tools/photos/gestes.py` et photographie **avant** et **après**
+chacun. Mesuré : **12 gestes, 17 photos, 2,3 Mo, 49 secondes.**
+
+#### ⚠️⚠️ Le CADRAGE est le procédé, pas un détail
+
+Première tentative : une capture d'écran entier, réduite dans une carte. **La
+carto entière tenait dans l'image, les activités faisaient dix pixels.** Les
+photos existaient et ne montraient rien — l'opacité, en version image.
+
+Chaque geste déclare donc la **zone COURTE** qui change (deux ou trois
+formes), et la vue est zoomée pour qu'elle remplisse la fenêtre : mesuré
+**×1,63** sur le déplacement d'une activité, et on lit l'étiquette.
+- ⚠️ Un PANNEAU se cadre sur **lui-même** (`cadrer_sur`, via
+  `bounding_box()`), jamais sur une fenêtre devinée : ma première tentative
+  sur le menu des bandes, cadrée « à peu près », a photographié la carto.
+- ⚠️ Le geste choisit la flèche étiquetée la plus **COURTE** : ses deux bouts
+  tiennent dans une petite zone, donc la photo montre quelque chose.
+
+#### ⚠️⚠️ AUCUNE ÉCRITURE NE PEUT PARTIR
+
+Ce n'est pas une intention, c'est un **barrage au niveau réseau** : toute
+requête POST / PUT / PATCH / DELETE est **avortée** (`route.abort()`), et le
+compte rendu dit combien l'ont été — l'écran l'affiche. Mesuré sur le premier
+essai : **7 écritures bloquées** (des `POST /pulse/beat`), ce qui prouve que
+le barrage mord.
+
+Sans lui, un geste mal écrit abîmerait une carto le jour où l'on
+photographierait une instance en service. Le seul passe-droit est `/login`,
+et la liste se lit d'un coup d'œil — un cliquet compte les guillemets.
+
+#### Le transport : la CI photographie, le hub montre
+
+⚠️ **Les photos ne sont PAS prises par le hub** : il ne porte pas le code de
+l'application et ne saurait pas la monter. `tests.yml` les prend après la
+suite et les POSTE au hub (`tools/photos/envoyer.py`).
+- ⚠️ `if: always()` — c'est quand les tests CASSENT qu'on veut le plus voir
+  à quoi l'écran ressemble.
+- ⚠️ `continue-on-error: true` — des photos manquantes ne font pas échouer
+  une livraison dont le code est bon. L'écran dira qu'il n'en a pas.
+- ⚠️ Le jeton passe par l'ENVIRONNEMENT, jamais en argument : une ligne de
+  commande se lit dans `ps`, dans les journaux de la CI et dans l'historique
+  du shell. Et la comparaison est en temps constant (`hmac.compare_digest`) —
+  un `==` s'arrête au premier caractère différent et se devine au chronomètre.
+
+#### L'écran — `/photos`, module du hub
+
+Même lieu que le panel (verrière, lavande). Un verdict en français, la date,
+un sélecteur de branche, puis un bloc par domaine, **celui qui coince en
+premier** : on vient voir ce qui ne va pas, pas relire la liste dans l'ordre
+où la machine l'a jouée.
+
+- ⚠️ **La nav garde NEUF entrées** : elle déborde à dix (c'est écrit dans
+  `hub.css`). L'entrée « Tests » devient « État » et mène ici ; le panel
+  reste joignable par un lien de la page.
+- ⚠️ **Hauteur bornée à 250 px par photo.** Mesuré sans la borne : **10 085
+  px** à dérouler pour douze gestes — on ne lit pas une page qu'on parcourt
+  au kilomètre. Avec : **6 296 px**, et la loupe donne le détail.
+- ⚠️ **Un lot par branche, le dernier.** Empiler l'historique ferait grossir
+  la base sans fin pour une page qui ne montre que « ce matin » — et
+  l'historique des verdicts vit déjà dans la CI, gratuitement.
+- ⚠️ **Sans base configurée, le dernier envoi tient en MÉMOIRE** : la page
+  marche, et la livraison suivante la remplit. On ne réclame pas un secret
+  avant la première photo.
+- ⚠️ **La page dit ce que les photos NE disent pas** — un écran peut être
+  laid, lent ou mal rangé sans qu'aucune photo ne le signale. Sans cette
+  phrase, on refait la boîte noire, en plus joli.
+
+#### ⚠️ Six cliquets sur dix-huit ne gardaient rien à la première vérification
+
+Quatre étaient des injections fautives ; **deux étaient de vrais cliquets
+faibles**, et chacun pour une raison qui se reproduira :
+
+1. ⚠️⚠️ **Les DOCSTRINGS comptent comme des commentaires.**
+   `hmac.compare_digest` est cité dans celle qui explique pourquoi on ne
+   compare pas avec `==` : le cliquet le trouvait là et restait vert.
+   `_sans_commentaires` les retire aussi. **Douzième occurrence** de cette
+   famille dans ce dépôt.
+2. **Une fenêtre de n caractères déborde sur l'étape suivante.** Les deux
+   cliquets de CI lisaient le `if: always()` de l'étape d'APRÈS.
+   `_etape_yml` borne à la suivante.
+3. **Viser la GARDE, pas le nom** : `ecritures_bloquees` apparaît quatre fois
+   dans la phrase elle-même, donc chercher le nom laissait le cas vert quand
+   la condition sautait.
+4. **Le repli mémoire ne peut pas voir un DELETE manquant** : il remplace le
+   dictionnaire entier de toute façon. Le cas tourne donc sur une vraie base
+   SQLite.
+
+#### Ce qui reste à faire, et c'est une action de l'utilisateur
+
+Créer le secret **`HUB_PHOTOS_TOKEN`** (n'importe quelle chaîne longue) dans
+*Settings → Secrets → Actions* du dépôt. Le même secret sert aux deux côtés :
+`tests.yml` le lit pour envoyer, `deploy-hub.yml` le pose sur le hub pour
+accepter. Tant qu'il manque, les photos sont prises et ne partent pas — et
+l'écran dit calmement qu'il n'en a pas.
+
+Mesures : **18 cliquets remis en défaut un par un, 18 tombés** ;
+`tests/test_175_photos_de_l_app.py` (30 cas). Éprouvé de bout en bout sur un
+hub monté en local : envoi accepté (17 images), faux jeton refusé (403),
+écran rendu sans une erreur de console, zéro débordement horizontal.
+
 ---
 
 ## Notes importantes (suite)

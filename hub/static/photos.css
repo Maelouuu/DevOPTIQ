@@ -1,0 +1,128 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   MODULE — ÉTAT DE L'APPLICATION (les photos)
+
+   Même lieu que le panel de tests : la verrière, le pignon, la lavande. Ce
+   fichier ne porte QUE ce qui lui est propre ; le bandeau de module, le fond
+   et la colonne viennent de panel.css, chargé avant.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.page--panel{ --ph-ok:#3f7a24; --ph-ok-fond:#eef7e8; --ph-ok-bord:#cfe3c4;
+              --ph-ko:#a8382b; --ph-ko-fond:#fcf1ee; --ph-ko-bord:#e3b3a8;
+              --ph-rien:#847c6c; }
+
+/* ── Le verdict ─────────────────────────────────────────────────────────── */
+.ph-verdict{display:flex;align-items:center;gap:22px;flex-wrap:wrap;
+  background:#fff;border:1px solid rgba(139,111,181,.2);border-radius:20px;
+  padding:26px 30px;margin-bottom:24px;
+  box-shadow:0 1px 3px rgba(43,42,32,.05),0 8px 24px rgba(43,42,32,.04)}
+.ph-v-pastille{width:66px;height:66px;border-radius:50%;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  border:2.5px solid var(--ph-rien);background:#f4f2ee}
+.ph-v-pastille svg{width:32px;height:32px;fill:none;stroke-width:2.7;
+  stroke-linecap:round;stroke-linejoin:round}
+.ph-v-pastille.est-ok{border-color:var(--ph-ok);background:var(--ph-ok-fond)}
+.ph-v-pastille.est-ok svg{stroke:var(--ph-ok)}
+.ph-v-pastille.est-ko{border-color:var(--ph-ko);background:var(--ph-ko-fond)}
+.ph-v-pastille.est-ko svg{stroke:var(--ph-ko)}
+/* L'attente ne clignote pas : un cercle qui respire, et rien de plus. */
+.ph-v-attente{animation:ph-respire 1.5s ease-in-out infinite}
+@keyframes ph-respire{0%,100%{opacity:.45}50%{opacity:.9}}
+@media (prefers-reduced-motion: reduce){ .ph-v-attente{animation:none} }
+
+.ph-v-mot{flex:1 1 320px;min-width:0}
+.ph-v-phrase{font-family:var(--f-titre);font-size:30px;font-weight:600;
+  color:var(--encre);margin:0;line-height:1.15;text-wrap:balance}
+.ph-v-quand{font-size:15px;color:var(--gris);margin:8px 0 0}
+.ph-v-quand b{color:var(--encre2);font-weight:500}
+
+.ph-v-outils{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.ph-lbl{font-size:12.5px;font-weight:700;letter-spacing:.07em;
+  text-transform:uppercase;color:var(--gris)}
+.ph-select{font-family:var(--f-corps);font-size:14px;padding:10px 14px;
+  border-radius:11px;border:1px solid rgba(139,111,181,.32);background:#fff;
+  color:var(--encre2);cursor:pointer}
+.ph-select:focus-visible{outline:2px solid var(--t);outline-offset:2px}
+
+/* ── Un domaine ─────────────────────────────────────────────────────────── */
+.ph-dom{margin-bottom:26px}
+.ph-dom-tete{display:flex;align-items:baseline;gap:12px;margin:0 0 12px 4px}
+.ph-dom-nom{font-family:var(--f-titre);font-size:21px;font-weight:600;
+  color:var(--encre);margin:0}
+.ph-dom-compte{font-size:13.5px;color:var(--gris)}
+
+/* ── Un geste ───────────────────────────────────────────────────────────── */
+.ph-geste{background:#fff;border:1px solid rgba(139,111,181,.18);
+  border-radius:16px;overflow:hidden;margin-bottom:14px}
+.ph-geste.est-ko{border-color:var(--ph-ko);border-width:1.5px}
+.ph-g-tete{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 14px;
+  padding:16px 20px;border-bottom:1px solid rgba(139,111,181,.13)}
+.ph-g-nom{font-size:16.5px;font-weight:500;color:var(--encre);margin:0;
+  flex:1 1 300px;min-width:0}
+.ph-g-verdict{display:inline-flex;align-items:center;gap:7px;font-size:13px;
+  font-weight:600;padding:5px 12px;border-radius:999px;flex-shrink:0;
+  background:var(--ph-ok-fond);color:var(--ph-ok);
+  border:1px solid var(--ph-ok-bord)}
+.ph-g-verdict i{width:8px;height:8px;border-radius:50%;background:currentColor;
+  display:block;flex-shrink:0}
+.est-ko .ph-g-verdict{background:var(--ph-ko-fond);color:var(--ph-ko);
+  border-color:var(--ph-ko-bord)}
+
+.ph-paire{display:flex;flex-wrap:wrap}
+.ph-vue{flex:1 1 340px;min-width:0;padding:16px 20px 20px}
+.ph-vue + .ph-vue{border-left:1px solid rgba(139,111,181,.13)}
+.ph-vue-lbl{font-size:12px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--gris);margin-bottom:9px}
+/* La photo est un BOUTON : on l'agrandit d'un clic.
+   ⚠️ Hauteur BORNÉE. Mesuré sans la borne : 10 085 px à dérouler pour douze
+   gestes — on ne lit pas une page qu'on parcourt au kilomètre. La loupe est
+   là pour le détail. */
+.ph-vue button{display:block;width:100%;padding:0;border:1px solid rgba(139,111,181,.2);
+  border-radius:10px;overflow:hidden;background:#fbfaff;cursor:zoom-in}
+.ph-vue button:focus-visible{outline:2px solid var(--t);outline-offset:2px}
+.ph-vue img{display:block;margin:0 auto;max-width:100%;max-height:250px;
+  width:auto;height:auto}
+
+.ph-dit{display:flex;flex-wrap:wrap;gap:8px 26px;padding:14px 20px;
+  border-top:1px solid rgba(139,111,181,.13);font-size:14px}
+.ph-dit div{flex:1 1 250px;min-width:0}
+.ph-dit span{color:var(--gris)}
+.ph-dit b{color:var(--encre2);font-weight:500}
+.est-ko .ph-dit b{color:var(--ph-ko)}
+
+/* ── Ce qu'on ne sait pas ───────────────────────────────────────────────── */
+.ph-angle{display:flex;gap:13px;align-items:flex-start;margin:30px 0 10px;
+  padding:17px 21px;border-radius:14px;
+  background:rgba(160,106,16,.07);border:1px solid rgba(160,106,16,.22);
+  font-size:13.8px;line-height:1.55;color:#7a5410}
+.ph-angle .ic{width:19px;height:19px;flex-shrink:0;margin-top:2px;fill:none;
+  stroke:#a06a10;stroke-width:2;stroke-linecap:round}
+.ph-angle a{color:#7a5410;font-weight:500}
+
+/* ── L'écran vide ───────────────────────────────────────────────────────── */
+.ph-vide{background:#fff;border:1px dashed rgba(139,111,181,.35);
+  border-radius:18px;padding:34px 30px;text-align:center}
+.ph-vide h2{font-family:var(--f-titre);font-size:20px;font-weight:600;
+  color:var(--encre);margin:0 0 8px}
+.ph-vide p{font-size:14.5px;color:var(--gris);margin:0 auto;max-width:620px;
+  line-height:1.6}
+.ph-vide code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  font-size:13px;background:rgba(139,111,181,.1);padding:2px 6px;
+  border-radius:5px;color:var(--t-fonce)}
+
+/* ── La loupe ───────────────────────────────────────────────────────────── */
+.ph-loupe{position:fixed;inset:0;z-index:900;display:flex;
+  align-items:center;justify-content:center;padding:24px}
+.ph-loupe[hidden]{display:none}
+.ph-loupe-fond{position:absolute;inset:0;border:0;padding:0;cursor:zoom-out;
+  background:rgba(20,18,30,.72);backdrop-filter:blur(3px)}
+.ph-loupe-fig{position:relative;margin:0;max-width:min(1400px,96vw);
+  max-height:92vh;display:flex;flex-direction:column;gap:10px}
+.ph-loupe-fig img{display:block;max-width:100%;max-height:84vh;
+  width:auto;height:auto;border-radius:12px;background:#fff;
+  box-shadow:0 18px 60px rgba(0,0,0,.45)}
+.ph-loupe-fig figcaption{color:#f0ede6;font-size:14px;text-align:center}
+
+@media (max-width:760px){
+  .ph-vue + .ph-vue{border-left:0;border-top:1px solid rgba(139,111,181,.13)}
+  .ph-v-phrase{font-size:24px}
+}

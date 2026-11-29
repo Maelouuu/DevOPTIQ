@@ -156,6 +156,7 @@ jobs:
           HUB_IMAP_USER: ${{ secrets.HUB_IMAP_USER }}
           HUB_IMAP_PASSWORD: ${{ secrets.HUB_IMAP_PASSWORD }}
           HUB_ATELIER_DB: ${{ secrets.HUB_ATELIER_DB }}
+          HUB_PHOTOS_TOKEN: ${{ secrets.HUB_PHOTOS_TOKEN }}
         # Plus de jeton GitHub : le module Panel fait exécuter la suite par
         # l'instance elle-même, il n'y a plus rien à déclencher chez un tiers.
         run: |
@@ -189,6 +190,15 @@ jobs:
             echo "Atelier : miroir serveur branche"
           else
             echo "Atelier : pas de miroir - la toile vit dans le navigateur"
+          fi
+          # Le jeton qui laisse la CI poster les photos de l'application.
+          # ⚠️ Le MEME secret doit exister cote depot : sans lui d'un cote ou
+          # de l'autre, les photos ne partent pas et l'ecran le dit calmement.
+          if [ -n "$HUB_PHOTOS_TOKEN" ]; then
+            VARS="${VARS}##HUB_PHOTOS_TOKEN=${HUB_PHOTOS_TOKEN}"
+            echo "Photos : le hub accepte les envois de la CI"
+          else
+            echo "Photos : HUB_PHOTOS_TOKEN absent - aucun envoi ne sera accepte"
           fi
           if ! gcloud run deploy ${{ env.SERVICE }} \
             --image ${{ env.IMAGE }}:${{ github.sha }} \

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>État de l'application — Optiq Hub</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='hub.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='panel.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='photos.css') }}">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='10' fill='%23f2eefb'/><rect x='8' y='13' width='24' height='17' rx='3' fill='none' stroke='%238b6fb5' stroke-width='2.4'/><circle cx='20' cy='21' r='5' fill='none' stroke='%238b6fb5' stroke-width='2.2'/><path d='M15 13l2-3h6l2 3' fill='none' stroke='%238b6fb5' stroke-width='2.2'/></svg>">
+</head>
+<body class="page--panel module">
+
+<div class="fond" aria-hidden="true"></div>
+<div class="verriere" aria-hidden="true"></div>
+<div class="grain" aria-hidden="true"></div>
+
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-retour" viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></symbol>
+  <symbol id="i-lien" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="m5 13 4 4 10-10"/></symbol>
+  <symbol id="i-ko" viewBox="0 0 24 24"><path d="M12 8v5M12 17h.01"/><circle cx="12" cy="12" r="9"/></symbol>
+</svg>
+
+<a class="saut" href="#contenu">Aller au contenu</a>
+
+<header class="mod-barre">
+  <div class="mod-barre-in">
+    <a class="mod-retour" href="/">
+      <svg class="ic"><use href="#i-retour"></use></svg>
+      <span>Optiq Hub</span>
+    </a>
+    <span class="mod-fil">/</span>
+    <span class="mod-jeton">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="3" y="7" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <circle cx="12" cy="13.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.7"/>
+        <path d="M8.5 7 10 4.5h4L15.5 7" fill="none" stroke="currentColor" stroke-width="1.7"/>
+      </svg>
+      Module · État de l'application
+    </span>
+    <a class="mod-sortie" href="/panel">
+      Le détail des tests <svg class="ic"><use href="#i-lien"></use></svg>
+    </a>
+  </div>
+</header>
+
+<main id="contenu" class="mod-colonne">
+
+  <header class="mod-tete">
+    <div class="mod-mot">
+      <span class="mod-sur">Qualité · ce que la machine a essayé, et ce qu'elle a vu</span>
+      <h1>État de l'application</h1>
+    </div>
+  </header>
+
+  {# Le verdict. Rempli par le JS : la page ne retient pas son affichage le
+     temps d'une lecture en base. #}
+  <section class="ph-verdict" id="ph-verdict" aria-live="polite">
+    <div class="ph-v-pastille ph-v-attente" id="ph-pastille"></div>
+    <div class="ph-v-mot">
+      <p class="ph-v-phrase" id="ph-phrase">Lecture des photos…</p>
+      <p class="ph-v-quand" id="ph-quand"></p>
+    </div>
+    <div class="ph-v-outils">
+      <label class="ph-lbl" for="ph-branche">Branche</label>
+      <select id="ph-branche" class="ph-select"></select>
+    </div>
+  </section>
+
+  {# Les gestes, par domaine. #}
+  <div id="ph-corps"></div>
+
+  {# Ce qu'on ne sait pas. Écrit en dur : c'est une vérité sur le procédé,
+     pas une donnée. Sans elle on refait une boîte noire, en plus joli. #}
+  <aside class="ph-angle">
+    <svg class="ic" aria-hidden="true"><use href="#i-ko"></use></svg>
+    <div>
+      <strong>Ce que ces photos ne disent pas.</strong>
+      Elles montrent les gestes de la liste, et rien d'autre : un écran peut
+      être laid, lent ou mal rangé sans qu'aucune photo ne le signale. Elles
+      ne remplacent pas non plus les vérifications de la machine —
+      <a href="/panel">le détail des tests</a> les compte toutes.
+    </div>
+  </aside>
+
+</main>
+
+{# La loupe : une photo en grand, sans quitter la page. #}
+<div class="ph-loupe" id="ph-loupe" hidden>
+  <button type="button" class="ph-loupe-fond" id="ph-loupe-fond" aria-label="Fermer"></button>
+  <figure class="ph-loupe-fig">
+    <img id="ph-loupe-img" alt="">
+    <figcaption id="ph-loupe-txt"></figcaption>
+  </figure>
+</div>
+
+<script src="{{ url_for('static', filename='photos.js') }}"></script>
+</body>
+</html>

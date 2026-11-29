@@ -30,7 +30,11 @@ PAGES = [
     {"cle": "instances", "titre": "Instances",     "route": "/instances",     "accent": "instances", "icone": "fenetre"},
     {"cle": "infrastructure", "titre": "Infrastructure", "route": "/infrastructure", "accent": "infra",    "icone": "serveur"},
     {"cle": "documentation", "titre": "Documentation",  "route": "/documentation", "accent": "docs",     "icone": "livre"},
-    {"cle": "panel",    "titre": "Tests",          "route": "/panel",         "accent": "tests",    "icone": "ok"},
+    # ⚠️ Une SEULE entrée pour la qualité, et elle mène aux PHOTOS. La nav
+    # porte neuf pilules et déborde à dix (c'est écrit dans hub.css) ; et
+    # surtout, le panel de tests disait « 5 176 vérifications passées » sans
+    # qu'on puisse rien en faire. Il reste joignable depuis la page d'état.
+    {"cle": "photos",   "titre": "État",           "route": "/photos",        "accent": "tests",    "icone": "ok"},
     {"cle": "courrier", "titre": "Courrier",       "route": "/courrier",      "accent": "courrier", "icone": "courrier"},
     {"cle": "outils",   "titre": "Outils",         "route": "/outils",        "accent": "outils",   "icone": "terminal"},
     {"cle": "ci",       "titre": "Dépôt & CI",     "route": "/ci",            "accent": "ci",       "icone": "git"},
