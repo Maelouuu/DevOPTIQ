@@ -12978,6 +12978,145 @@ de mois parti), l'interrupteur de la page Temps (2 lignes → 4, `.tm-mois` en
 `display: none`), la page Rôles (3 pastilles sur 25 rôles, 212 h des deux
 côtés, « 2 % » en français et « 2% » en anglais), zéro erreur console, zéro
 débordement horizontal.
+
+### LES TROIS DÉFAUTS DU PILOTE, ET LA ZONE AVEUGLE QU'ILS DÉSIGNENT (2026-11-29)
+
+Trois défauts remontés par le responsable sur la branche DEMO OPTIQ, donc
+aussi sur `staging` dont elle est la copie. Ils ont tous les trois la même
+adresse — `static/optiqcarto/editor.js` — et ce n'est pas une coïncidence.
+
+#### ⚠️⚠️ 39 267 lignes de JavaScript, et pas UNE n'était exécutée par la suite
+
+Mesuré avant de corriger quoi que ce soit :
+
+| | |
+|---|---|
+| JavaScript dans `static/` | **39 267 lignes**, dont **8 445** pour `editor.js` |
+| fichiers de tests | 183 |
+| fichiers qui « couvrent » `editor.js` | 7 — `test_49`, `test_66`, `test_79`, `test_89`, `test_94`, `test_109`, `test_137` |
+| lignes de ce JavaScript qu'ils EXÉCUTENT | **zéro** |
+
+Les sept l'ouvrent comme du TEXTE et y cherchent des chaînes : qu'un id soit
+écrit dans un gabarit, qu'un nom de fonction soit présent, qu'une couleur
+figure dans une feuille. Aucun ne fait le geste. C'est la zone aveugle, et
+c'est par là que les trois défauts sont passés.
+
+⚠️⚠️ **Et la CI ne regardait pas non plus.** `tests.yml` se déclenchait sur
+`Code/**` et `tests/**` — **pas sur `static/**`**. Un push qui ne touche que
+le JavaScript ou les feuilles de style ne lançait donc **aucun contrôle**.
+C'est une ligne de workflow, et elle manquait depuis toujours.
+
+`tests/test_173_editeur_carto_execute.py` est le premier contrôle de la suite
+qui **exécute** l'éditeur : Chromium charge les vrais scripts, on appelle les
+vraies fonctions, on lit le vrai état après le geste. 22 cas, 2 secondes.
+⚠️ Le harnais sert les fichiers depuis une ORIGINE virtuelle (`page.route`) :
+`editor.js` lit `localStorage` au chargement, et un document sans origine
+(`set_content`, `about:blank`, `file://`) le refuse — « Access is denied for
+this document ».
+⚠️ Ces cas **sautent** là où Chromium n'est pas installé (l'arbre d'image, où
+l'on ne veut pas de navigateur). Ils tournent en local et **désormais en CI**,
+où le workflow installe `playwright==1.62.0` + Chromium — volontairement HORS
+de `requirements.txt`, qui part dans l'image Docker et y pèserait 400 Mo.
+
+#### 1 · L'étiquette d'une flèche ne suivait pas sa flèche
+
+⚠️ `labelOffset` est une position **ABSOLUE** dans le repère de la carte,
+malgré son nom. Quand la flèche bouge — forme déplacée, ancrage changé, forme
+redimensionnée — le tracé est recalculé et le label restait où il était.
+Mesuré sur la carto du banc (76 formes, 88 flèches, 75 étiquettes posées) :
+après cinq déplacements de 220 px, le pire écart valait **220 px** ; après
+correctif, **0 px**.
+
+`_suivreLeTrace(c, nouveaux)` reporte le label à la **même fraction** du
+nouveau tracé (arc-length), en conservant son écart perpendiculaire signé et
+en réorientant le texte sur le nouveau segment. Appelée AVANT d'écraser
+`_computedOrthopts` : c'est l'ancien tracé qui dit où le label en était.
+- ⚠️ La garde « tracé inchangé » est une **ÉCONOMIE, pas un correctif** :
+  mesuré, la dérive après 50 re-rendus vaut 0 px avec elle comme sans. Ce
+  qu'elle évite, c'est une projection par flèche étiquetée à chaque frame —
+  sur 243 flèches, pendant un glissé, cela se paie. Le cliquet mesure donc ce
+  qu'elle fait vraiment : **aucun appel** à `_projectOnPolyline`.
+- ⚠️ Le défaut ne se manifeste PAS partout : déplacer la forme de DÉPART ne
+  décolle rien quand le label vit près de la pointe (mesuré : 0 px, défaut ou
+  pas). Le cas correspondant pose donc d'abord le label près du départ —
+  sinon il ne garde rien.
+
+#### 2 · Rendre une bande masquée ne rendait pas sa place aux activités
+
+Le gros défaut. `_deleteBand` décale les formes du dessous vers le haut de la
+hauteur de la bande ; **`_restoreBand` ne faisait que lever le drapeau**.
+L'inverse de l'opération n'avait jamais été écrit : les activités remontaient
+d'une bande, puis de proche en proche. C'est mot pour mot le symptôme signalé
+— « les activités du dessous se retrouvent dans la bande ajoutée ».
+
+⚠️ **Et un second chemin menait au même endroit** : changer la HAUTEUR d'une
+bande déplace la frontière de toutes celles du dessous, et le champ de saisie
+faisait `band.height = …; renderBands();` — sans rien décaler. Mesuré : passer
+la première bande de 200 à 400 faisait changer de bande **deux activités sur
+trois**.
+
+`_decalerSous(seuil, delta)` porte le décalage pour les trois chemins
+(suppression, restauration, hauteur), formes ET coudes posés à la main.
+- ⚠️ Le champ de hauteur écoute `change`, plus `input` : à la frappe, « 400 »
+  passe par « 4 » puis « 40 », et chaque étape décalerait les activités de
+  centaines de pixels.
+- ⚠️ `_hautDeBande(idx)` remplace le calcul recopié. La constante `-200` reste
+  écrite **douze fois** dans ce fichier ; les unifier est un ménage à part,
+  qu'on ne fait pas au milieu d'une correction de défaut.
+
+#### 3 · Le nom d'une bande masquée était illisible
+
+`.bands-tb-row.deleted` posait `opacity: 0.45` **en plus** d'une encre déjà
+sombre (`#567460` sur `#111814`) : les deux se cumulaient. Mesuré au
+navigateur — **1,67:1**, quand le plancher AA est 4,5:1. Et le `line-through`
+par-dessus.
+
+Une bande masquée reste **à LIRE** : c'est son nom qui permet de choisir
+laquelle rendre. L'opacité de la ligne saute, l'encre passe à `#8aa894` —
+mesuré **6,96:1** — et l'état continue de se dire par le texte barré, la
+pastille grisée et le bouton de restauration.
+
+#### ⚠️ Quatre cliquets ne gardaient RIEN à la première vérification
+
+Sur quinze remis en défaut un par un, quatre sont restés VERTS, et chacun pour
+une raison qui vaut d'être écrite :
+
+1. **l'aller-retour de hauteur** : ne rien faire deux fois est aussi
+   « neutre ». Il lui fallait une assertion AU MILIEU — et sur les **Y**, pas
+   sur la ligne entière : agrandir la bande change le champ `bande` de toute
+   façon, défaut ou pas ;
+2. **« la forme de départ bouge »** : le défaut ne s'y manifeste pas (mesuré
+   0 px dans les deux cas) ;
+3. **« le label tiré à côté »** : éloigner l'arrivée à l'horizontale garde un
+   tracé sur la même ligne, donc l'écart reste 40 px défaut ou pas. Il faut un
+   geste qui TOURNE le segment ;
+4. **la garde « tracé inchangé »** : elle ne corrige rien (voir plus haut).
+
+Et un cinquième garde-fou a été ajouté d'emblée : **le harnais lit-il vraiment
+l'éditeur ?** Sans lui, un scaffold cassé ferait passer tous les autres au
+vert en n'exécutant rien du tout.
+
+#### Ce qui reste, et qui n'a pas été touché
+
+- ⚠️ **Le dézoom accidentel** (« impossible de retrouver la petite fenêtre, le
+  bandeau de menu »). Mesuré : `ZOOM_MIN = 0.08` tient, mais `applyViewport`
+  ne borne PAS la translation — en glissant loin, la carto sort entièrement du
+  champ et seul « Centrer » (raccourci `c`) la ramène. Le signalement dit
+  lui-même « je ne sais pas comment cela s'est produit » : borner la
+  navigation de l'éditeur sur une hypothèse serait pire que de ne rien faire.
+  À reproduire avant de corriger.
+- La **modale « Bandes »** (`renderBandsList`, menu Fichier) ne distingue pas
+  du tout les bandes masquées : elles y paraissent actives. Autre écran, autre
+  défaut, non signalé — à traiter à part.
+
+Mesures : **19 cliquets remis en défaut un par un, 19 tombés** (15 sur
+`test_173`, 4 sur `test_72`). Suite : **5 483 passés**, 1 sauté. Éprouvé au
+banc (`tools/devrun_import.py`) à 1600 px dans les deux langues, sur la vraie
+carto : 75 étiquettes à 0 px de leur flèche après déplacement, hauteur de
+bande et aller-retour neutres, bande masquée à 6,96:1, zéro erreur console,
+zéro débordement horizontal. `editor.js` et `style.css` resynchronisés dans le
+dépôt OptiqCarto (LF, écart 0).
+
 ---
 
 ## Notes importantes (suite)

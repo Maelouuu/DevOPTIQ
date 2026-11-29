@@ -794,6 +794,49 @@ function _alignPortApproach(pts, fdir, tdir) {
   return out;                            // de celui de la pointe (sinon ils se battent)
 }
 
+// ⚠️ `labelOffset` est une position ABSOLUE dans le repère de la carte, pas un
+// offset : son nom ment. Quand la flèche bouge — forme déplacée, ancrage changé,
+// forme redimensionnée — le tracé est recalculé et le label, lui, restait où il
+// était. Mesuré : après un déplacement de 400 px, l'étiquette se retrouvait à
+// 298 px de son propre trait, « à se balader n'importe où ».
+//
+// On le reporte donc à la MÊME FRACTION du nouveau tracé (arc-length), en
+// conservant l'écart perpendiculaire que l'utilisateur lui a éventuellement
+// donné et en réorientant le texte sur le nouveau segment.
+//
+// ⚠️ Appelée AVANT d'écraser `_computedOrthopts` : c'est l'ancien tracé qui dit
+// où le label en était. Au premier rendu il n'y en a pas → rien à suivre.
+function _suivreLeTrace(c, nouveaux) {
+  const anciens = c._computedOrthopts;
+  if (!c.labelOffset || !anciens || anciens.length < 2 || !nouveaux || nouveaux.length < 2) return;
+  // Tracé inchangé : rien à suivre. ⚠️ C'est une ÉCONOMIE, pas un correctif —
+  // mesuré, la dérive après 50 re-rendus vaut 0 px avec ou sans. Ce qu'elle
+  // évite, c'est une projection par flèche étiquetée à CHAQUE frame : sur une
+  // carto de 243 flèches, pendant un glissé, cela se paie.
+  if (anciens.length === nouveaux.length
+      && anciens.every((p, i) => Math.abs(p.x - nouveaux[i].x) < 0.5
+                              && Math.abs(p.y - nouveaux[i].y) < 0.5)) return;
+  const p = _projectOnPolyline(c.labelOffset.x, c.labelOffset.y, anciens);
+  if (!p || !Number.isFinite(p.frac) || p.x === undefined) return;
+  // Écart perpendiculaire SIGNÉ au segment d'origine, pour le réappliquer au
+  // nouveau : un label tiré à côté du trait y reste, du même côté.
+  const sa = anciens[p.seg], sb = anciens[p.seg + 1];
+  const sl = Math.hypot(sb.x - sa.x, sb.y - sa.y);
+  let perp = 0;
+  if (sl > 1e-6) {
+    perp = (c.labelOffset.x - p.x) * (-(sb.y - sa.y) / sl)
+         + (c.labelOffset.y - p.y) * ((sb.x - sa.x) / sl);
+  }
+  const q = _pointAlongPath(nouveaux, p.frac);
+  if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y)) return;
+  let nx = q.x, ny = q.y;
+  if (Math.abs(perp) > 0.5) {
+    // Normale du nouveau segment à cette fraction (q.a vaut 0 si horizontal).
+    if (q.a === 0) ny += perp; else nx -= perp;
+  }
+  c.labelOffset = { x: nx, y: ny, a: q.a };
+}
+
 function renderConnections() {
   gConns.innerHTML = '';
 
@@ -955,6 +998,9 @@ function renderConnections() {
           orthopts = simplifyPath(orthopts);
         }
       }
+      // Le label suit sa flèche : reprojeté à la même fraction du tracé AVANT
+      // qu'on n'écrase l'ancien (voir _suivreLeTrace).
+      _suivreLeTrace(c, orthopts);
       c._computedOrthopts = orthopts;
       // Enregistrer les segments pour pénaliser les labels des connexions suivantes
       for (let _pi = 0; _pi < orthopts.length - 1; _pi++)
@@ -5823,10 +5869,7 @@ async function _deleteBand(idx) {
   const band = state.bands[idx];
   if (!band || band.deleted) return false;
   // Compute y range of this band (skip deleted bands above it)
-  let bandY = -200;
-  for (let j = 0; j < idx; j++) {
-    if (!state.bands[j].deleted) bandY += state.bands[j].height;
-  }
+  const bandY = _hautDeBande(idx);
   const bandYEnd = bandY + band.height;
   const shapesInBand = state.shapes.filter(s => {
     const midY = s.y + s.h / 2;
@@ -5840,16 +5883,7 @@ async function _deleteBand(idx) {
     state.connections = state.connections.filter(c => !ids.has(c.fromId) && !ids.has(c.toId));
   }
   // Shift shapes below the deleted band upward to keep them in their bands
-  for (const s of state.shapes) {
-    if (!s.deleted && (s.y + s.h / 2) > bandYEnd) s.y -= band.height;
-  }
-  // Also shift manual arrow corners below the deleted band
-  for (const conn of state.connections) {
-    if (!conn.userPts) continue;
-    for (const pt of conn.userPts) {
-      if (pt.y > bandYEnd) pt.y -= band.height;
-    }
-  }
+  _decalerSous(bandYEnd, -band.height);
   // Soft-delete : la bande reste dans state.bands mais n'est plus rendue
   band.deleted = true;
   snapshot();
@@ -5857,10 +5891,60 @@ async function _deleteBand(idx) {
   return true;
 }
 
+// Haut de la bande `idx` dans le ruban, les bandes masquées au-dessus sautées.
+// ⚠️ Le ruban commence à -200, comme dans renderBands et getBandForY. Cette
+// constante est écrite DOUZE fois dans ce fichier ; les unifier est un ménage
+// à part, qu'on ne fait pas au milieu d'une correction de défaut.
+function _hautDeBande(idx) {
+  let y = -200;
+  for (let j = 0; j < idx; j++) {
+    if (!state.bands[j].deleted) y += state.bands[j].height;
+  }
+  return y;
+}
+
+// Rend `delta` pixels de hauteur à partir de `seuil` : tout ce qui est DESSOUS
+// descend d'autant. C'est l'inverse exact du décalage de _deleteBand.
+// ⚠️ Sans lui, une bande qu'on rend (ou qu'on agrandit) pousse les bandes du
+// dessous vers le bas pendant que les activités, elles, gardent leur y : elles
+// remontent d'une bande, puis d'une autre. C'est le symptôme signalé par le
+// pilote — « les activités du dessous se retrouvent dans la bande ajoutée ».
+function _decalerSous(seuil, delta) {
+  if (!delta) return;
+  for (const s of state.shapes) {
+    if (!s.deleted && (s.y + s.h / 2) > seuil) s.y += delta;
+  }
+  // Les coudes posés à la main suivent aussi, sinon la flèche traverse la carte.
+  for (const conn of state.connections) {
+    if (!conn.userPts) continue;
+    for (const pt of conn.userPts) {
+      if (pt.y > seuil) pt.y += delta;
+    }
+  }
+}
+
 function _restoreBand(idx) {
   const band = state.bands[idx];
   if (!band || !band.deleted) return;
+  // La bande va réoccuper [haut, haut + height] : on rend cette place en
+  // poussant vers le bas tout ce qui s'y trouve ou s'y trouvait en dessous.
+  _decalerSous(_hautDeBande(idx), band.height);
   band.deleted = false;
+  snapshot();
+  render();
+}
+
+// Changer la hauteur d'une bande déplace la frontière de toutes celles du
+// dessous : les activités suivent, de la même différence.
+function _setBandHeight(idx, hauteur) {
+  const band = state.bands[idx];
+  if (!band) return;
+  const nouvelle = Math.max(60, Math.min(800, parseInt(hauteur, 10) || 150));
+  const delta = nouvelle - band.height;
+  if (!delta) return;
+  // Seuil = BAS de la bande : ce qu'elle contient ne bouge pas, le reste suit.
+  _decalerSous(_hautDeBande(idx) + band.height, delta);
+  band.height = nouvelle;
   snapshot();
   render();
 }
@@ -5939,8 +6023,10 @@ function renderBandsList() {
     b.label = ev.target.value; delete b.key;   // renommée : ne suit plus la langue
     renderBands();
   }));
-  list.querySelectorAll('.bh').forEach(e => e.addEventListener('input', ev => {
-    state.bands[ev.target.dataset.i].height = parseInt(ev.target.value) || 150; renderBands();
+  // ⚠️ `change`, pas `input` : à la frappe, « 200 » passe par « 2 » puis « 20 »,
+  // et chaque étape décalerait les activités de centaines de pixels.
+  list.querySelectorAll('.bh').forEach(e => e.addEventListener('change', ev => {
+    _setBandHeight(parseInt(ev.target.dataset.i, 10), ev.target.value);
   }));
   list.querySelectorAll('.band-delete').forEach(e => e.addEventListener('click', async ev => {
     if (await _deleteBand(parseInt(ev.currentTarget.dataset.i))) {
