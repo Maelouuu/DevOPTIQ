@@ -50,6 +50,25 @@ def periode_posee(d, actuelle=None):
     """
     return lire_periode(d.get('periode'), actuelle or mois_courant())
 
+
+def lire_generique(d, actuelle=False):
+    """Cette analyse de rôle est-elle le poids PAR DÉFAUT du rôle ?
+
+    Une analyse ordinaire répond à « que pèse ce rôle en novembre, sur cette
+    carto » ; une analyse GÉNÉRIQUE répond à « que pèse ce rôle, tout court »
+    — pas de mois, pas de carto, valable partout.
+
+    ⚠️ Une clé ABSENTE garde la valeur en place, exactement comme
+    `periode_posee` : un client plus ancien qui ne l'envoie pas ne doit pas
+    faire basculer de régime une analyse enregistrée.
+    """
+    v = d.get('generique')
+    if v is None:
+        return bool(actuelle)
+    if isinstance(v, bool):
+        return v
+    return str(v).strip().lower() in ('1', 'true', 'on', 'yes', 'oui')
+
 #     ⚠️⚠️ Les deux tables sondées ici — `company_params` et
 # `gestion_rh_params` — n'ont AUCUN modèle : rien ne les crée. Sur une base
 # NEUVE (donc chez tout nouveau client) les deux SELECT échouent, et c'est
@@ -723,11 +742,39 @@ def api_role_activities(role_id):
     # ne montre, lui, que ce qui porte sur la carto regardee. Et le total du
     # role aurait compte des activites qui ne sont pas « le temps de
     # l'entite » que cet ecran annonce.
-    qs = (Activities.for_active_entity()
-          .join(activity_roles, Activities.id == activity_roles.c.activity_id)
-          .filter(activity_roles.c.role_id == role_id)
-          .order_by(Activities.name.asc()))
-    return jsonify({"ok": True, "activities": [{"id": a.id, "name": a.name} for a in qs.all()]})
+    #
+    # ⚠️ SAUF une analyse GENERIQUE : elle pese le role « tout court », donc
+    # elle doit pouvoir porter ses activites de TOUTES les cartos. Le cadrage
+    # ci-dessus la rendrait impossible a batir pour un role qui travaille
+    # dans deux cartos — c'est exactement ce qu'elle existe pour mesurer.
+    generique = lire_generique(request.args)
+    if generique:
+        # ⚠️ Les cartos que ce compte peut OUVRIR, pas toutes les cartos :
+        # la liste sert a batir une analyse, elle ne doit pas reveler les
+        # activites d'une carto fermee.
+        ouvertes = [e.id for e in Entity.accessible()]
+        if not ouvertes:
+            return jsonify({"ok": True, "activities": []})
+        qs = Activities.query.filter(Activities.entity_id.in_(ouvertes))
+        noms = {e.id: e.name for e in Entity.accessible()}
+    else:
+        qs = Activities.for_active_entity()
+        noms = {}
+    qs = (qs.join(activity_roles, Activities.id == activity_roles.c.activity_id)
+            .filter(activity_roles.c.role_id == role_id)
+            .order_by(Activities.name.asc()))
+    # ⚠️ La carto accompagne le nom en mode generique : deux cartos portent
+    # souvent une activite du meme nom, et une liste de doublons muets ne se
+    # choisit pas.
+    # ⚠️ Et SEULEMENT en generique : hors de ce mode la liste tient a une
+    # carto, `carto` y vaudrait toujours la chaine vide, et la charge utile
+    # d'une route qui marchait depuis toujours changerait pour rien.
+    if generique:
+        return jsonify({"ok": True, "activities": [
+            {"id": a.id, "name": a.name, "carto": noms.get(a.entity_id, "")}
+            for a in qs.all()]})
+    return jsonify({"ok": True, "activities": [
+        {"id": a.id, "name": a.name} for a in qs.all()]})
 
 # ========================= ACTIVITÉS (liste) =========================
 @time_bp.route('/api/activities', methods=['GET'])
@@ -782,8 +829,14 @@ def api_role_analysis_create():
     if not lines:
         return jsonify({"ok": False, "code": "aucune_ligne"}), 400
 
+    # ⚠️ Une analyse GENERIQUE n'a PAS de periode, et c'est tout son sens :
+    # elle ne decrit aucun mois. Lui en poser une la ferait compter dans le
+    # damier MENSUEL de la page RH, en plus de la vue globale — le meme
+    # travail deux fois.
+    generique = lire_generique(d)
     R = TimeRoleAnalysis(role_id=role_id, name=name, created_at=datetime.utcnow(),
-                         periode=periode_posee(d))
+                         generique=generique,
+                         periode=None if generique else periode_posee(d))
     db.session.add(R)
     db.session.flush()
 
@@ -796,7 +849,8 @@ def api_role_analysis_create():
             duration_minutes=_duree_ligne_role(ln)
         ))
     db.session.commit()
-    return jsonify({"ok": True, "id": R.id, "periode": R.periode})
+    return jsonify({"ok": True, "id": R.id, "periode": R.periode,
+                    "generique": bool(R.generique)})
 
 def _line_duration(l, durees=None):
     """La duree d'une ligne de role, en minutes.
@@ -858,7 +912,11 @@ def api_role_analysis_read_patch_delete(rid):
             R.name = new_name
         if data.get('role_id'):
             R.role_id = int(data['role_id'])
-        R.periode = periode_posee(data, R.periode)
+        # ⚠️ Le regime se change, et la periode SUIT : passer en generique
+        # vide le mois, en sortir en repose un. Sans ca une analyse portait
+        # les deux a la fois et se comptait dans les deux vues.
+        R.generique = lire_generique(data, R.generique)
+        R.periode = None if R.generique else periode_posee(data, R.periode)
         # Le renommage seul reste possible : `lines` absent ne touche à rien.
         lignes = data.get('lines')
         # ⚠️ Mais une liste VIDE viderait l'analyse, qui disparaitrait alors
@@ -882,7 +940,8 @@ def api_role_analysis_read_patch_delete(rid):
                     frequency=int(ln.get('frequency') or 1),
                     duration_minutes=_duree_ligne_role(ln)))
         db.session.commit()
-        return jsonify({"ok": True, "id": R.id, "name": R.name, "periode": R.periode})
+        return jsonify({"ok": True, "id": R.id, "name": R.name,
+                        "periode": R.periode, "generique": bool(R.generique)})
     if request.method == 'DELETE':
         db.session.delete(R)
         db.session.commit()
@@ -902,7 +961,7 @@ def api_role_analysis_read_patch_delete(rid):
         })
     return jsonify({
         "ok": True,
-        "role": {"id": R.id, "role_id": R.role_id, "name": R.name, "periode": R.periode, "created_at": R.created_at.isoformat() if hasattr(R, "created_at") and R.created_at else None},
+        "role": {"id": R.id, "role_id": R.role_id, "name": R.name, "periode": R.periode, "generique": bool(R.generique), "created_at": R.created_at.isoformat() if hasattr(R, "created_at") and R.created_at else None},
         "lines": rows,
         "summary": _role_summary(R)
     })
@@ -920,6 +979,7 @@ def api_role_analyses_list():
             "role": Role.query.get(R.role_id).name if R.role_id else "",
             "name": getattr(R, "name", "Analyse rôle"),
             "periode": R.periode,
+            "generique": bool(R.generique),
             "created_at": R.created_at.isoformat() if hasattr(R, "created_at") and R.created_at else None,
             **s
         })
@@ -1226,6 +1286,11 @@ def api_tableau_de_bord():
             "role": role.name if role else "",
             "nom": getattr(R, "name", None) or "",
             "periode": R.periode,
+            # ⚠️ La liste « Vos analyses » les montre TOUTES — il faut pouvoir
+            # rouvrir une analyse generique. Mais la carte « par role » les
+            # ECARTE : comparer un poids generique a des poids mensuels, c'est
+            # comparer deux grandeurs differentes sous le meme titre.
+            "generique": bool(R.generique),
             "n_activites": len(lignes),
             "annuel_min": resume["annual_minutes"],
             "mensuel_min": resume["monthly_minutes"],

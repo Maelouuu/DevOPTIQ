@@ -12827,6 +12827,157 @@ Mesuré : **5 cliquets remis en défaut un par un, 5 tombés** ; `test_170`
 62 cas, `test_127` 57. Et `tools/repet_image.sh` rend **5 288 passés, 129
 sautés, ZÉRO rouge** — contre 5 avant.
 
+### LE POIDS PAR DÉFAUT D'UN RÔLE — l'analyse générique (2026-11-29)
+
+Une analyse de temps répondait à « que pèse ce rôle **en novembre, sur cette
+carto** ». Il manquait la question d'avant : « que pèse ce rôle, **tout
+court** ». Sans elle, la page RH ne savait rien dire d'un rôle hors de toute
+cartographie, et une personne tombait à zéro dès qu'on regardait un mois où
+SA carto n'avait pas d'analyse — alors qu'elle a du travail mesuré ailleurs.
+
+- **`TimeRoleAnalysis.generique`** (migration à chaud, `BOOLEAN DEFAULT
+  FALSE`) : l'analyse ne porte alors ni mois ni carto, et vaut partout.
+  La **plus récente gagne** quand un rôle en porte plusieurs — exactement la
+  règle de `_mesures` : deux analyses du même rôle sont deux tentatives, pas
+  deux charges.
+- **Page Temps** : un interrupteur dans le formulaire du rôle, pas un
+  cinquième type d'analyse — c'est la même analyse, avec ou sans mois. Coché,
+  il masque le sélecteur de mois (un champ qui ne s'applique pas s'en va, il
+  ne se grise pas) et la liste d'activités **traverse les cartos**.
+- **Page RH** : un segment « Par mois / Global » en tête de la section ④.
+  En global, le damier devient une LISTE — une ligne par rôle, **une seule
+  colonne**, tous les titulaires dedans.
+- **Page Rôles** : le poids à droite de chaque nom, et un volet qui le
+  décompose **par ACTIVITÉ**.
+
+#### ⚠️⚠️ Le piège qui ne se verrait qu'à la LIVRAISON SUIVANTE
+
+`reprendre_periodes()` tourne à **chaque démarrage** et estampille tout
+`periode IS NULL` depuis `created_at`. Une analyse générique naît sans
+période — c'est tout son sens — donc elle tombe pile dans ce filtre. Sans
+l'exclusion explicite, **chaque redéploiement daterait les analyses
+génériques**, qui se mettraient alors à peser dans le damier MENSUEL en plus
+de la vue globale : le même travail compté deux fois. Le défaut n'apparaît
+pas le jour où on crée l'analyse.
+⚠️ La note d'en-tête de `Code/periode.py` affirmait « rien dans l'application
+ne peut ramener une période à NULL » : ce n'est plus vrai, et elle le dit.
+
+#### ⚠️⚠️ RENVERSEMENT : le poids d'une personne ne suit plus son attache
+
+La veille, `poids_du_role` rendait le poids du rôle **dans la carto où la
+personne est rattachée**, et NUL quand il n'y était pas mesuré. Le défaut
+s'est vu à l'usage. La règle est maintenant, dans cet ordre : le poids
+**GÉNÉRIQUE** du rôle · sinon la **somme de toutes ses cartos mesurées** ·
+sinon NUL (pas zéro : « on ne sait pas » et « rien à faire » ne demandent pas
+le même geste).
+
+- ⚠️ **L'attache n'a pas disparu** : elle PLACE la personne dans la colonne
+  du damier, ce qui reste la seule façon de comparer deux titulaires d'un
+  même rôle. Elle ne borne simplement plus son POIDS. « Où travaille-t-il »
+  et « combien pèse-t-il » ne se répondent plus avec la même donnée.
+- ⚠️ **Prix assumé** : deux titulaires d'un même rôle portent désormais le
+  même TOTAL. La comparaison « qui performe » vit entièrement dans les CASES
+  du damier — `TestDeuxTitulairesDuMemeRoleSeComparent` est réécrite là-dessus.
+- ⚠️ `verdict_ajout` suit la même cascade. Sa note de la veille (« sans la
+  carto, l'avertissement annoncerait la somme de toutes les cartos ») est
+  renversée : annoncer ici autre chose qu'ailleurs ferait mentir
+  l'avertissement au moment précis où on s'y fie. D'où `mesure_min` dans le
+  payload — `annuel_min` change de sens avec la vue, ce champ-là jamais.
+- Les six cas qui affirmaient l'ancienne règle sont **RÉÉCRITS**, pas
+  supprimés : un cas qui affirme une règle remplacée ne garde plus rien.
+
+#### Le détail par ACTIVITÉ, et pourquoi pas par tâche
+
+`poids_des_roles()` rend, par rôle, le total et ses lignes. **Par activité** :
+c'est ce que `TimeRoleLine` porte, et c'est la décomposition EXACTE du total.
+Les tâches d'un rôle (`task_roles` + `Task.duration_minutes`) sont une AUTRE
+grandeur, **sans récurrence** : leur somme ne vaudrait pas le poids annuel, et
+deux totaux sous un même titre ne se lisent pas. Arbitré avant d'écrire.
+
+- ⚠️ **La même arithmétique que `_role_summary`**, ligne par ligne
+  (`annuel_minutes(durée × fréquence, récurrence)`) : l'annualisation est
+  linéaire dans chaque classe, donc la somme des lignes vaut le total.
+- ⚠️ Le cliquet correspondant **ne gardait d'abord RIEN** : il comparait le
+  détail à SON PROPRE total, or les deux sortent de la même boucle — en
+  cassant l'annualisation, les deux bougeaient ensemble. Il compare désormais
+  à `charge()`, qui passe par `_role_summary` : deux chemins indépendants.
+- ⚠️ **Une clé de traduction ne s'ASSEMBLE pas** : `CLE_RYTHME` écrit les
+  cinq clés en toutes lettres et la phrase est résolue en Python. Un
+  `t('time.rec_' ~ x)` dans le gabarit échapperait au contrôle de couverture.
+
+#### ⚠️⚠️ Deux écrans, deux chiffres — relevé AU BANC
+
+La page Rôles affichait **211 h** là où la page RH donnait **212 h**, pour le
+même rôle : elle tronquait (`'%d' % (x/60)`) quand l'autre arrondit. Et son
+`%` portait l'espace FRANÇAISE sur l'écran anglais, à côté des « 20% » que la
+page RH y écrit sans espace. `charge_travail.heures()` et `pourcent()` mettent
+donc en forme **à une seule place**.
+- ⚠️ `int(x + 0.5)`, jamais `round()` : Python arrondit au PAIR le plus proche
+  (211.5 → 212 mais 212.5 → 212), JavaScript au supérieur.
+- ⚠️ Les deux implémentations ne peuvent PAS être une seule (l'une est rendue
+  par le serveur, l'autre par le navigateur) : un cliquet garde leur ACCORD.
+- ⚠️ `pourcent` lisait `session`, qui **LÈVE hors requête** — un script, un
+  banc. Même piège que `Entity.get_active_id` (28/11), invisible à travers un
+  client HTTP qui a toujours un contexte.
+
+#### Le bouton d'envoi du socle devient un FEU
+
+Rouge tant que le socle n'est pas atteint, vert dès qu'il l'est : l'état du
+palier se lit sur le bouton lui-même, sans remonter au compteur.
+- Il reste **éteint** au rouge — le serveur refuse de toute façon (409
+  `socle`), et un bouton cliquable qui échoue toujours est pire.
+- ⚠️ **RENVERSEMENT** de la règle du `:disabled` de ce panneau (« éteint, il
+  garde sa forme et son encre »), et c'est voulu : cette règle traite tous
+  les boutons pareil, alors que celui-ci porte en plus un ÉTAT.
+- ⚠️⚠️ `.scl-b:disabled` vaut (0,2,0) et bat `.scl-b--rouge` (0,1,0) **quel
+  que soit l'ordre** : il faut `.scl-b--rouge:disabled`, et plus bas dans la
+  feuille. Sans la pseudo-classe, le rouge disparaissait pile dans le cas où
+  il sert.
+
+#### Les pièges revus en chemin
+
+- ⚠️ **`[hidden]` est une règle du NAVIGATEUR** et `.tm-mois` pose un
+  `display: flex` : **onzième** occurrence. Cocher « générique » ne masquait
+  pas le sélecteur de mois.
+- ⚠️ **Trois cliquets sont restés VERTS** à la première vérification, tous
+  pour la même faute : viser la présence d'un NOM au lieu de son emploi.
+  `Entity.accessible()` apparaît deux fois dans la fonction ; `.scl-b--rouge:disabled`
+  deux fois dans la feuille ; et `#role-generique` d'abord dans `estGenerique()`.
+  Les trois sont rebornés — l'un d'eux est même devenu comportemental, et il
+  y gagne.
+- ⚠️ Le **heredoc** a buté deux fois sur des apostrophes françaises : ce
+  contenu se pose avec la Write tool, comme déjà écrit ici.
+- ⚠️⚠️ **Le contrôle i18n lit AUSSI les commentaires** — douzième occurrence,
+  et celle-ci est savoureuse : le commentaire qui PROSCRIT les clés
+  assemblées en citait une en exemple, et `test_78` l'a signalée comme une
+  clé inconnue (`time.rec_`). Ne jamais écrire d'appel de traduction
+  d'exemple dans un commentaire de `Code/`, même pour l'interdire.
+
+#### ⚠️ Un flake ANTÉRIEUR trouvé en chemin, et fermé
+
+`test_38` puis `test_105` dans cet ordre : **3 échecs**, dans le DÉCOR de
+`test_105` (« 'NoneType' object has no attribute 'entity_id' »). Vérifié sur
+un worktree VIERGE à `2fae352704` — les mêmes trois, sans aucune de mes
+modifications : c'est antérieur.
+
+La cause tient à une ligne : `temoin[0].get("id") or temoin[0]["activity_id"]`
+— or les deux listes dont le décor se sert **ne nomment pas la même chose**.
+`couverture.a_chiffrer` porte l'activité sous `id` ; `par_activite` porte
+sous `id` l'identifiant de l'**ANALYSE**, et l'activité sous `activity_id`.
+Le `or` ne retombait donc jamais sur le bon champ. Invisible tant que
+`a_chiffrer` n'est pas vide — c'est-à-dire tant qu'un autre fichier n'a pas
+chiffré les activités du décor commun : le test passait SEUL et tombait par
+paire. `_id_activite()` lit `activity_id` d'abord, qui est sans ambiguïté.
+
+Mesures : **17 cliquets remis en défaut un par un, 17 tombés.** `test_171`
+passe de 105 à 142 cas, `test_105` de 146 à 153, `test_159` de 30 à 35.
+Éprouvé au banc (`tools/devrun_charge.py`, qui sème maintenant trois analyses
+génériques dont une qui traverse deux cartos) à 1600 px dans les deux
+langues : la bascule RH (une colonne « Global », titulaires dedans, sélecteur
+de mois parti), l'interrupteur de la page Temps (2 lignes → 4, `.tm-mois` en
+`display: none`), la page Rôles (3 pastilles sur 25 rôles, 212 h des deux
+côtés, « 2 % » en français et « 2% » en anglais), zéro erreur console, zéro
+débordement horizontal.
 ---
 
 ## Notes importantes (suite)

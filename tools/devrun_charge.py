@@ -187,6 +187,31 @@ with app.app_context():
                 recurrence=rec, frequency=freq, duration_minutes=float(duree)))
     db.session.commit()
 
+    # ── Les analyses GÉNÉRIQUES : le poids PAR DÉFAUT d'un rôle ──────────
+    # ⚠️ Sans elles on ne voit NI la vue globale de la page RH, NI le poids
+    # sur la page Rôles — et la moitié de ce qu'on vient regarder reste
+    # invisible. Trois rôles seulement : il en faut qui n'en aient PAS,
+    # sinon la cascade « générique d'abord, sinon mesuré » ne se joue jamais.
+    # ⚠️ « Réseau » en porte une qui TRAVERSE les deux cartos : c'est le cas
+    # que le formulaire générique existe pour permettre.
+    for role, lots in (("Qualité",     (("FluidClip", 0, 3, 45, "hebdomadaire", 2),)),
+                       ("Logistique",  (("FluidClip", 2, 2, 90, "mensuel", 1),)),
+                       ("Réseau",      (("FluidClip", 9, 2, 30, "journalier", 1),
+                                        ("END_DT",    2, 2, 60, "hebdomadaire", 1)))):
+        R = TimeRoleAnalysis(role_id=roles[role].id,
+                             name="Poids par défaut · " + role,
+                             generique=True, periode=None,
+                             created_at=datetime.utcnow())
+        db.session.add(R)
+        db.session.flush()
+        for carto, debut, n, duree, rec, freq in lots:
+            for a in actes[carto][debut:debut + n]:
+                db.session.add(TimeRoleLine(
+                    role_analysis_id=R.id, activity_id=a.id,
+                    recurrence=rec, frequency=freq,
+                    duration_minutes=float(duree)))
+    db.session.commit()
+
     for qui, rs in TENUS:
         for r, ou in rs:
             db.session.add(UserRole(

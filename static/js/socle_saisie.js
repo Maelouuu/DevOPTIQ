@@ -317,9 +317,17 @@
       return;
     }
     if (!jeRemplis()) { zone.innerHTML = ''; return; }
-    var b = bouton('soumettre', 'soumettre', 'scl-b--ambre', 'fa-paper-plane');
-    zone.innerHTML = complet() ? b
-      : b.replace('<button ', '<button disabled ');
+    // Un FEU : rouge tant que le socle n'est pas atteint, vert dès qu'il
+    // l'est. L'état du palier se lit alors sur le bouton lui-même, sans
+    // remonter au compteur — et c'est le bouton qu'on regarde en se
+    // demandant « est-ce que je peux envoyer ? ».
+    // ⚠️ Il reste `disabled` au rouge : le serveur refuse de toute façon
+    // (409 `socle`), et un bouton cliquable qui échoue toujours est pire
+    // qu'un bouton éteint. Le rouge dit « pas prêt », pas « interdit ».
+    var pret = complet();
+    var b = bouton('soumettre', 'soumettre',
+                   pret ? 'scl-b--vert' : 'scl-b--rouge', 'fa-paper-plane');
+    zone.innerHTML = pret ? b : b.replace('<button ', '<button disabled ');
   }
 
   function quiEtQuand() {

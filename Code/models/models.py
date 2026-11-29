@@ -914,7 +914,23 @@ class TimeRoleAnalysis(db.Model):
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     # Le MOIS que l'analyse decrit (« YYYY-MM », Code/periode.py) : une
     # charge fluctue, et un poids releve en janvier ne dit rien de novembre.
+    # ⚠️ NUL sur une analyse GENERIQUE, qui ne decrit aucun mois.
     periode = db.Column(db.String(7), nullable=True, index=True)
+    #: Le poids PAR DEFAUT du role, valable a travers toutes les cartos.
+    #
+    #  ⚠️ Une analyse ordinaire repond a « que pese ce role en novembre, sur
+    #  cette carto ». Une analyse GENERIQUE repond a « que pese ce role, tout
+    #  court » : pas de mois, pas de carto. Les deux coexistent et ne se
+    #  melangent jamais — la page RH bascule de l'une a l'autre.
+    #  ⚠️ `sa.false()`, jamais `text('0')` : PostgreSQL refuse un entier comme
+    #  defaut de booleen, et `create_all` casserait sur une base neuve.
+    #  ⚠️ Son `periode` est NUL, ce qui la met pile dans la ligne de mire de
+    #  `reprendre_periodes()` — qui tourne a CHAQUE demarrage et estampille
+    #  tout `periode IS NULL`. Elle l'ecarte explicitement ; sans cela une
+    #  analyse generique se retrouverait datee au redeploiement suivant, donc
+    #  comptee dans le damier mensuel.
+    generique = db.Column(db.Boolean, nullable=False, default=False,
+                          server_default=_sa.false(), index=True)
     lines = db.relationship('TimeRoleLine', backref='role_analysis', cascade="all, delete-orphan")
 
 

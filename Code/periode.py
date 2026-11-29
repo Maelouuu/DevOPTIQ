@@ -13,11 +13,15 @@ LEXICALEMENT (donc en SQL, sans conversion), qu'il traverse les deux
 dialectes tel quel, et qu'un mois n'est pas une date : stocker le 1er du
 mois en TIMESTAMP inviterait à y lire un jour qui n'a aucun sens ici.
 
-⚠️ **Jamais NULL après la reprise.** Les quatre routes posent le mois
-courant quand le client n'en envoie pas, et une modification GARDE le mois
-en place quand la clé est absente : une analyse sans période ne pourrait
-figurer dans aucun tableau, et disparaîtrait de l'écran sans que personne
-ne l'ait retirée.
+⚠️ **Jamais NULL après la reprise — sauf une analyse de rôle GÉNÉRIQUE.**
+Les quatre routes posent le mois courant quand le client n'en envoie pas, et
+une modification GARDE le mois en place quand la clé est absente : une
+analyse sans période ne pourrait figurer dans aucun tableau, et disparaîtrait
+de l'écran sans que personne ne l'ait retirée.
+La seule exception est `TimeRoleAnalysis.generique`, le poids PAR DÉFAUT d'un
+rôle : elle ne décrit aucun mois, donc sa période est NULLE par construction,
+et elle a sa propre vue dans la page RH. Voir la garde de
+`reprendre_periodes()` — sans elle, chaque démarrage la daterait.
 
 ⚠️ **L'affichage ne vit pas ici.** Le navigateur formate « 2026-11 » avec
 `Intl` dans la langue de la page : douze noms de mois par langue dans le
@@ -85,10 +89,17 @@ def reprendre_periodes():
     écran ne prétend le contraire.
 
     ⚠️ Aucun marqueur en base, et c'est voulu : le filtre `periode IS NULL`
-    rend la reprise idempotente par construction, et rien dans l'application
-    ne peut ramener une période à NULL (voir l'en-tête du module). Rejouée,
-    elle ne touche donc plus rien — contrairement à une reprise qui
-    PROMEUT, laquelle doit se garder d'un marqueur.
+    rend la reprise idempotente par construction. Rejouée, elle ne touche
+    donc plus rien — contrairement à une reprise qui PROMEUT, laquelle doit
+    se garder d'un marqueur.
+
+    ⚠️⚠️ **MAIS une analyse de rôle GÉNÉRIQUE naît sans période**, et c'est
+    tout son sens : elle ne décrit aucun mois. Elle tombe donc pile dans le
+    filtre ci-dessus, et cette fonction tourne à CHAQUE démarrage — sans
+    l'exclusion explicite, chaque redéploiement daterait les analyses
+    génériques, qui se mettraient alors à peser dans le damier MENSUEL de la
+    page RH. Le défaut n'apparaîtrait pas le jour où on crée l'analyse, mais
+    à la livraison suivante : introuvable sans ce commentaire.
 
     Rend le nombre de lignes reprises.
     """
@@ -96,7 +107,10 @@ def reprendre_periodes():
 
     n = 0
     for modele in (TimeProject, TimeRoleAnalysis, TimeWeakness):
-        for ligne in modele.query.filter(modele.periode.is_(None)).all():
+        q = modele.query.filter(modele.periode.is_(None))
+        if modele is TimeRoleAnalysis:
+            q = q.filter(TimeRoleAnalysis.generique.is_(False))
+        for ligne in q.all():
             p = mois_de(getattr(ligne, "created_at", None))
             if p:
                 ligne.periode = p

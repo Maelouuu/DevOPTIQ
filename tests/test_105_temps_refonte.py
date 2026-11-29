@@ -18,6 +18,25 @@ from Code.extensions import db
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def _id_activite(entree):
+    """L'id de l'ACTIVITÉ d'une entrée du tableau de bord.
+
+    ⚠️⚠️ Défaut ANTÉRIEUR, trouvé en jouant `test_38` puis `test_105` dans
+    cet ordre. Le décor écrivait `entree.get("id") or entree["activity_id"]`
+    — or les deux listes dont il se sert ne nomment pas la même chose :
+    `couverture.a_chiffrer` porte l'activité sous `id`, mais `par_activite`
+    porte sous `id` l'identifiant de l'ANALYSE, et l'activité sous
+    `activity_id`. Le `or` ne retombait donc jamais sur le bon champ, et
+    `db.session.get(Activities, <id d'analyse>)` rendait None —
+    « 'NoneType' object has no attribute 'entity_id' », dans le DÉCOR.
+    Invisible tant que `a_chiffrer` n'est pas vide, c'est-à-dire tant qu'un
+    autre fichier n'a pas chiffré les activités du décor commun : le test
+    passait seul et tombait par paire.
+    `activity_id` D'ABORD : il est sans ambiguïté.
+    """
+    return entree.get("activity_id") or entree.get("id")
+
+
 def _lire(chemin):
     return io.open(os.path.join(RACINE, chemin), encoding="utf-8").read()
 
@@ -512,7 +531,7 @@ class TestLaCarteDiLeQuiManque:
         depart = _tdb(auth_client)
         temoin = (depart["couverture"]["a_chiffrer"] or depart["par_activite"])
         assert temoin, "la carto active n'a aucune activite"
-        modele = db.session.get(Activities, temoin[0].get("id") or temoin[0]["activity_id"])
+        modele = db.session.get(Activities, _id_activite(temoin[0]))
         neuve = Activities(name="TM-ACT-105-a-chiffrer", entity_id=modele.entity_id)
         db.session.add(neuve)
         db.session.commit()
@@ -1692,8 +1711,7 @@ class TestLesCinqCartesArbitrees:
         depart = _tdb(auth_client)
         temoin = (depart["couverture"]["a_chiffrer"] or depart["par_activite"])
         assert temoin, "la carto active n'a aucune activite"
-        modele = db.session.get(
-            Activities, temoin[0].get("id") or temoin[0]["activity_id"])
+        modele = db.session.get(Activities, _id_activite(temoin[0]))
         neuve = Activities(name="TM-105-moyenne-deux-analyses",
                            entity_id=modele.entity_id)
         db.session.add(neuve)
@@ -1731,8 +1749,7 @@ class TestLesCinqCartesArbitrees:
         depart = _tdb(auth_client)
         temoin = (depart["couverture"]["a_chiffrer"] or depart["par_activite"])
         assert temoin, "la carto active n'a aucune activite"
-        modele = db.session.get(
-            Activities, temoin[0].get("id") or temoin[0]["activity_id"])
+        modele = db.session.get(Activities, _id_activite(temoin[0]))
         mesuree = Activities(name="TM-105-estimation-mesuree",
                              entity_id=modele.entity_id)
         vide = Activities(name="TM-105-estimation-sans-duree",
@@ -2361,3 +2378,87 @@ class TestLesRetoursPassentParLeCatalogue:
         from Code.translations import TRANSLATIONS
         for langue in ("fr", "en"):
             assert "time.saved_weakness" in TRANSLATIONS[langue], langue
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  LA PORTÉE D'UNE ANALYSE DE RÔLE — mensuelle, ou générique
+# ═══════════════════════════════════════════════════════════════════════════
+
+import re as _re
+
+
+def _sans_commentaires_css(css):
+    """⚠️ Un commentaire qui EXPLIQUE une règle la CITE : sans ce nettoyage,
+    un cliquet s'attrape sur sa propre explication. Onzième occurrence."""
+    return _re.sub(r"/\*.*?\*/", "", css, flags=_re.S)
+
+
+def _sans_commentaires_js(js):
+    return _re.sub(r"/\*.*?\*/", "", _re.sub(r"(?m)^\s*//.*$", "", js),
+                   flags=_re.S)
+
+
+re = _re
+
+
+class TestLaPorteeDUneAnalyseDeRole:
+
+    def test_l_interrupteur_vit_dans_le_formulaire_du_ROLE(self):
+        """Un interrupteur, pas un cinquième type d'analyse : c'est la même
+        analyse, avec ou sans mois."""
+        h = _lire("Code/routes/templates/time_dashboard.html")
+        i = h.index('id="subtab-role"')
+        j = h.index('id="subtab-faiblesse"') if 'id="subtab-faiblesse"' in h else len(h)
+        assert 'id="role-generique"' in h[i:j], (
+            "l'interrupteur doit être dans le formulaire du rôle")
+
+    def test_le_selecteur_de_MOIS_se_masque_VRAIMENT(self):
+        """⚠️ `[hidden]` est une règle du NAVIGATEUR, et `.tm-mois` pose un
+        `display: flex` : une classe d'auteur l'emporte. Sans la règle
+        explicite, cocher « analyse générique » ne masquait rien — on
+        choisissait un mois pour une analyse qui n'en porte pas. ONZIÈME
+        occurrence de ce piège dans ce dépôt."""
+        css = _sans_commentaires_css(_lire("static/time.css"))
+        assert re.search(r"\.tm-mois\[hidden\]\s*\{[^}]*display:\s*none", css), (
+            "`.tm-mois` pose un display : il lui faut sa règle `[hidden]`")
+
+    def test_basculer_RECHARGE_les_activites(self):
+        """La liste n'est pas la même d'un régime à l'autre (une carto /
+        toutes) : sans rechargement on enregistrait une analyse « générique »
+        bâtie sur la seule carto active, c'est-à-dire pas générique."""
+        js = _sans_commentaires_js(_lire("static/js/time.js"))
+        # ⚠️ Le GESTIONNAIRE, pas la première occurrence du nom : `#role-generique`
+        # apparaît d'abord dans `estGenerique()`, et un cliquet ancré là
+        # restait vert alors que la bascule ne rechargeait rien.
+        i = js.index("$('#role-generique')?.addEventListener('change'")
+        bout = js[i:i + 320]
+        assert "loadRoleActivities" in bout, bout
+
+    def test_la_carte_par_role_ECARTE_les_generiques(self):
+        """⚠️ Cette carte compare des poids entre eux (« le rôle le plus
+        chargé ») : un poids générique n'est pas de la même grandeur qu'un
+        poids mensuel. La LISTE, elle, les montre — on doit pouvoir les
+        rouvrir."""
+        js = _sans_commentaires_js(_lire("static/js/time.js"))
+        i = js.index("Carte 4") if "Carte 4" in js else js.index("tm-role-phrase")
+        bout = js[max(0, i - 700):i + 200]
+        assert "filter(r2 => !r2.generique)" in bout, bout[-350:]
+
+    def test_la_liste_les_MONTRE_avec_leur_pastille(self):
+        js = _sans_commentaires_js(_lire("static/js/time.js"))
+        i = js.index("role: (d.par_role")
+        assert "generique" in js[i:i + 260] and "tm_generique" in js[i:i + 260]
+
+    def test_le_libelle_de_la_pastille_est_injecte(self):
+        """Un accesseur rend son défaut quand la clé manque : une clé non
+        injectée ne lève rien, elle s'affiche vide."""
+        h = _lire("Code/routes/templates/time_dashboard.html")
+        assert "tm_generique:" in h
+
+    def test_les_trois_libelles_existent_dans_les_DEUX_langues(self):
+        from Code.translations import TRANSLATIONS
+        for cle in ("time.role_generique", "time.role_generique_label",
+                    "time.role_generique_aide", "time.tm_generique"):
+            for lang in ("fr", "en"):
+                assert TRANSLATIONS[lang].get(cle), "%s / %s" % (cle, lang)
+            assert TRANSLATIONS["fr"][cle] != TRANSLATIONS["en"][cle], cle

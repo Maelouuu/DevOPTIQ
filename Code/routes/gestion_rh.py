@@ -675,7 +675,11 @@ def api_charge():
         return jsonify({'error': 'Non connecté'}), 401
     if not can_access_rh(moi):
         return jsonify({'error': 'Accès refusé', 'code': 'lecture_seule'}), 403
-    return jsonify(charge(request.args.get('periode') or None))
+    # `portee` : « mois » (le damier daté, carto par carto) ou « global »
+    # (les poids par défaut, hors de toute cartographie). `charge` normalise
+    # tout ce qui n'est pas « global » — la valeur vient du navigateur.
+    return jsonify(charge(request.args.get('periode') or None,
+                          portee=request.args.get('portee') or 'mois'))
 
 
 @gestion_rh_bp.route('/role_carto', methods=['POST'])

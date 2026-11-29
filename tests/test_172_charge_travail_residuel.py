@@ -85,11 +85,18 @@ class TestChargeAnalysesAtypiques:
             assert r["mesure"] is True
             assert [m["entite_id"] for m in r["mesures"]] == [None]
             assert r["mesures"][0]["entite"] == ""
-            # Rattachée à une carto où le rôle n'est pas mesuré : NUL, pas zéro.
+            # ⚠️ RÉÉCRIT avec le renversement du 29/11. Ce cas affirmait
+            # « rattachée à une carto où le rôle n'est pas mesuré : NUL » —
+            # c'était la règle d'avant, et le défaut qu'elle causait est
+            # justement celui qu'on a corrigé : la personne tombait à rien
+            # alors qu'il y a du travail mesuré. Elle porte désormais ce que
+            # le rôle pèse (`poids_du_role` : générique, sinon la somme).
             moi = _personne_de(p, qui.id)
-            assert moi["roles"][0]["annuel_min"] is None
+            assert moi["roles"][0]["annuel_min"] == r["annuel_min"]
+            # En revanche la mesure n'appartient à AUCUNE carto : il n'y a
+            # donc aucune colonne où la proposer.
             assert moi["roles"][0]["cartos"] == []
-            assert moi["annuel_min"] is None
+            assert moi["annuel_min"] == r["annuel_min"]
 
     def test_une_ligne_sans_duree_prend_celle_de_l_activite(self, auth_client, ids):
         """`_role_summary` reçoit les durées en bloc : la ligne vide retombe sur
@@ -130,9 +137,15 @@ class TestChargeAnalysesAtypiques:
 class TestVerdictAjoutSansObjet:
 
     def _payload(self):
+        # ⚠️ `mesure_min` et `generique_min` depuis le 29/11 : `verdict_ajout`
+        # lit la MÊME cascade que `poids_du_role`, et `annuel_min` change de
+        # sens avec la vue (mensuelle ou globale) alors que ces deux champs
+        # non. Une charge utile bâtie à la main dérive de la vraie : celle-ci
+        # porte donc exactement ce que `charge()` émet.
         return {"plafond_min": 1000.0,
                 "personnes": [{"id": 1, "annuel_min": 100.0}],
-                "roles": [{"id": 7, "annuel_min": 50.0, "mesures": []}]}
+                "roles": [{"id": 7, "annuel_min": 50.0, "mesure_min": 50.0,
+                           "generique_min": None, "mesures": []}]}
 
     def test_personne_inconnue(self):
         from Code.charge_travail import verdict_ajout
@@ -149,10 +162,20 @@ class TestVerdictAjoutSansObjet:
         assert verdict_ajout(p, 1, 7) is None
 
     def test_role_non_mesure(self):
+        """Un rôle que personne n'a jamais pesé — ni au mois, ni par
+        défaut — n'ajoute rien de connu : on ne prévient pas d'un
+        dépassement qu'on ne sait pas calculer."""
         from Code.charge_travail import verdict_ajout
         p = self._payload()
         p["roles"][0]["annuel_min"] = None
+        p["roles"][0]["mesure_min"] = None
         assert verdict_ajout(p, 1, 7) is None
+
+    def test_le_GENERIQUE_l_emporte(self):
+        from Code.charge_travail import verdict_ajout
+        p = self._payload()
+        p["roles"][0]["generique_min"] = 200.0
+        assert verdict_ajout(p, 1, 7)["ajout_min"] == 200.0
 
     def test_cas_nominal_calcule_les_parts(self):
         from Code.charge_travail import verdict_ajout

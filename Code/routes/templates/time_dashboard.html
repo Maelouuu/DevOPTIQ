@@ -97,6 +97,7 @@
                        tm_role_ph:    {{ t('time.tm_role_ph')|tojson }},
                        tm_role_ph_1:  {{ t('time.tm_role_ph_1')|tojson }},
                        tm_role_ph_sur: {{ t('time.tm_role_ph_sur')|tojson }},
+                       tm_generique:  {{ t('time.tm_generique')|tojson }},
                        tm_couv_tout:  {{ t('time.tm_couv_tout')|tojson }},
                        tm_couv_aucune: {{ t('time.tm_couv_aucune')|tojson }},
                        tm_couv_btn_nom: {{ t('time.tm_couv_btn_nom')|tojson }},
@@ -589,6 +590,24 @@
               <div class="sc-field">
                 <label for="role-name">{{ t('time.role_analysis_label') }}</label>
                 <input id="role-name" class="input w-260" placeholder="{{ t('time.role_analysis_ph') }}" />
+              </div>
+              {# ── Le poids PAR DÉFAUT du rôle ──────────────────────────────
+                 Une analyse ordinaire répond à « que pèse ce rôle en novembre,
+                 sur cette carto » ; une analyse GÉNÉRIQUE répond à « que pèse
+                 ce rôle, tout court ».
+                 ⚠️ Un interrupteur DANS le formulaire, et non un cinquième
+                 type sur l'écran de choix : c'est la même analyse, avec ou
+                 sans mois. Un type de plus aurait doublé le formulaire.
+                 ⚠️ Coché, il MASQUE le sélecteur de mois de la barre : un
+                 champ qui ne s'applique pas ne se grise pas, il s'en va — et
+                 l'explication voyage avec l'interrupteur qui le décide. #}
+              <div class="sc-field tm-gen-f">
+                <label for="role-generique">{{ t('time.role_generique_label') }}</label>
+                <label class="tm-gen">
+                  <input type="checkbox" id="role-generique">
+                  <span>{{ t('time.role_generique') }}</span>
+                </label>
+                <span class="field-hint">{{ t('time.role_generique_aide') }}</span>
               </div>
             </div>
 

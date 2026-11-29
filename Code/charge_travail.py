@@ -44,6 +44,71 @@ from Code.models.models import (
 #: Le plafond de prévention : 80 % d'un temps plein.
 PART_PLAFOND = 0.80
 
+def heures(minutes):
+    """« 212 h » — des heures ENTIÈRES, arrondies au plus proche.
+
+    ⚠️⚠️ La MÊME règle que `rh_charge.js::heures` (`Math.round(min / 60)`).
+    Relevé au banc : la page Rôles tronquait (`'%d' % (x/60)`) là où la page
+    RH arrondit, et le même rôle s'affichait **211 h ici, 212 h là-bas**.
+    Deux écrans, deux chiffres pour la même grandeur : c'est le défaut que
+    ce module existe pour éviter.
+    ⚠️ `int(x + 0.5)` et non `round()` : Python arrondit au PAIR le plus
+    proche (211.5 → 212, mais 212.5 → 212), JavaScript au SUPÉRIEUR. Sur un
+    demi-exact les deux divergeraient.
+    """
+    if minutes is None:
+        return None
+    return int(minutes / 60.0 + 0.5)
+
+
+def pourcent(part, lang=None):
+    """« 20 % » en français, « 20% » en anglais.
+
+    ⚠️ L'espace avant le signe est une convention FRANÇAISE. Écrite en dur
+    dans un gabarit, elle part telle quelle sur l'écran anglais — à côté des
+    « 20% » que la page RH écrit déjà sans espace.
+
+    ⚠️⚠️ `session` LÈVE hors requête — un script, un banc, un test. Même
+    piège que `Entity.get_active_id` (28/11), et il ne se voit pas en
+    traversant un client HTTP, qui a toujours un contexte. Sans contexte on
+    retombe sur le français, qui est la langue de l'instance AFDEC.
+    """
+    from flask import has_request_context, session
+    if part is None:
+        return None
+    n = int(part * 100 + 0.5)
+    if lang is None and has_request_context():
+        lang = session.get("lang")
+    return "%d%%" % n if (lang or "") == "en" else "%d %%" % n
+
+
+#: Le libellé d'un rythme, par clé ÉCRITE EN TOUTES LETTRES.
+#  ⚠️ Une clé de traduction ne s'ASSEMBLE pas : bâtie en collant un préfixe
+#  et un suffixe, elle échappe au contrôle de couverture de `test_78`, et le
+#  jour où un rythme s'ajoute sa phrase s'afficherait en clair. La résolution
+#  se fait donc en Python, sur ce dictionnaire — exactement comme
+#  `bienvenue.PHRASE_PALIER`. Et le repli est le rythme BRUT, jamais une clé.
+#  ⚠️⚠️ Et ce contrôle lit AUSSI les commentaires : la première rédaction de
+#  cette note citait la forme fautive en exemple, et s'est fait signaler
+#  elle-même. Douzième occurrence — ne jamais écrire d'appel de traduction
+#  d'exemple dans un commentaire de `Code/`, même pour le proscrire.
+CLE_RYTHME = {
+    "journalier":   "time.rec_daily",
+    "hebdomadaire": "time.rec_weekly",
+    "mensuel":      "time.rec_monthly",
+    "trimestriel":  "time.rec_quarterly",
+    "annuel":       "time.rec_yearly",
+}
+
+#: Le nom de la colonne UNIQUE de la vue globale.
+#  ⚠️ Un poids générique n'appartient à aucune cartographie : il n'a donc pas
+#  de colonne à son nom. Sans ce libellé, l'en-tête affichait « — », qui se
+#  lit comme une donnée manquante plutôt que comme « toutes ».
+#  ⚠️ Il est TRADUIT côté navigateur (`ch_portee_global`) : la clé voyage,
+#  pas la phrase. Ce qu'on met ici n'est qu'un repli pour les appels qui ne
+#  passent pas par l'écran.
+LIBELLE_GLOBAL = "*"
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  Le décor : tout ce qu'il faut pour peser, chargé UNE fois
@@ -177,32 +242,93 @@ def _derniers_mois():
     return out
 
 
-def poids_du_role(poids_role, poids_carto, role_id, entite_id):
-    """Ce que ce rôle pèse POUR CETTE PERSONNE, selon où elle le tient.
+def _generiques(durees, params):
+    """Le poids PAR DÉFAUT de chaque rôle : `{role_id: annuel_min}`.
+
+    Une analyse GÉNÉRIQUE ne décrit ni un mois ni une carto : elle répond à
+    « que pèse ce rôle, tout court ». C'est elle qui permet à la page RH de
+    montrer les rôles hors de toute cartographie, et c'est elle qui empêche
+    une personne de tomber à zéro parce qu'on regarde un mois où son rôle
+    n'a pas été pesé.
+
+    ⚠️ **La PLUS RÉCENTE gagne** quand un rôle en porte plusieurs — exactement
+    la règle de `_mesures`. Deux analyses génériques du même rôle sont deux
+    tentatives, pas deux charges : les additionner compterait le travail deux
+    fois. L'ordre ASC + écrasement fait que le plus grand `id` reste.
+
+    ⚠️ Les LIGNES en bloc (`selectinload`) : `R.lines` est paresseuse, donc
+    une requête par analyse. C'est le défaut que ce module existe pour éviter.
+    """
+    from Code.routes.time_view import _role_summary
+
+    retenues = {}
+    for R in (TimeRoleAnalysis.query
+              .options(selectinload(TimeRoleAnalysis.lines))
+              .filter(TimeRoleAnalysis.generique.is_(True))
+              .order_by(TimeRoleAnalysis.id.asc()).all()):
+        if not R.role_id or not R.lines:
+            continue
+        retenues[R.role_id] = R
+
+    out = {}
+    for role_id, R in retenues.items():
+        resume = _role_summary(R, params=params, durees=durees)
+        out[role_id] = {
+            "analyse_id": R.id,
+            "nom": (getattr(R, "name", None) or "").strip(),
+            "n_activites": len(R.lines),
+            "annuel_min": resume["annual_minutes"],
+        }
+    return out
+
+
+def poids_du_role(generiques, poids_role, role_id):
+    """Ce que ce rôle pèse POUR CETTE PERSONNE.
 
     ⚠️ C'est la règle, et elle vit à UN seul endroit : le tableau, la pop-up
     de détail et l'avertissement du plafond la lisent tous ici. Deux calculs
     d'un même poids finissent par afficher deux chiffres — c'est la leçon de
     `dashboard_rows`, payée une fois.
 
-    - **pas rattachée** (`entite_id` NUL) → la somme de toutes les cartos où
-      le rôle est mesuré. C'est EXACTEMENT le comportement d'avant l'attache :
-      une instance en service ne voit aucun chiffre bouger tant que personne
-      n'a situé qui que ce soit.
-    - **rattachée** → le poids du rôle DANS SA CARTO, et lui seul. C'est ce
-      qui rend deux titulaires comparables.
-    - ⚠️ **rattachée à une carto où le rôle n'est pas mesuré** → NUL, pas
-      zéro, même si le rôle est mesuré ailleurs. Elle travaille là où personne
-      n'a pesé ce rôle : « on ne sait pas » et « rien à faire » ne demandent
-      pas le même geste, et tout ce module tient cette distinction.
+    1. le poids **GÉNÉRIQUE** du rôle, s'il en a un ;
+    2. sinon, la **somme de toutes les cartos** où il est mesuré ;
+    3. sinon NUL — personne ne l'a jamais pesé. Pas zéro : « on ne sait pas »
+       et « rien à faire » ne demandent pas le même geste.
+
+    ⚠️⚠️ **RENVERSEMENT du 28/11.** La veille, cette fonction rendait le poids
+    du rôle DANS LA CARTO où la personne est rattachée, et NUL quand il n'y
+    était pas mesuré. Le défaut s'est vu à l'usage : en regardant un mois où
+    la carto d'attache n'a pas d'analyse, la personne tombait à rien — alors
+    qu'elle a du travail mesuré ailleurs, et qu'il faut bien le compter.
+        L'attache (`UserRole.entity_id`) n'a PAS disparu pour autant : elle
+    continue de PLACER la personne dans la bonne colonne du damier, ce qui
+    reste la seule façon de comparer deux titulaires d'un même rôle. Elle ne
+    borne simplement plus son POIDS. Les deux questions — « où travaille-t-il »
+    et « combien pèse-t-il » — ne se répondent plus avec la même donnée.
     """
-    if entite_id is None:
-        return poids_role.get(role_id)
-    return (poids_carto.get(role_id) or {}).get(entite_id)
+    g = (generiques or {}).get(role_id)
+    if g is not None:
+        return g.get("annuel_min") if isinstance(g, dict) else g
+    return poids_role.get(role_id)
 
 
-def charge(periode=None):
-    """Le poids de chaque rôle et de chaque personne, pour un mois.
+def charge(periode=None, portee="mois"):
+    """Le poids de chaque rôle et de chaque personne.
+
+    `portee` choisit CE QU'ON REGARDE, et les deux ne se mélangent jamais :
+
+    - **« mois »** — les analyses datées, carto par carto. Le damier
+      rôle × cartographie, et la comparaison « qui performe ».
+    - **« global »** — les analyses GÉNÉRIQUES, hors de toute carto. Une ligne
+      par rôle, son poids par défaut, ses titulaires. Il n'y a alors pas de
+      colonnes : un rôle générique n'appartient à aucune cartographie.
+
+    ⚠️ Deux VUES, pas un mélange. Une case qui vaudrait tantôt un poids
+    mensuel tantôt un poids générique ne se comparerait à rien — c'est ce
+    que l'écran évite en posant la question une fois, en haut.
+    ⚠️ Le POIDS D'UNE PERSONNE, lui, suit la même règle dans les deux vues
+    (`poids_du_role` : le générique d'abord, sinon le mesuré). Sans quoi la
+    même personne porterait deux totaux selon l'onglet regardé.
 
     Rend aussi les périodes disponibles, le plafond, et le calendrier qui a
     servi — l'écran doit pouvoir dire d'où viennent ses chiffres.
@@ -218,8 +344,13 @@ def charge(periode=None):
     if periode not in periodes:
         periode = periodes[0] if periodes else None
 
+    portee = "global" if str(portee or "").strip().lower() == "global" else "mois"
+
     durees, entites, noms_entites = _decor()
     par_role = _mesures(periode, durees, entites, noms_entites, params) if periode else {}
+    # ⚠️ Les génériques sont lus dans LES DEUX vues : la vue globale les
+    # montre, et la vue mensuelle en a besoin pour le poids des personnes.
+    generiques = _generiques(durees, params)
     derniers = _derniers_mois()
     cartos_de = _cartos_par_role(entites)
     # ⚠️ `get_active_id` lit la SESSION : hors requête — un script, un banc —
@@ -252,11 +383,28 @@ def charge(periode=None):
     #  lui, chacun portait la somme de toutes les cartos, donc le même chiffre.
     poids_carto = {}
     for r in roles:
-        mes = par_role.get(r.id) or []
-        total = sum(m["annuel_min"] for m in mes)
-        poids_role[r.id] = total if mes else None
-        poids_carto[r.id] = {m["entite_id"]: m["annuel_min"] for m in mes
+        gen = generiques.get(r.id)
+        mes_mois = par_role.get(r.id) or []
+        # ⚠️ `poids_role` reste la somme des cartos MESURÉES, quelle que soit
+        # la vue : c'est le repli de `poids_du_role`, et il ne doit pas
+        # changer de sens selon l'onglet qu'on regarde.
+        poids_role[r.id] = (sum(m["annuel_min"] for m in mes_mois)
+                            if mes_mois else None)
+        poids_carto[r.id] = {m["entite_id"]: m["annuel_min"] for m in mes_mois
                              if m["entite_id"]}
+
+        # Ce que LA LIGNE du damier montre, selon la vue.
+        if portee == "global":
+            # ⚠️ Une mesure générique n'a PAS d'entité : elle ne tombe donc
+            # dans aucune colonne, et c'est exactement ce qui fait de la vue
+            # globale une LISTE et non un damier.
+            mes = ([dict(gen, entite_id=None, entite=LIBELLE_GLOBAL,
+                         periode=None)]
+                   if gen else [])
+        else:
+            mes = mes_mois
+        total = sum(m["annuel_min"] for m in mes)
+
         roles_json.append({
             "id": r.id,
             "nom": nom_affiche(r),
@@ -265,6 +413,16 @@ def charge(periode=None):
             # La part d'un temps plein : c'est elle qui se lit, pas les minutes.
             "part": (total / plein_min) if (mes and plein_min) else None,
             "mesures": mes,
+            #: Le poids PAR DÉFAUT, toujours rendu — les deux vues s'en
+            #  servent, et la page Rôles le lit par la même route.
+            "generique_min": gen["annuel_min"] if gen else None,
+            #: La somme des cartos MESURÉES, toujours rendue elle aussi.
+            #  ⚠️ `annuel_min` change de sens avec la vue ; celle-ci non. Sans
+            #  elle, `verdict_ajout` n'aurait aucun repli à lire en vue
+            #  globale, et se tairait sur un rôle pourtant mesuré.
+            "mesure_min": poids_role[r.id],
+            "generique_part": ((gen["annuel_min"] / plein_min)
+                               if (gen and plein_min) else None),
             "derniere_periode": derniers.get(r.id),
             # Où ce rôle PEUT être pesé — et donc s'il peut l'être du tout.
             # ⚠️ La carto OUVERTE d'abord : cliquer la pastille change la
@@ -295,12 +453,17 @@ def charge(periode=None):
             if rid not in noms_roles:
                 continue
             ent = attache.get((u.id, rid))
-            p = poids_du_role(poids_role, poids_carto, rid, ent)
+            p = poids_du_role(generiques, poids_role, rid)
             if p is None:
                 sans += 1
             else:
                 total += p
             siens.append({"id": rid, "nom": noms_roles[rid], "annuel_min": p,
+                          # D'OÙ vient ce chiffre : l'écran doit pouvoir le
+                          # dire, sinon deux lignes voisines portent des
+                          # grandeurs différentes sans que rien ne l'indique.
+                          "source": ("generique" if rid in generiques
+                                     else ("mesure" if p is not None else None)),
                           "entite_id": ent,
                           "entite": noms_entites.get(ent) or "",
                           # Les cartos où CE rôle est mesuré : de quoi changer
@@ -338,6 +501,18 @@ def charge(periode=None):
         # Posée dans la case VIDE de sa carto, elle dit la seule chose vraie :
         # quelqu'un travaille là, et personne n'y a pesé ce rôle.
         # ⚠️ Clés en TEXTE : c'est ce que le navigateur compare (`String(id)`).
+        # ⚠️ En vue GLOBALE il n'y a qu'UNE colonne, et elle n'appartient à
+        # aucune carto : tout le monde y tombe. Laisser le placement par
+        # attache y mettrait chacun dans « non situés » — c'est-à-dire la
+        # ligne entière vide, alors qu'il n'y a précisément rien à situer.
+        if portee == "global":
+            r["titulaires_carto"] = {"_": [
+                {"id": t["id"], "nom": t["nom"],
+                 "total_min": charges.get(t["id"], {}).get("annuel_min"),
+                 "part_plafond": charges.get(t["id"], {}).get("part_plafond")}
+                for t in r["titulaires"]]}
+            r["sans_carto"] = []
+            continue
         par_carto = {}
         for t in r["titulaires"]:
             if not t["entite_id"]:
@@ -363,6 +538,10 @@ def charge(periode=None):
 
     return {
         "ok": True,
+        "portee": portee,
+        #: Y a-t-il seulement de quoi offrir la vue globale ? Sans ce drapeau
+        #  la bascule mènerait à un écran vide, et on chercherait pourquoi.
+        "a_generiques": bool(generiques),
         "periode": periode,
         "periodes": periodes,
         "calendrier": params,
@@ -382,10 +561,13 @@ def verdict_ajout(charge_payload, user_id, role_id, entite_id=None):
     navigateur n'a pas à le refaire, et deux implémentations d'un même
     verdict finissent par diverger (c'est la leçon de `dashboard_rows`).
 
-    ⚠️ `entite_id` est la carto DEPUIS LAQUELLE on coche — celle à laquelle le
-    lien va être attaché (`post_role_holders`). Sans elle, l'avertissement
-    annoncerait la somme de toutes les cartos du rôle alors que la personne
-    n'en portera qu'une : un plafond franchi sur le papier et pas en vrai.
+    ⚠️⚠️ **`entite_id` ne borne PLUS le chiffre** (renversement du 28/11, voir
+    `poids_du_role`). Il reste dans la signature parce que l'appelant coche
+    bien DEPUIS une carto, et que c'est elle qui sera attachée au lien — mais
+    ce que la personne portera est désormais le poids du rôle au sens de
+    `poids_du_role` : le générique d'abord, sinon la somme des cartos
+    mesurées. Annoncer autre chose ici qu'ailleurs ferait mentir
+    l'avertissement au moment précis où on s'y fie.
     """
     plafond = charge_payload.get("plafond_min") or 0
     gens = {p["id"]: p for p in charge_payload.get("personnes", [])}
@@ -393,15 +575,14 @@ def verdict_ajout(charge_payload, user_id, role_id, entite_id=None):
     moi, role = gens.get(user_id), roles.get(role_id)
     if not moi or not role or not plafond:
         return None
-    if entite_id is None:
-        ajout = role.get("annuel_min")
-    else:
-        ajout = next((m["annuel_min"] for m in role.get("mesures") or []
-                      if m["entite_id"] == entite_id), None)
+    # ⚠️ La MÊME cascade que `poids_du_role`, lue sur le payload : `annuel_min`
+    # change de sens avec la vue, ces deux champs-là jamais.
+    ajout = role.get("generique_min")
     if ajout is None:
-        # Un rôle non mesuré — ou non mesuré SUR CETTE CARTO — n'ajoute rien
-        # de connu : on ne prévient pas d'un dépassement qu'on ne sait pas
-        # calculer.
+        ajout = role.get("mesure_min")
+    if ajout is None:
+        # Un rôle que personne n'a jamais pesé n'ajoute rien de connu : on ne
+        # prévient pas d'un dépassement qu'on ne sait pas calculer.
         return None
     avant = moi.get("annuel_min") or 0.0
     apres = avant + ajout
@@ -412,3 +593,98 @@ def verdict_ajout(charge_payload, user_id, role_id, entite_id=None):
         "depasse": apres > plafond,
         "deja": avant > plafond,
     }
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Le poids d'un rôle, et D'OÙ il vient — pour la page Rôles
+# ═══════════════════════════════════════════════════════════════════════════
+
+def poids_des_roles():
+    """Le poids PAR DÉFAUT de chaque rôle, avec son détail par ACTIVITÉ.
+
+    La page Rôles en fait deux choses : un indicateur à droite de chaque
+    ligne (le chiffre), et un volet qui dit d'où ce chiffre vient (les
+    lignes). Les deux lisent la MÊME source — sinon le détail finirait par
+    ne plus totaliser l'indicateur qu'il explique.
+
+    ⚠️ **Par activité, pas par tâche.** C'est ce que `TimeRoleLine` porte, et
+    c'est la décomposition exacte du total. Les tâches d'un rôle
+    (`task_roles` + `Task.duration_minutes`) sont une AUTRE grandeur, sans
+    récurrence : leur somme ne vaudrait pas le poids annuel, et deux totaux
+    sous un même titre ne se lisent pas.
+
+    ⚠️ La même arithmétique que `_role_summary`, ligne par ligne :
+    `annuel_minutes(durée × fréquence, récurrence)`. L'annualisation est
+    linéaire dans chaque classe de récurrence, donc la somme des lignes vaut
+    le total — et un cliquet le vérifie, parce que c'est exactement le genre
+    d'égalité qui se perd en silence.
+
+    ⚠️ Le poids GÉNÉRIQUE, et lui seul : c'est « le poids du rôle », sans
+    mois ni carto. Un rôle qui n'en a pas rend NUL — pas zéro.
+
+    Coût FIXE : une requête pour les analyses (lignes comprises), une pour
+    les noms d'activité, une pour le calendrier.
+    """
+    from Code.routes.time_view import (annuel_minutes, get_calendar_params,
+                                       heures_plein_temps)
+    from Code.translations import t
+
+    params = get_calendar_params()
+    plein_min = heures_plein_temps(params) * 60.0
+    durees, entites, noms_entites = _decor()
+
+    retenues = {}
+    for R in (TimeRoleAnalysis.query
+              .options(selectinload(TimeRoleAnalysis.lines))
+              .filter(TimeRoleAnalysis.generique.is_(True))
+              .order_by(TimeRoleAnalysis.id.asc()).all()):
+        if not R.role_id or not R.lines:
+            continue
+        retenues[R.role_id] = R          # la PLUS RÉCENTE gagne
+
+    besoins = {ln.activity_id for R in retenues.values() for ln in R.lines}
+    noms_act = {}
+    if besoins:
+        noms_act = {a.id: (a.name, a.entity_id) for a in
+                    Activities.query.filter(Activities.id.in_(besoins)).all()}
+
+    out = {}
+    for role_id, R in retenues.items():
+        lignes, total = [], 0.0
+        for ln in R.lines:
+            par_periode = float(durees.get(ln.activity_id, 0)
+                                if not ln.duration_minutes
+                                else ln.duration_minutes) * max(1, ln.frequency)
+            an = annuel_minutes(par_periode, ln.recurrence, params)
+            total += an
+            nom, eid = noms_act.get(ln.activity_id, ("", None))
+            lignes.append({
+                "activite_id": ln.activity_id,
+                "activite": nom,
+                "carto": noms_entites.get(eid) or "",
+                "duree_min": float(ln.duration_minutes or 0),
+                "recurrence": ln.recurrence,
+                # Le libellé est résolu ICI : voir CLE_RYTHME.
+                "rythme": (t(CLE_RYTHME[ln.recurrence])
+                           if ln.recurrence in CLE_RYTHME
+                           else (ln.recurrence or "")),
+                "frequence": max(1, ln.frequency),
+                "annuel_min": an,
+                "heures": heures(an),
+            })
+        # Le plus lourd d'abord : c'est ce qui fait le poids du rôle.
+        lignes.sort(key=lambda x: -x["annuel_min"])
+        part = (total / plein_min) if plein_min else None
+        out[role_id] = {
+            "analyse_id": R.id,
+            "annuel_min": total,
+            "part": part,
+            # Mis en forme ICI, pas dans le gabarit : l'arrondi et l'espace
+            # avant le « % » sont des règles, et une règle réécrite dans un
+            # gabarit finit par ne plus dire la même chose qu'ailleurs.
+            "heures": heures(total),
+            "part_txt": pourcent(part),
+            "n_activites": len(lignes),
+            "lignes": lignes,
+        }
+    return out

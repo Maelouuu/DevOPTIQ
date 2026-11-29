@@ -113,6 +113,24 @@
           <p>{{ t('rh.ch_sub') }}</p>
         </div>
         <div class="grh-block-tools">
+          {# ── DEUX VUES, jamais un mélange ────────────────────────────────
+             « Par mois » montre les analyses datées, carto par carto — le
+             damier, et la comparaison « qui performe ». « Global » montre
+             les poids PAR DÉFAUT des rôles, hors de toute cartographie : une
+             ligne par rôle, une seule colonne.
+             ⚠️ La question se pose UNE fois, en haut. Une case qui vaudrait
+             tantôt un poids mensuel tantôt un poids générique ne se
+             comparerait à rien.
+             ⚠️ Le segment ne s'affiche que s'il y a des analyses génériques
+             (`a_generiques`) : une bascule vers un écran vide fait chercher
+             ce qu'on a mal fait. #}
+          <div class="grh-ch-portee hidden" id="ch-portee" role="group"
+               aria-label="{{ t('rh.ch_portee') }}">
+            <button type="button" class="grh-ch-p is-on" data-portee="mois">
+              {{ t('rh.ch_portee_mois') }}</button>
+            <button type="button" class="grh-ch-p" data-portee="global">
+              {{ t('rh.ch_portee_global') }}</button>
+          </div>
           <label class="grh-ch-per" for="ch-periode">{{ t('rh.ch_month') }}</label>
           <select id="ch-periode" class="grh-select"></select>
         </div>
@@ -301,6 +319,8 @@
       ch_title:         {{ t('rh.ch_title') | tojson }},
       ch_sub:           {{ t('rh.ch_sub') | tojson }},
       ch_month:         {{ t('rh.ch_month') | tojson }},
+      ch_portee_mois:   {{ t('rh.ch_portee_mois') | tojson }},
+      ch_portee_global: {{ t('rh.ch_portee_global') | tojson }},
       ch_role:          {{ t('rh.ch_role') | tojson }},
       ch_total:         {{ t('rh.ch_total') | tojson }},
       ch_holders:       {{ t('rh.ch_holders') | tojson }},

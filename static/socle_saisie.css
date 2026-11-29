@@ -30,6 +30,8 @@
   /* Le vert SÉMANTIQUE de l'application : « c'est tenu ». Il n'apparaît
      qu'une fois le palier franchi — avant, tout est ambre. */
   --scl-ok:    #059669;  --scl-ok-f:  #047857;  --scl-ok-p: #d1fae5;
+  /* Le rouge du feu d'envoi : « pas prêt », jamais « danger ». */
+  --scl-ko:    #dc2626;  --scl-ko-f:  #b91c1c;
 }
 
 /* ══ LE PANNEAU ═══════════════════════════════════════════════════════════ */
@@ -220,6 +222,34 @@
   background: linear-gradient(135deg, var(--scl-or), var(--scl-or-f));
   box-shadow: 0 2px 6px -2px rgba(180, 83, 9, .5);
 }
+
+/* ── Le FEU du bouton d'envoi : rouge pas prêt, vert prêt ────────────────
+   ⚠️ Cela RENVERSE la règle du `:disabled` ci-dessus (« éteint, il garde sa
+   forme et son encre, c'est son remplissage qui disparaît »), et c'est
+   voulu : cette règle-là traite tous les boutons pareil, alors que celui-ci
+   porte en plus un ÉTAT — le socle est atteint, ou non. Un feu se lit de
+   loin ; un bouton crème à bord pointillé demande de remonter au compteur.
+   ⚠️⚠️ `.scl-b:disabled` vaut (0,2,0) et bat donc `.scl-b--rouge` (0,1,0)
+   quel que soit l'ordre : il FAUT la pseudo-classe ici aussi, et plus bas
+   dans la feuille. Sans elle, le rouge disparaissait pile dans le cas où il
+   sert — c'est le piège de spécificité déjà payé trois fois dans ce dépôt. */
+.scl-b--vert {
+  background: linear-gradient(135deg, var(--scl-ok), var(--scl-ok-f));
+  box-shadow: 0 2px 6px -2px rgba(4, 120, 87, .5);
+}
+.scl-b--rouge,
+.scl-b--rouge:disabled {
+  background: linear-gradient(135deg, var(--scl-ko), var(--scl-ko-f));
+  color: #fff; border: 0;
+  box-shadow: 0 2px 6px -2px rgba(185, 28, 28, .45);
+}
+/* Rouge ET pas actionnable : le relief s'en va, l'éclat aussi, le curseur le
+   dit. Ce qui reste est la COULEUR — l'état, pas une invitation à cliquer. */
+.scl-b--rouge:disabled {
+  cursor: not-allowed; box-shadow: none; filter: saturate(.85);
+}
+.scl-b--rouge:disabled i { background: rgba(255, 255, 255, .22); color: #fff; }
+.scl-b--rouge::after { display: none; }
 /* Le réglage : pastille VIVE sur fond clair. Renvoyer n'est pas l'action
    qu'on vient faire — c'est celle qu'on prend quand ça ne va pas. */
 .scl-b--sec {

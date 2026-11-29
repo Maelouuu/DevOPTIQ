@@ -2676,3 +2676,28 @@ a.ch-sans-p.est-porte:hover {
     .grh-person { grid-template-columns: auto 1fr; }
     .grh-person-ch { grid-column: 2; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LA PORTÉE DU TABLEAU DE CHARGE — par mois, ou global
+   Deux vues, jamais un mélange : un segment, pas une case à cocher. La
+   question se pose une fois, en haut, et la réponse se lit sans l'ouvrir.
+   ⚠️ `.hidden` est déclaré ailleurs dans cette feuille ; le segment pose un
+   `display`, donc il lui faut sa propre règle — sinon il reste visible sur
+   une instance qui n'a aucune analyse générique, et la bascule mène à un
+   écran vide.
+   ═══════════════════════════════════════════════════════════════════════ */
+.grh-ch-portee { display: inline-flex; gap: 2px; padding: 2px;
+                 border-radius: 999px; background: var(--card-2, #f1f5f9);
+                 border: 1px solid var(--border, #e2e8f0); }
+.grh-ch-portee.hidden { display: none; }
+.grh-ch-p {
+  border: 0; background: transparent; cursor: pointer;
+  padding: 5px 13px; border-radius: 999px;
+  font-family: var(--pg-font); font-size: 12.5px; font-weight: 600;
+  color: var(--muted, #64748b); transition: background .15s, color .15s;
+}
+.grh-ch-p:hover { color: var(--ink, #0f172a); }
+.grh-ch-p.is-on {
+  background: #fff; color: var(--ink, #0f172a);
+  box-shadow: 0 1px 3px -1px rgba(15, 23, 42, .22);
+}

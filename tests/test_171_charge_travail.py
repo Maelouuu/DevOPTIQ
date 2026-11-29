@@ -175,11 +175,18 @@ class _Decor:
         return u
 
     def analyse(self, role, periode, n=4, duree=60, rec="journalier", freq=1,
-                carto=None):
+                carto=None, generique=False):
+        """Une analyse de rôle. `generique=True` → le poids PAR DÉFAUT.
+
+        ⚠️ Une analyse générique n'a PAS de période : c'est tout son sens.
+        On force donc `periode=None` plutôt que de laisser l'appelant poser
+        les deux, ce qui la ferait compter dans les DEUX vues.
+        """
         from Code.models.models import TimeRoleAnalysis, TimeRoleLine
         e = carto or self.ent
         R = TimeRoleAnalysis(role_id=self.roles[role].id, name="CH171 " + role,
-                             periode=periode)
+                             generique=generique,
+                             periode=None if generique else periode)
         db.session.add(R)
         db.session.flush()
         for i in range(n):
@@ -803,41 +810,80 @@ class TestLEcranVideDuPlanInvite:
 #  OÙ UNE PERSONNE TIENT SON RÔLE — « qui performe »
 # ═══════════════════════════════════════════════════════════════════════════
 
-class TestLePoidsSuitLAttache:
-    """⚠️ Un rôle est COMMUN à l'entreprise et peut porter des activités dans
-    plusieurs cartos. Sans attache, le poids d'un titulaire était la SOMME de
-    toutes les cartos — donc le même chiffre pour tous les titulaires du rôle,
-    et deux personnes ne se comparaient pas. C'est la question posée :
-    « pour un même rôle, la charge de différents champions ».
+class TestLePoidsSuitLeGenerique:
+    """⚠️⚠️ RENVERSEMENT du 28/11 — ces cas affirmaient la règle d'AVANT.
+
+    La veille, le poids d'un rôle POUR UNE PERSONNE était celui de la carto
+    où elle est rattachée, et NUL quand il n'y était pas mesuré. Le défaut
+    s'est vu à l'usage : en regardant un mois où sa carto n'a pas d'analyse,
+    la personne tombait à rien — alors qu'elle a du travail mesuré ailleurs.
+
+    La règle est désormais : le poids GÉNÉRIQUE du rôle, sinon la somme de
+    toutes ses cartos mesurées, sinon NUL. L'attache n'a pas disparu — elle
+    place la personne dans la colonne du damier — mais elle ne borne plus le
+    chiffre. Les cas sont RÉÉCRITS sur cette vérité, pas supprimés : un cas
+    qui affirme une règle remplacée ne garde plus rien.
     """
 
-    def test_sans_attache_c_est_la_SOMME_des_cartos(self):
-        """⚠️ Le comportement d'AVANT, à l'identique : c'est ce qui rend la
-        colonne sûre sur une instance en service. Rien ne bouge tant que
-        personne n'a situé qui que ce soit."""
+    def test_le_GENERIQUE_passe_avant_le_mesure(self):
         from Code.charge_travail import poids_du_role
-        poids = {7: 300.0}
-        carto = {7: {1: 200.0, 2: 100.0}}
-        assert poids_du_role(poids, carto, 7, None) == 300.0
+        assert poids_du_role({7: {"annuel_min": 900.0}}, {7: 300.0}, 7) == 900.0
 
-    def test_attachee_c_est_SA_carto_et_elle_seule(self):
+    def test_sans_generique_c_est_la_SOMME_des_cartos_mesurees(self):
         from Code.charge_travail import poids_du_role
-        poids = {7: 300.0}
-        carto = {7: {1: 200.0, 2: 100.0}}
-        assert poids_du_role(poids, carto, 7, 1) == 200.0
-        assert poids_du_role(poids, carto, 7, 2) == 100.0
+        assert poids_du_role({}, {7: 300.0}, 7) == 300.0
 
-    def test_attachee_la_ou_le_role_n_est_PAS_mesure_rend_NUL(self):
-        """⚠️ NUL, pas zéro — même si le rôle est mesuré ailleurs. Elle
-        travaille là où personne n'a pesé ce rôle : « on ne sait pas » et
-        « rien à faire » ne demandent pas le même geste."""
+    def test_jamais_pese_rend_NUL_pas_zero(self):
+        """« on ne sait pas » et « rien à faire » ne demandent pas le même
+        geste — c'est la distinction que tout ce module tient."""
         from Code.charge_travail import poids_du_role
-        assert poids_du_role({7: 300.0}, {7: {1: 300.0}}, 7, 99) is None
+        assert poids_du_role({}, {}, 7) is None
+
+    def test_l_attache_ne_borne_PLUS_le_chiffre(self, auth_client, ids):
+        """LE défaut rapporté, de bout en bout.
+
+        Rattachée à une carto SANS analyse, alors que son rôle est mesuré
+        dans l'autre : elle tombait à NUL. Elle doit maintenant porter le
+        travail qu'on a mesuré ailleurs.
+        """
+        from Code.charge_travail import charge
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", "2026-11", n=4, duree=60, carto=d.ent)
+            # `ent2` ne porte AUCUNE analyse de Q — c'est le cas du défaut.
+            qui = d.personne("Un", (("Q", d.ent2),))
+            p = charge("2026-11")
+            moi = next(x for x in p["personnes"] if x["id"] == qui.id)
+            role = next(r for r in p["roles"] if r["id"] == d.roles["Q"].id)
+            assert moi["annuel_min"] == role["annuel_min"], (
+                "attachée là où son rôle n'est pas mesuré, elle doit porter "
+                "ce qui est mesuré ailleurs — relevé %s" % moi["annuel_min"])
+            assert moi["sans_mesure"] == 0
+
+    def test_le_generique_sauve_un_role_qu_aucun_mois_ne_pese(self, auth_client, ids):
+        """Et l'autre moitié : un rôle sans AUCUNE analyse datée, mais avec
+        un poids par défaut, pèse quand même pour qui le tient."""
+        from Code.charge_travail import charge
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", None, n=4, duree=60, generique=True)
+            qui = d.personne("Un", ("Q",))
+            p = charge("2026-11")
+            moi = next(x for x in p["personnes"] if x["id"] == qui.id)
+            assert moi["annuel_min"] and moi["annuel_min"] > 0
+            assert moi["roles"][0]["source"] == "generique"
 
 
 class TestDeuxTitulairesDuMemeRoleSeComparent:
 
-    def test_chacun_porte_le_poids_de_SA_carto(self, auth_client, ids):
+    def test_la_comparaison_vit_dans_le_DAMIER_pas_dans_le_total(self, auth_client, ids):
+        """⚠️ RÉÉCRIT avec le renversement du 28/11.
+
+        Les deux titulaires portent désormais le MÊME total — c'est le prix
+        assumé de « ne plus tomber à zéro ». La comparaison « qui performe »
+        n'a pas disparu pour autant : elle vit dans les CASES du damier, où
+        chacun est posé dans sa carto, et où chaque carto porte son poids.
+        """
         from Code.charge_travail import charge
         with _Decor(auth_client, ids) as d:
             d.role("Q")
@@ -847,15 +893,19 @@ class TestDeuxTitulairesDuMemeRoleSeComparent:
             deux = d.personne("Deux", (("Q", d.ent2),))
             p = charge("2026-11")
             gens = {x["id"]: x for x in p["personnes"]}
-            a, b = gens[un.id]["annuel_min"], gens[deux.id]["annuel_min"]
-            assert a and b and a != b, (
-                "deux titulaires du même rôle sur deux cartos doivent porter "
-                "des charges DIFFÉRENTES : %s / %s" % (a, b))
-            # Et chacune est bien celle de sa carto, pas la moitié du total.
             role = next(r for r in p["roles"] if r["id"] == d.roles["Q"].id)
+
+            # Le total : le même pour les deux, et c'est celui du rôle.
+            assert gens[un.id]["annuel_min"] == role["annuel_min"]
+            assert gens[deux.id]["annuel_min"] == role["annuel_min"]
+
+            # La comparaison : chacun dans SA colonne, et les deux colonnes
+            # ne pèsent pas pareil.
             par = {m["entite_id"]: m["annuel_min"] for m in role["mesures"]}
-            assert a == par[d.ent.id] and b == par[d.ent2.id]
-            assert role["annuel_min"] == a + b
+            assert par[d.ent.id] != par[d.ent2.id]
+            cases = role["titulaires_carto"]
+            assert [t["id"] for t in cases[str(d.ent.id)]] == [un.id]
+            assert [t["id"] for t in cases[str(d.ent2.id)]] == [deux.id]
 
     def test_sans_attache_les_DEUX_portent_le_total(self, auth_client, ids):
         """Le filet de sécurité, dans l'autre sens : rien n'a changé pour qui
@@ -921,12 +971,14 @@ class TestPersonneNeDisparaitDeSaLigne:
             assert places == [situe.id]
 
 
-class TestLeVerdictSuitLaCarto:
+class TestLeVerdictSuitLaREGLE:
+    """⚠️ RÉÉCRIT avec le renversement du 28/11. L'avertissement annonçait le
+    poids de la carto cochée ; il annonce désormais ce que la personne va
+    RÉELLEMENT porter, c'est-à-dire `poids_du_role`. Annoncer autre chose ici
+    qu'ailleurs ferait mentir l'avertissement au moment précis où on s'y fie.
+    """
 
-    def test_il_annonce_le_poids_de_LA_CARTO_cochee(self, auth_client, ids):
-        """⚠️ Sans la carto, l'avertissement annoncerait la somme de toutes
-        les cartos du rôle alors que la personne n'en portera qu'une : un
-        plafond franchi sur le papier et pas en vrai."""
+    def test_il_annonce_ce_que_la_personne_va_porter(self, auth_client, ids):
         from Code.charge_travail import charge, verdict_ajout
         with _Decor(auth_client, ids) as d:
             d.role("Q")
@@ -935,22 +987,35 @@ class TestLeVerdictSuitLaCarto:
             qui = d.personne("Un", ())
             p = charge("2026-11")
             role = next(r for r in p["roles"] if r["id"] == d.roles["Q"].id)
-            par = {m["entite_id"]: m["annuel_min"] for m in role["mesures"]}
-            petit = verdict_ajout(p, qui.id, d.roles["Q"].id, d.ent2.id)
-            assert petit["ajout_min"] == par[d.ent2.id]
-            tout = verdict_ajout(p, qui.id, d.roles["Q"].id, None)
-            assert tout["ajout_min"] == role["annuel_min"]
-            assert petit["ajout_min"] < tout["ajout_min"]
+            # La carto cochée ne change plus le chiffre : c'est le total du
+            # rôle dans les deux cas.
+            for ou in (d.ent.id, d.ent2.id, None):
+                v = verdict_ajout(p, qui.id, d.roles["Q"].id, ou)
+                assert v["ajout_min"] == role["mesure_min"]
 
-    def test_une_carto_sans_mesure_ne_previent_de_RIEN(self, auth_client, ids):
+    def test_le_GENERIQUE_l_emporte_dans_le_verdict_aussi(self, auth_client, ids):
+        """La même cascade que `poids_du_role` : sinon l'avertissement et la
+        ligne qu'il commente afficheraient deux chiffres."""
+        from Code.charge_travail import charge, verdict_ajout
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", "2026-11", n=2, duree=60, carto=d.ent)
+            d.analyse("Q", None, n=8, duree=60, generique=True)
+            qui = d.personne("Un", ())
+            p = charge("2026-11")
+            role = next(r for r in p["roles"] if r["id"] == d.roles["Q"].id)
+            v = verdict_ajout(p, qui.id, d.roles["Q"].id, d.ent.id)
+            assert v["ajout_min"] == role["generique_min"]
+            assert v["ajout_min"] != role["mesure_min"]
+
+    def test_un_role_jamais_pese_ne_previent_de_RIEN(self, auth_client, ids):
         """On ne prévient pas d'un dépassement qu'on ne sait pas calculer."""
         from Code.charge_travail import charge, verdict_ajout
         with _Decor(auth_client, ids) as d:
             d.role("Q")
-            d.analyse("Q", "2026-11", n=8, duree=60, carto=d.ent)
             qui = d.personne("Un", ())
             p = charge("2026-11")
-            assert verdict_ajout(p, qui.id, d.roles["Q"].id, d.ent2.id) is None
+            assert verdict_ajout(p, qui.id, d.roles["Q"].id, d.ent.id) is None
 
 
 class TestLaRouteQuiSitue:
@@ -1661,3 +1726,453 @@ class TestLesSemisDATENTCeQuIlsCreent:
         i = sql.index("INSERT INTO time_role_line")
         entete = sql[i:sql.index("SELECT", i)]
         assert "delay_minutes" in entete and "nb_people" in entete
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  L'ANALYSE GÉNÉRIQUE : le poids PAR DÉFAUT d'un rôle
+#
+#  Une analyse ordinaire répond à « que pèse ce rôle en novembre, sur cette
+#  carto ». Une analyse GÉNÉRIQUE répond à « que pèse ce rôle, tout court » :
+#  pas de mois, pas de carto. Les deux coexistent et ne se mélangent jamais.
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _obj_analyse(aid):
+    """L'objet d'une analyse créée PAR LA ROUTE, pour que le décor la range.
+
+    ⚠️ `_Decor.__exit__` ne nettoie que ce qu'il connaît : une analyse créée
+    par HTTP resterait en base et pèserait sur les fichiers suivants — la
+    base de test est partagée.
+    """
+    from Code.models.models import TimeRoleAnalysis
+    return db.session.get(TimeRoleAnalysis, aid)
+
+
+def _compter(fn):
+    """Le nombre de requêtes SQL qu'une lecture envoie."""
+    from sqlalchemy import event
+    n = [0]
+
+    def _vu(*_a, **_k):
+        n[0] += 1
+
+    event.listen(db.engine, "before_cursor_execute", _vu)
+    try:
+        fn()
+    finally:
+        event.remove(db.engine, "before_cursor_execute", _vu)
+    return n[0]
+
+
+class TestLaRepriseNeDATEPasUneAnalyseGenerique:
+    """⚠️⚠️ LE piège de cette fonctionnalité, et il ne se verrait qu'à la
+    LIVRAISON SUIVANTE.
+
+    `reprendre_periodes()` tourne à CHAQUE démarrage et estampille tout
+    `periode IS NULL` depuis `created_at`. Une analyse générique naît sans
+    période — c'est tout son sens — donc elle tombe pile dans ce filtre.
+    Sans l'exclusion explicite, chaque redéploiement daterait les analyses
+    génériques, qui se mettraient alors à peser dans le damier MENSUEL. Le
+    défaut n'apparaît pas le jour où on crée l'analyse.
+    """
+
+    def test_elle_reste_SANS_periode_apres_la_reprise(self, auth_client, ids):
+        from Code.periode import reprendre_periodes
+        from Code.models.models import TimeRoleAnalysis
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            R = d.analyse("Q", None, n=2, generique=True)
+            reprendre_periodes()
+            db.session.expire_all()
+            relu = db.session.get(TimeRoleAnalysis, R.id)
+            assert relu.periode is None, (
+                "la reprise a daté une analyse générique : elle se mettrait "
+                "à compter dans le damier mensuel au prochain démarrage")
+            assert relu.generique is True
+
+    def test_mais_elle_date_TOUJOURS_les_autres(self, auth_client, ids):
+        """Le filet dans l'autre sens : la reprise doit continuer de faire
+        son travail, sinon on l'aurait cassée en la bornant."""
+        from datetime import datetime
+        from Code.periode import reprendre_periodes
+        from Code.models.models import TimeRoleAnalysis
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            R = d.analyse("Q", None, n=2)          # ordinaire, sans période
+            R.created_at = datetime(2026, 3, 17)
+            db.session.commit()
+            reprendre_periodes()
+            db.session.expire_all()
+            assert db.session.get(TimeRoleAnalysis, R.id).periode == "2026-03"
+
+
+class TestLaRouteEcritLeRegime:
+
+    def _creer(self, client, role_id, act_id, generique):
+        return client.post('/temps/api/role_analysis', json={
+            "role_id": role_id, "name": "G", "periode": "2026-11",
+            "generique": generique,
+            "lines": [{"activity_id": act_id, "recurrence": "journalier",
+                       "frequency": 1, "duration": 30}]})
+
+    def test_generique_n_a_PAS_de_periode_meme_si_on_en_envoie_une(self, auth_client, ids):
+        """⚠️ Le serveur TRANCHE : le navigateur envoie toujours la période
+        (elle vit dans la barre, partagée par les quatre formulaires), et une
+        analyse qui porterait le mois ET le drapeau se compterait dans les
+        DEUX vues."""
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.porte("Q", n=1)
+            a = d.actes[d.ent.id][0].id
+            r = self._creer(auth_client, d.roles["Q"].id, a, True)
+            assert r.status_code == 200, r.data[:200]
+            j = r.get_json()
+            d.analyses.append(_obj_analyse(j["id"]))
+            assert j["ok"] and j["generique"] is True and j["periode"] is None
+
+    def test_sans_le_drapeau_rien_ne_change(self, auth_client, ids):
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.porte("Q", n=1)
+            a = d.actes[d.ent.id][0].id
+            j = self._creer(auth_client, d.roles["Q"].id, a, False).get_json()
+            d.analyses.append(_obj_analyse(j["id"]))
+            assert j["generique"] is False and j["periode"] == "2026-11"
+
+    def test_une_cle_ABSENTE_ne_fait_pas_basculer_de_regime(self, auth_client, ids):
+        """⚠️ Même règle que `periode_posee` : un client plus ancien, qui
+        n'envoie pas le drapeau, ne doit pas faire changer de régime une
+        analyse enregistrée."""
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.porte("Q", n=1)
+            a = d.actes[d.ent.id][0].id
+            j = self._creer(auth_client, d.roles["Q"].id, a, True).get_json()
+            d.analyses.append(_obj_analyse(j["id"]))
+            r = auth_client.patch('/temps/api/role_analysis/%d' % j["id"],
+                                  json={"name": "Renommee"})
+            assert r.get_json()["generique"] is True
+
+    def test_on_peut_SORTIR_du_regime_et_le_mois_revient(self, auth_client, ids):
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.porte("Q", n=1)
+            a = d.actes[d.ent.id][0].id
+            j = self._creer(auth_client, d.roles["Q"].id, a, True).get_json()
+            d.analyses.append(_obj_analyse(j["id"]))
+            r = auth_client.patch('/temps/api/role_analysis/%d' % j["id"],
+                                  json={"generique": False, "periode": "2026-09"})
+            k = r.get_json()
+            assert k["generique"] is False and k["periode"] == "2026-09"
+
+
+class TestLaListeDActivitesTraverseLesCartos:
+
+    def test_en_generique_elle_prend_les_DEUX_cartos(self, auth_client, ids):
+        """Un rôle qui travaille dans deux cartos ne pourrait pas être pesé
+        « tout court » si la liste restait cadrée sur la carto active."""
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.porte("Q", carto=d.ent, n=2)
+            d.porte("Q", carto=d.ent2, n=3)
+            rid = d.roles["Q"].id
+            cadre = auth_client.get('/temps/api/role_activities/%d' % rid).get_json()
+            large = auth_client.get('/temps/api/role_activities/%d?generique=1'
+                                    % rid).get_json()
+            assert len(cadre["activities"]) == 2
+            assert len(large["activities"]) == 5
+
+    def test_elle_NOMME_la_carto_de_chaque_activite(self, auth_client, ids):
+        """⚠️ Deux cartos portent souvent une activité du même nom : une
+        liste de doublons muets ne se choisit pas."""
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.porte("Q", carto=d.ent2, n=1)
+            j = auth_client.get('/temps/api/role_activities/%d?generique=1'
+                                % d.roles["Q"].id).get_json()
+            assert j["activities"][0]["carto"] == d.ent2.name
+
+    def test_elle_ne_revele_PAS_une_carto_fermee(self, auth_client, ids):
+        """⚠️ Les cartos que ce compte peut OUVRIR, pas toutes les cartos :
+        la liste sert à bâtir une analyse, pas à révéler ce qui est fermé.
+
+        ⚠️ Ce cas lisait d'abord le SOURCE (`"Entity.accessible()" in corps`)
+        et il est resté VERT en remettant le défaut : le nom apparaît DEUX
+        fois dans la fonction, et l'injection n'en touchait qu'une. Un
+        cliquet vise l'EMPLOI, pas la présence d'un nom — alors il est
+        devenu comportemental, et il y gagne.
+        """
+        from Code.models.models import Activities, Entity, activity_roles
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.porte("Q", carto=d.ent, n=1)
+            etranger = d.personne("Autre", ())
+            fermee = Entity(name="CH171-fermee-%d" % id(d),
+                            owner_id=etranger.id, is_shared=False)
+            db.session.add(fermee)
+            db.session.commit()
+            cachee = Activities(name="CH171-cachee", entity_id=fermee.id,
+                                duration_minutes=60)
+            db.session.add(cachee)
+            db.session.commit()
+            db.session.execute(activity_roles.insert().values(
+                activity_id=cachee.id, role_id=d.roles["Q"].id,
+                status="Acteur"))
+            db.session.commit()
+            try:
+                j = auth_client.get('/temps/api/role_activities/%d?generique=1'
+                                    % d.roles["Q"].id).get_json()
+                noms = [a["name"] for a in j["activities"]]
+                assert "CH171-cachee" not in noms, (
+                    "la liste générique expose l'activité d'une carto que ce "
+                    "compte ne peut pas ouvrir : %s" % noms)
+            finally:
+                db.session.execute(activity_roles.delete().where(
+                    activity_roles.c.activity_id == cachee.id))
+                db.session.delete(db.session.get(Activities, cachee.id))
+                db.session.delete(db.session.get(Entity, fermee.id))
+                db.session.commit()
+
+
+class TestLesDeuxVuesNeSeMelangentPas:
+
+    def test_la_vue_globale_montre_le_GENERIQUE(self, auth_client, ids):
+        from Code.charge_travail import charge
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", "2026-11", n=2, duree=60, carto=d.ent)
+            d.analyse("Q", None, n=6, duree=60, generique=True)
+            g = charge(None, portee="global")
+            r = next(x for x in g["roles"] if x["id"] == d.roles["Q"].id)
+            assert g["portee"] == "global" and g["a_generiques"] is True
+            assert r["annuel_min"] == r["generique_min"]
+            assert r["annuel_min"] != r["mesure_min"]
+
+    def test_la_vue_mensuelle_IGNORE_le_generique(self, auth_client, ids):
+        """Une case qui vaudrait tantôt l'un tantôt l'autre ne se comparerait
+        à rien."""
+        from Code.charge_travail import charge
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", "2026-11", n=2, duree=60, carto=d.ent)
+            d.analyse("Q", None, n=6, duree=60, generique=True)
+            m = charge("2026-11")
+            r = next(x for x in m["roles"] if x["id"] == d.roles["Q"].id)
+            assert m["portee"] == "mois"
+            assert r["annuel_min"] == r["mesure_min"]
+            assert all(x["entite_id"] for x in r["mesures"])
+
+    def test_la_vue_globale_n_a_qu_UNE_colonne_et_tout_le_monde_dedans(self, auth_client, ids):
+        """⚠️ Un poids générique n'appartient à aucune carto : laisser le
+        placement par attache mettrait chacun dans « non situés », donc la
+        ligne entière vide — alors qu'il n'y a rien à situer."""
+        from Code.charge_travail import charge
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", None, n=4, generique=True)
+            un = d.personne("Un", (("Q", d.ent),))
+            deux = d.personne("Deux", ("Q",))
+            g = charge(None, portee="global")
+            r = next(x for x in g["roles"] if x["id"] == d.roles["Q"].id)
+            assert list(r["titulaires_carto"].keys()) == ["_"]
+            assert sorted(t["id"] for t in r["titulaires_carto"]["_"]) == \
+                sorted([un.id, deux.id])
+            assert r["sans_carto"] == []
+            assert r["mesures"][0]["entite_id"] is None
+
+    def test_sans_aucun_generique_la_bascule_ne_s_offre_pas(self, auth_client, ids):
+        from Code.charge_travail import charge
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", "2026-11", n=2)
+            assert charge("2026-11")["a_generiques"] is False
+
+    def test_la_route_accepte_la_portee(self, auth_client):
+        r = auth_client.get('/gestion_rh/api/charge?portee=global')
+        assert r.status_code == 200
+        assert r.get_json()["portee"] == "global"
+
+    def test_une_portee_inventee_retombe_sur_le_mois(self, auth_client):
+        """La valeur vient du navigateur."""
+        r = auth_client.get('/gestion_rh/api/charge?portee=nimporte')
+        assert r.get_json()["portee"] == "mois"
+
+    def test_le_segment_ne_s_affiche_que_s_il_y_a_de_quoi(self):
+        """Une bascule vers un écran vide fait chercher ce qu'on a mal fait."""
+        js = _sans_commentaires_js(_lire("static/js/rh_charge.js"))
+        corps = _corps(js, "function rendrePortee(")
+        assert "a_generiques" in corps
+
+    def test_le_selecteur_de_MOIS_s_en_va_en_global(self):
+        """Un poids générique ne décrit aucun mois : le sélecteur n'a rien à
+        choisir, et il s'en va plutôt que de se griser."""
+        js = _sans_commentaires_js(_lire("static/js/rh_charge.js"))
+        corps = _corps(js, "function rendrePeriodes(")
+        assert "portee === 'global'" in corps
+
+
+def _corps(js, entete):
+    """Le corps d'une fonction, borné sur SA propre accolade.
+
+    ⚠️ Une fenêtre de n signes attraperait la fonction suivante — ou, pire,
+    le commentaire qui explique la règle qu'on cherche.
+    """
+    i = js.index(entete)
+    j = js.index("{", i)
+    prof, k = 0, j
+    while k < len(js):
+        if js[k] == "{":
+            prof += 1
+        elif js[k] == "}":
+            prof -= 1
+            if prof == 0:
+                return js[j:k + 1]
+        k += 1
+    return js[j:]
+
+
+class TestLePoidsDUnRolePourLaPageRoles:
+
+    def test_la_somme_des_lignes_vaut_le_TOTAL(self, auth_client, ids):
+        """⚠️ L'égalité qui se perd en silence. Le volet EXPLIQUE
+        l'indicateur : s'ils divergent, le détail ne détaille plus rien."""
+        from Code.charge_travail import poids_des_roles
+        from Code.models.models import TimeRoleLine
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            # Des rythmes DIFFÉRENTS : c'est là que l'égalité se jouerait si
+            # l'annualisation cessait d'être linéaire dans sa classe.
+            R = d.analyse("Q", None, n=3, duree=30, rec="journalier",
+                          freq=2, generique=True)
+            db.session.add(TimeRoleLine(role_analysis_id=R.id,
+                                        activity_id=d.actes[d.ent.id][5].id,
+                                        recurrence="mensuel", frequency=3,
+                                        duration_minutes=90.0))
+            db.session.commit()
+            from Code.charge_travail import charge
+            p = poids_des_roles()[d.roles["Q"].id]
+            somme = sum(l["annuel_min"] for l in p["lignes"])
+            assert abs(somme - p["annuel_min"]) < 0.01, (
+                "le détail ne totalise pas l'indicateur : %s vs %s"
+                % (somme, p["annuel_min"]))
+            assert p["n_activites"] == 4
+
+            # ⚠️⚠️ ET contre une source INDÉPENDANTE. La première écriture
+            # de ce cas comparait le détail à SON PROPRE total — or les deux
+            # sortent de la même boucle : en cassant l'annualisation ligne à
+            # ligne, les deux bougeaient ensemble et le cliquet restait VERT.
+            # `charge()` passe, lui, par `_role_summary` : deux chemins qui
+            # doivent tomber sur le même chiffre.
+            g = charge(None, portee="global")
+            r = next(x for x in g["roles"] if x["id"] == d.roles["Q"].id)
+            assert abs(p["annuel_min"] - r["generique_min"]) < 0.01, (
+                "le détail de la page Rôles (%s) et le poids que le reste de "
+                "l'app calcule (%s) ne tombent pas d'accord"
+                % (p["annuel_min"], r["generique_min"]))
+
+    def test_il_ne_lit_QUE_le_generique(self, auth_client, ids):
+        """« Le poids du rôle » est son poids par défaut — pas celui d'un
+        mois, qui ne vaudrait que pour ce mois-là."""
+        from Code.charge_travail import poids_des_roles
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", "2026-11", n=4)
+            assert d.roles["Q"].id not in poids_des_roles()
+
+    def test_tout_rythme_ANNUALISE_porte_un_libelle(self):
+        """⚠️ Une clé de traduction ne s'ASSEMBLE pas, donc la table est
+        écrite en toutes lettres — et un rythme que le CALCUL connaît sans
+        que la table le nomme sortirait en clair à l'écran."""
+        from Code.charge_travail import CLE_RYTHME
+        from Code.routes.time_view import annuel_minutes
+        params = {"days_per_week": 5, "weeks_per_year": 47, "hours_per_day": 7}
+        for rythme in ("journalier", "hebdomadaire", "mensuel",
+                       "trimestriel", "annuel"):
+            assert annuel_minutes(60, rythme, params) > 60 or rythme == "annuel"
+            assert rythme in CLE_RYTHME, rythme
+
+    def test_le_rythme_est_traduit_en_PYTHON(self, auth_client, ids):
+        from Code.charge_travail import poids_des_roles
+        with _Decor(auth_client, ids) as d:
+            d.role("Q")
+            d.analyse("Q", None, n=1, rec="hebdomadaire", generique=True)
+            ligne = poids_des_roles()[d.roles["Q"].id]["lignes"][0]
+            assert ligne["rythme"] and not ligne["rythme"].startswith("time.")
+
+    def test_le_gabarit_n_ASSEMBLE_aucune_cle(self):
+        h = _lire("Code/routes/templates/roles_view.html")
+        # ⚠️ Les commentaires d'abord : celui qui explique la règle la CITE.
+        nu = re.sub(r"\{#.*?#\}", "", h, flags=re.S)
+        assert re.search(r"t\(\s*'[^']*'\s*~", nu) is None, (
+            "une clé de traduction est assemblée dans le gabarit")
+
+    def test_le_volet_n_existe_que_si_le_role_est_pese(self):
+        """Un volet qui se déplie sur « aucune donnée » occupe une ligne
+        pour rien."""
+        h = _lire("Code/routes/templates/roles_view.html")
+        i = h.index("block_poids")
+        assert "{% if item.poids %}" in h[max(0, i - 900):i]
+
+    def test_la_page_Roles_ne_tombe_PAS_sans_analyse_de_temps(self, auth_client):
+        """La charge est un confort sur cet écran, pas son sujet : une
+        instance sans analyse doit continuer d'afficher ses rôles."""
+        py = _sans_commentaires_js(_lire("Code/routes/roles_view.py"))
+        assert "except" in py.split("poids_des_roles", 1)[1][:260]
+        assert auth_client.get('/roles_view/').status_code == 200
+
+    def test_le_cout_ne_grandit_PAS_avec_le_nombre_de_roles(self, auth_client, ids):
+        """Une requête par rôle, c'est le défaut qui mettait le tableau des
+        compétences à deux minutes et demie."""
+        from Code.charge_travail import poids_des_roles
+        with _Decor(auth_client, ids) as d:
+            for nom in ("A", "B"):
+                d.role(nom)
+                d.analyse(nom, None, n=2, generique=True)
+            n1 = _compter(poids_des_roles)
+            for nom in ("C", "D", "E"):
+                d.role(nom)
+                d.analyse(nom, None, n=2, generique=True)
+            n2 = _compter(poids_des_roles)
+            assert n1 == n2, (
+                "%d requêtes puis %d : le coût suit le nombre de rôles"
+                % (n1, n2))
+
+
+class TestLesDeuxEcransEcrivent_LE_MEME_CHIFFRE:
+    """⚠️⚠️ Relevé AU BANC, pas en test : la page Rôles affichait **211 h**
+    pour un rôle que la page RH donnait à **212 h**. Elle tronquait
+    (`'%d' % (x/60)`) là où l'autre arrondit. Deux écrans, deux chiffres
+    pour la même grandeur — exactement ce que ce module existe pour éviter.
+    """
+
+    def test_les_heures_s_arrondissent_au_plus_proche(self):
+        from Code.charge_travail import heures
+        assert heures(211.5 * 60) == 212, "troncature : 211 au lieu de 212"
+        assert heures(211.4 * 60) == 211
+        assert heures(0) == 0
+        assert heures(None) is None
+
+    def test_la_regle_est_celle_de_la_page_RH(self):
+        """Les deux ne PEUVENT pas partager une implémentation — l'une est
+        rendue par le serveur, l'autre par le navigateur. Alors on garde
+        l'accord : si la page RH change d'arrondi, ce cas tombe."""
+        js = _sans_commentaires_js(_lire("static/js/rh_charge.js"))
+        assert "Math.round(min / 60)" in js, (
+            "la page RH n'arrondit plus comme `charge_travail.heures`")
+        assert "Math.round(p * 100)" in js
+
+    def test_le_gabarit_ne_remet_PAS_son_propre_calcul(self):
+        h = _lire("Code/routes/templates/roles_view.html")
+        nu = re.sub(r"\{#.*?#\}", "", h, flags=re.S)
+        assert "/ 60" not in nu, (
+            "la mise en forme des heures est repartie dans le gabarit : "
+            "elle divergera de la page RH")
+        assert "* 100" not in nu
+
+    def test_le_pourcent_suit_la_LANGUE(self):
+        """⚠️ L'espace avant le signe est une convention FRANÇAISE. Écrite
+        en dur, elle partait telle quelle sur l'écran anglais — à côté des
+        « 20% » que la page RH y écrit déjà sans espace."""
+        from Code.charge_travail import pourcent
+        assert pourcent(0.204, lang="fr") == "20 %"
+        assert pourcent(0.204, lang="en") == "20%"
+        assert pourcent(None, lang="fr") is None

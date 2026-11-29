@@ -90,6 +90,10 @@
 
   let D = null;                                  // le dernier payload
   let periode = null;
+  /* « mois » : les analyses datées, carto par carto. « global » : les poids
+     PAR DÉFAUT des rôles, hors de toute cartographie. Deux vues, jamais un
+     mélange — voir le segment dans le gabarit. */
+  let portee = 'mois';
 
   /* ══ LECTURE ═══════════════════════════════════════════════════════════ */
 
@@ -97,7 +101,10 @@
     const corps = $('#ch-corps');
     if (corps && !D) corps.innerHTML = `<p class="grh-empty">${esc(L('loading'))}</p>`;
     try {
-      const r = await fetch('/gestion_rh/api/charge' + (p ? '?periode=' + encodeURIComponent(p) : ''));
+      const q = [];
+      if (p) q.push('periode=' + encodeURIComponent(p));
+      if (portee === 'global') q.push('portee=global');
+      const r = await fetch('/gestion_rh/api/charge' + (q.length ? '?' + q.join('&') : ''));
       const j = await r.json();
       if (!j || !j.ok) throw new Error('ko');
       D = j;
@@ -106,9 +113,22 @@
       if (corps) corps.innerHTML = `<p class="grh-empty">${esc(L('err'))}</p>`;
       return;
     }
+    rendrePortee();
     rendrePeriodes();
     rendre();
     remplirCellules();
+  }
+
+  /* ⚠️ Le segment n'apparaît QUE s'il existe des analyses génériques : une
+     bascule vers un écran vide fait chercher ce qu'on a mal fait. Et il reste
+     affiché une fois qu'on est en global, même si la réponse n'en portait
+     aucune — sinon on ne pourrait plus revenir. */
+  function rendrePortee() {
+    const seg = $('#ch-portee');
+    if (!seg) return;
+    seg.classList.toggle('hidden', !D.a_generiques && portee !== 'global');
+    $$('.grh-ch-p', seg).forEach((b) =>
+      b.classList.toggle('is-on', b.dataset.portee === portee));
   }
 
   function rendrePeriodes() {
@@ -117,9 +137,12 @@
     sel.innerHTML = (D.periodes || [])
       .map((p) => `<option value="${esc(p)}"${p === periode ? ' selected' : ''}
                    >${esc(moisLong(p))}</option>`).join('');
-    sel.classList.toggle('hidden', (D.periodes || []).length < 2);
+    /* ⚠️ Un poids générique ne décrit AUCUN mois : le sélecteur n'a alors
+       rien à choisir, et il s'en va plutôt que de se griser. */
+    const cacher = portee === 'global' || (D.periodes || []).length < 2;
+    sel.classList.toggle('hidden', cacher);
     const lab = $('.grh-ch-per');
-    if (lab) lab.classList.toggle('hidden', (D.periodes || []).length < 2);
+    if (lab) lab.classList.toggle('hidden', cacher);
   }
 
   /* ══ LE DAMIER ═════════════════════════════════════════════════════════ */
@@ -135,7 +158,13 @@
     });
     return Object.keys(poids).filter((k) => k.indexOf('nom:') !== 0)
       .sort((a, b) => poids[b] - poids[a])
-      .map((k) => ({ cle: k, nom: poids['nom:' + k] || '—' }));
+      /* ⚠️ La colonne UNIQUE de la vue globale n'a pas de carto, donc pas de
+         nom : « — » s'y lirait comme une donnée manquante. Elle porte le
+         libellé de la vue, traduit ici — le serveur ne renvoie qu'un repère
+         (`LIBELLE_GLOBAL`), pas une phrase. */
+      .map((k) => ({ cle: k,
+                     nom: (k === '_' ? L('ch_portee_global')
+                                     : (poids['nom:' + k] || '—')) }));
   }
 
   /* ⚠️ L'anneau d'un titulaire dit SA charge totale : pour un même rôle,
@@ -676,6 +705,18 @@
   function demarrer() {
     const sel = $('#ch-periode');
     if (sel) sel.addEventListener('change', () => charger(sel.value));
+    /* ⚠️ Un seul écouteur sur le GROUPE, pas un par bouton : `rendrePortee`
+       ne redessine pas les boutons (il ne change que leur classe), mais un
+       écouteur par bouton se reposerait à chaque rendu si cela changeait. */
+    const seg = $('#ch-portee');
+    if (seg) seg.addEventListener('click', (e) => {
+      const b = e.target.closest('.grh-ch-p');
+      if (!b || b.dataset.portee === portee) return;
+      portee = b.dataset.portee;
+      /* ⚠️ On repart SANS période en global — elle n'a pas de sens — et on
+         laisse le serveur reprendre la plus récente en revenant au mois. */
+      charger(portee === 'global' ? null : (sel ? sel.value : null));
+    });
     const x = $('#grh-ch-x'); if (x) x.addEventListener('click', fermerDetail);
     const f = $('#grh-ch-fond'); if (f) f.addEventListener('click', fermerDetail);
     document.addEventListener('keydown', (e) => {

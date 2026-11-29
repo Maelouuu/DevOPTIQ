@@ -48,6 +48,9 @@ JS = os.path.join(RACINE, "static", "js", "activite_propositions.js")
 CSS = os.path.join(RACINE, "static", "activite_propositions.css")
 GABARIT = os.path.join(RACINE, "Code", "routes", "templates",
                        "activite_propositions.html")
+#: Le panneau du socle — son bouton d'envoi porte le FEU du palier.
+SOCLE_JS = os.path.join(RACINE, "static", "js", "socle_saisie.js")
+SOCLE_CSS = os.path.join(RACINE, "static", "socle_saisie.css")
 
 _N = [0]
 
@@ -643,3 +646,67 @@ class TestLaFenetreSeParcourt:
         corps = _corps(_lire(JS), "function rendreListe()")
         i = corps.index('class="acp-ou"')
         assert "<span>' + ou + '</span>" in corps[i:i + 220], corps[i:i + 220]
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  LE FEU DU BOUTON D'ENVOI — rouge pas prêt, vert prêt
+#
+#  L'état du palier se lit alors sur le bouton lui-même, sans remonter au
+#  compteur. C'est le bouton qu'on regarde en se demandant « est-ce que je
+#  peux envoyer ? ».
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLeBoutonEstUnFeu:
+
+    def test_rouge_quand_le_socle_n_est_PAS_atteint(self):
+        js = _lire(SOCLE_JS)
+        corps = _corps(js, "function majAction()")
+        i = corps.index("'soumettre', 'soumettre'")
+        bout = corps[i - 200:i + 200]
+        assert "scl-b--rouge" in bout and "scl-b--vert" in bout, bout
+        assert "complet()" in bout
+
+    def test_il_reste_eteint_au_rouge(self):
+        """⚠️ Le serveur refuse de toute façon (409 `socle`) : un bouton
+        cliquable qui échoue toujours est pire qu'un bouton éteint. Le rouge
+        dit « pas prêt », pas « interdit »."""
+        corps = _corps(_lire(SOCLE_JS), "function majAction()")
+        i = corps.index("'soumettre', 'soumettre'")
+        assert "disabled" in corps[i:i + 260]
+
+    def test_l_ambre_ne_sert_PLUS_a_ce_bouton(self):
+        """Il portait `scl-b--ambre` dans les deux états : l'état du palier
+        ne se lisait nulle part sur lui."""
+        corps = _corps(_lire(SOCLE_JS), "function majAction()")
+        i = corps.index("'soumettre', 'soumettre'")
+        assert "scl-b--ambre" not in corps[i - 120:i + 200]
+
+    def test_le_ROUGE_survit_a_disabled(self):
+        """⚠️⚠️ LE piège de spécificité. `.scl-b:disabled` vaut (0,2,0) et bat
+        donc `.scl-b--rouge` (0,1,0) QUEL QUE SOIT L'ORDRE : sans la
+        pseudo-classe sur la variante, le rouge disparaissait pile dans le
+        cas où il sert — c'est-à-dire toujours. Déjà payé trois fois ici.
+        """
+        nu = re.sub(r"/\*.*?\*/", "", _lire(SOCLE_CSS), flags=re.S)
+        # ⚠️ La règle qui PEINT le rouge, pas « une règle qui contient ce
+        # nom » : la variante en a deux (le fond, puis l'aplatissement), et
+        # la première écriture de ce cas restait VERTE en retirant la
+        # pseudo-classe de celle qui compte.
+        peintes = [bloc for bloc in nu.split("}")
+                   if "--scl-ko" in bloc and "background" in bloc]
+        assert peintes, "aucune règle ne peint le rouge"
+        for bloc in peintes:
+            sel = bloc.split("{", 1)[0]
+            assert ":disabled" in sel, (
+                "`.scl-b:disabled` vaut (0,2,0) et bat cette règle : le rouge "
+                "disparaîtrait pile dans le cas où il sert — %s" % sel.strip())
+        # Et APRÈS la règle générale : à spécificité égale, c'est l'ordre du
+        # fichier qui tranche.
+        assert nu.index(".scl-b--rouge:disabled") > nu.index(".scl-b:disabled")
+
+    def test_les_deux_variantes_sont_declarees(self):
+        nu = re.sub(r"/\*.*?\*/", "", _lire(SOCLE_CSS), flags=re.S)
+        for c in (".scl-b--rouge", ".scl-b--vert"):
+            assert re.search(re.escape(c) + r"[,\s{]", nu), c
+        # Le rouge est bien un rouge, pas l'ambre renommé.
+        assert "--scl-ko" in nu

@@ -723,6 +723,21 @@ def create_app(test_config=None):
         for _table in ("time_project", "time_analysis", "time_role_analysis",
                        "time_weakness"):
             _safe_add_column(_table, "periode", "VARCHAR(7)")
+        # Le poids PAR DÉFAUT d'un rôle : une analyse qui ne décrit ni un mois
+        # ni une carto, et qui vaut pour toutes.
+        # ⚠️ `DEFAULT FALSE`, jamais `DEFAULT 0` : PostgreSQL refuse un entier
+        # comme défaut de booléen (« column is of type boolean but default
+        # expression is of type integer »), SQLite l'accepte — donc aucun test
+        # de la suite ne pourrait le voir, et `_safe_add_column` avale l'erreur.
+        # C'est exactement ce qui a mis staging à terre avec `is_shared`.
+        _safe_add_column("time_role_analysis", "generique", "BOOLEAN DEFAULT FALSE")
+        try:
+            with _init_conn() as _conn:
+                _conn.execute(_text("UPDATE time_role_analysis SET generique "
+                                    "= FALSE WHERE generique IS NULL"))
+                _conn.commit()
+        except Exception:
+            pass
         # OÙ une personne tient son rôle : sans cette attache, le poids d'un
         # titulaire somme TOUTES les cartos, donc il est le même pour tous les
         # titulaires du rôle — deux personnes ne se comparent pas.

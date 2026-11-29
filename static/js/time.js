@@ -934,7 +934,10 @@
      porter une activite que le role ne tient plus. */
   function nomActivite(id){
     const a = roleActivitiesOptions.find(x => String(x.id) === String(id));
-    if (a) return a.name;
+    // ⚠️ La carto accompagne le nom quand la liste les traverse : deux cartos
+    // portent souvent une activité du même nom, et une table de doublons
+    // muets ne se relit pas. Le serveur ne la renvoie QU'en générique.
+    if (a) return a.carto ? (a.name + ' · ' + a.carto) : a.name;
     const o = $$('#act-activity option').find(x => String(x.value) === String(id));
     return o ? o.textContent : '';
   }
@@ -1038,11 +1041,27 @@
 
   /* Les OPTIONS du rôle, sans créer de ligne : rouvrir une analyse
      enregistrée doit garder SES lignes, pas une par activité du rôle. */
+  /* ── L'analyse GÉNÉRIQUE : le poids par défaut du rôle ─────────────────
+     Pas de mois, pas de carto — elle vaut partout. Le sélecteur de mois de
+     la barre n'a alors plus de sens : il s'en va plutôt que de se griser. */
+  function estGenerique(){ return !!$('#role-generique')?.checked; }
+
+  function majGenerique(){
+    const mois = document.querySelector('.tm-mois');
+    if (mois) mois.hidden = estGenerique();
+  }
+
   async function chargerOptionsRole(roleId){
     roleActivitiesOptions = [];
     if (!roleId) return false;
     try {
-      const j = await (await fetch(`/temps/api/role_activities/${roleId}`)).json();
+      // ⚠️ En générique, les activités de TOUTES les cartos que ce compte
+      // peut ouvrir : un rôle qui travaille dans deux cartos ne pourrait
+      // pas être pesé « tout court » si la liste restait cadrée sur la
+      // carto active — c'est exactement ce que cette analyse mesure.
+      const url = `/temps/api/role_activities/${roleId}`
+                + (estGenerique() ? '?generique=1' : '');
+      const j = await (await fetch(url)).json();
       if (!j.ok) return false;
       roleActivitiesOptions = j.activities || [];
       return true;
@@ -1069,6 +1088,15 @@
 
   $('#role-select')?.addEventListener('change', (e)=> loadRoleActivities(e.target.value));
 
+  /* ⚠️ Basculer RECHARGE les activités : la liste n'est pas la même d'un
+     régime à l'autre (une carto / toutes). Sans ce rechargement on
+     enregistrait une analyse « générique » bâtie sur la seule carto active,
+     c'est-à-dire pas générique du tout. */
+  $('#role-generique')?.addEventListener('change', () => {
+    majGenerique();
+    loadRoleActivities($('#role-select')?.value || '');
+  });
+
   $('#btn-role-save')?.addEventListener('click', async ()=>{
     if (!$('#role-select')?.value) {
       flashFeedback('role-feedback', false, tl('err_sans_role', ''));
@@ -1088,7 +1116,12 @@
       // ⚠️ Le nom par défaut est ENREGISTRÉ : écrit en dur, il nommait
       //    « Analyse rôle » une analyse créée depuis l'écran anglais.
       name: $('#role-name').value || tl('role_analysis_defaut', ''),
+      // ⚠️ La période part quand même : le serveur l'IGNORE en générique
+      // (`periode=None if generique`). Deux décisions au même endroit, et
+      // c'est lui qui tranche — le navigateur ne doit pas pouvoir enregistrer
+      // une analyse qui porte un mois ET le drapeau.
       periode: periodeLue(),
+      generique: estGenerique(),
       lines
     };
     /* ⚠️ Une analyse sans ligne ne peut apparaître NULLE PART : le tableau de
@@ -1290,6 +1323,10 @@
     if (type === 'role') {
       $('#role-name').value = '';
       if ($('#role-select')) $('#role-select').value = '';
+      // ⚠️ Le régime aussi : laissé coché, une analyse neuve naîtrait
+      // générique sans que personne ne l'ait demandé.
+      if ($('#role-generique')) $('#role-generique').checked = false;
+      majGenerique();
       loadRoleActivities('');
     }
     if (type === 'faiblesse') {
@@ -1338,6 +1375,12 @@
     const r = j.role || {};
     if ($('#role-select') && r.role_id) $('#role-select').value = String(r.role_id);
     $('#role-name').value = r.name || '';
+    // ⚠️ Le régime AVANT les options : `chargerOptionsRole` lit la case pour
+    // savoir s'il doit traverser les cartos. Posée après, une analyse
+    // générique rouvrait sur les seules activités de la carto active, et les
+    // lignes enregistrées ailleurs n'avaient plus de nom.
+    if ($('#role-generique')) $('#role-generique').checked = !!r.generique;
+    majGenerique();
     posePeriode(r.periode);
     // ⚠️ Les OPTIONS du rôle seulement : `loadRoleActivities` crée aussi une
     // ligne par activité, ce qui écraserait les lignes enregistrées.
@@ -1603,9 +1646,12 @@
         id: a.id, nom: a.activite,
         chips: [moisCourt(a.periode), a.recurrence, '× ' + a.frequence],
         val: fmtH(a.annuel_min) })),
+      // ⚠️ Une analyse générique n'a pas de mois : sa pastille le DIT, au
+      // lieu de laisser un trou là où les autres portent « nov. ».
       role: (d.par_role || []).map(r => ({
         id: r.id, nom: r.nom || r.role,
-        chips: [moisCourt(r.periode), r.role, acts(r.n_activites)],
+        chips: [r.generique ? tl('tm_generique', '') : moisCourt(r.periode),
+                r.role, acts(r.n_activites)],
         val: fmtH(r.annuel_min) })),
       faiblesse: ((d.faiblesses || {}).items || []).map(f => ({
         id: f.id, nom: f.nom || f.activite,
@@ -1793,7 +1839,12 @@
     updateKpi('tm-n-faiblesse', ((d.faiblesses || {}).items || []).length);
 
     // — Carte 4 · LA PHRASE, puis les roles pour la verifier
-    const roles = (d.par_role || []).map(r2 => ({
+    // ⚠️ Les analyses GÉNÉRIQUES sont ÉCARTÉES ici, et seulement ici : cette
+    // carte compare des poids entre eux (« le rôle le plus chargé »), et un
+    // poids générique n'est pas de la même grandeur qu'un poids mensuel.
+    // La liste « Vos analyses », elle, les montre — on doit pouvoir les
+    // rouvrir.
+    const roles = (d.par_role || []).filter(r2 => !r2.generique).map(r2 => ({
       nom: r2.role || r2.nom, annuel_min: r2.annuel_min }));
     const plein = d.plein_temps_min || 0;
     const phr = $('#tm-role-phrase');
