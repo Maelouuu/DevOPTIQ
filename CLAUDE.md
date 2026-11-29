@@ -13380,6 +13380,168 @@ Mesures : **18 cliquets remis en défaut un par un, 18 tombés** ;
 en local — envoi accepté (17 images), faux jeton refusé (403), zéro erreur de
 console, zéro débordement horizontal — puis en CI comme ci-dessus.
 
+### LES RETOURS DU BOSS : une sauvegarde de carto DÉTRUISAIT des données (2026-11-29)
+
+Signalés sur DEMO OPTIQ, donc présents sur `staging` dont elle est la copie.
+Le plus grave d'abord, et il est d'un autre ordre que les autres :
+
+> « J'ai une activité complétée avec un garant. Je bouge un peu l'activité
+> dans la bande, je sauvegarde, et quand je reviens sur la fiche… le nom du
+> garant a changé. »
+
+Puis, après une séance de travail sur l'espace démo, le même geste — « la
+sauvegarde de simples déplacements graphiques » — a provoqué :
+
+| relevé par le pilote | n |
+|---|---|
+| garants réaffectés, « y compris ceux d'activités que je n'avais pas déplacées » | **24** |
+| rôles disparus du catalogue | 2 |
+| rattachements rôle ↔ tâche perdus | 4 |
+| activités supplémentaires apparues dans la liste | 2 |
+
+#### ⚠️⚠️ UNE SEULE CAUSE pour les trois premiers
+
+`_do_sync` imposait le rôle de la BANDE comme garant **à chaque sauvegarde**.
+Un garant posé à la main depuis la page Activités (`/roles/garant/activity/…`)
+était donc écrasé à chaque passage, qu'on ait déplacé l'activité ou non — la
+route manuelle supprime l'ancien garant et pose le sien, il ne reste qu'une
+ligne, et le diff de la carto la trouve « différente de la bande ».
+
+Le reste tombe en domino : le rôle qui portait ce garant n'étant plus utilisé
+nulle part, il partait avec `roles_a_detacher`, et sa suppression emportait
+ses liens aux tâches. C'est la disparition de « Production execution » et de
+« Product conformity and release ».
+
+⚠️ **La marque `hors_carte` ne protégeait pas** : `/roles/garant/activity/` ne
+la pose que si elle CRÉE le rôle. Un rôle qui existait déjà — une bande d'une
+autre carto, un rôle importé — n'en a pas.
+
+**La règle retenue**, celle que tout le reste de l'application tient déjà
+(la qualification des sorties, les durées semées, l'expertise qui gagne sur le
+niveau déduit) : **ce qu'un humain a posé à la main l'emporte sur une
+déduction automatique.** La carte donne un garant à une activité NEUVE, et le
+refait quand l'activité CHANGE DE BANDE — jamais autrement.
+
+- ⚠️ **Il a fallu l'état PRÉCÉDENT pour le savoir.** « A-t-elle changé de
+  bande ? » ne se lit pas dans le diagramme qu'on enregistre. `/api/save`
+  écrivait `optiqcarto_data` AVANT d'appeler la synchro : l'état d'avant était
+  déjà perdu. Il est capturé et passé en `ancien=`.
+- ⚠️ Les appelants sans état précédent — import VSDX, dépôt d'une copie,
+  provisionnement — le laissent nul, et les bandes font foi comme avant.
+  **`api_resync`, lui, passe le diagramme relu comme son propre passé** : une
+  resynchronisation remet d'équerre ce qui dérive de la carte, elle ne
+  redistribue pas les garants.
+- ⚠️ **Le DELETE ne portait AUCUN filtre de statut** : il emportait toutes les
+  lignes de l'activité, pas seulement le garant. Et `cur_ar` lisait n'importe
+  quelle ligne, si bien qu'un « Contributeur » pouvait passer pour le garant
+  en place — l'activité restait alors SANS garant, en silence.
+- ⚠️⚠️ **`(activity_id, role_id)` est UNIQUE** : une paire n'a qu'un statut.
+  Tant que le DELETE emportait tout, l'insertion ne pouvait pas violer la
+  contrainte ; en le filtrant, elle le peut. On met donc à jour la paire
+  existante au lieu d'insérer. Le cas est réel : un rôle contributeur qui
+  devient garant de sa bande.
+- ⚠️ `roles_a_detacher` épargne désormais les rôles qui RESTENT garants : un
+  rôle utilisé n'est pas le résidu d'une bande disparue.
+
+Tests : `tests/test_176_sauvegarde_carto_preserve.py` (9 cas, **5 défauts
+remis un par un, 5 cliquets tombés**). ⚠️ Deux faux de `test_149` figeaient
+l'ancienne signature : un faux qui n'accepte pas le nouvel argument lève une
+TypeError, et le cas n'éprouve plus ce qu'il dit éprouver — même piège que
+`lire_geste` dans `test_142`.
+
+#### Les activités HACHURÉES n'appartiennent pas à cette carto
+
+> « Le clic sur une activité hachurée ouvre une activité vierge dans l'entité
+> en cours. Or toutes ces activités ne devraient pas être référencées dans
+> l'entité en cours. »
+
+Exact, et c'est aussi la quatrième ligne du tableau — « l'apparition de deux
+activités supplémentaires ». Une forme `external` / `extco` appartient à une
+AUTRE carto ; la carte en crée bien une ligne ici pour tenir la liaison, mais
+c'est une coquille : ni tâche, ni garant, ni compétence.
+
+- `_de_la_carto()` les écarte de la liste, de la recherche et du compteur
+  « sans tâches » — où elles restaient **pour toujours**, puisqu'elles
+  n'auront jamais de tâche ici.
+- ⚠️ C'est la MÊME constante que le socle (`socle_activites.HORS_CARTO`) :
+  deux listes de sous-types finiraient par diverger, et l'écran dirait alors
+  autre chose que le palier.
+- Le clic sur une forme hachurée ouvre la pop-up qui dit **où elle vit** au
+  lieu de naviguer vers la coquille locale. `editor.js` envoyait déjà le
+  `subtype` dans son message `shape-click` : il n'était pas lu.
+
+#### Le compteur de tâches, et le HTML affiché en clair
+
+> « Le compteur de tâches ne se rafraîchit pas toujours en temps réel. »
+
+`n_sans_taches` est rendu par le SERVEUR dans le gabarit : il ne bougeait plus
+une fois la page affichée. `GET /activities/view/sans-taches/compte` le relit,
+et `static/js/compte_sans_taches.js` enveloppe `fetch` pour le suivre.
+⚠️ On enveloppe plutôt que de toucher aux quinze appels de `tasks.js` : les
+reprendre un par un, c'est quinze occasions d'en oublier un — et le seizième,
+écrit demain, ne serait pas couvert. Motif déjà employé par le panneau du
+socle et par le bandeau des propositions.
+⚠️ Et on ne relit que sur une écriture de TÂCHE : sur n'importe quelle
+écriture, ce serait un aller-retour à chaque clic de la page.
+
+> « Dans le champ permettant de déposer un fichier associé à une tâche,
+> l'application affiche une partie du code HTML. »
+
+`fp.drag_or` vaut « Glisser un fichier ou `<span …>parcourir</span>` » et
+était rendue **sans `| safe` à six endroits**. Même famille que les deux
+descriptions de la page Temps (08/11) — d'où un contrôle GÉNÉRAL dans
+`test_85` : aucune clé qui porte une balise n'est rendue sans `| safe`, sur
+tous les gabarits.
+
+#### La fenêtre d'examen mène enfin à sa carto
+
+> « Le coordinateur reçoit bien une demande de modification mais s'il clique
+> sur la notification, cela ne le change pas d'entité. »
+
+La fenêtre montre TOUTES les propositions, toutes cartos à la fois — c'est
+voulu, et c'est ce qui évite d'activer chaque carto pour voir ce qui attend
+(c'est ce qui faisait manquer les propositions du temps où elles vivaient
+dans la page RH). Ce qui manquait, c'est la porte : rien ne menait à la carto
+de la proposition qu'on lit. Un bouton « Ouvrir cette carto » bascule
+l'entité active et recharge.
+⚠️ C'est une NAVIGATION, pas une décision : elle vit HORS du bloc qui tranche
+et reste offerte à qui ne tranche pas ; et elle ne s'affiche pas sur la carto
+déjà ouverte — un bouton qui ne mène nulle part n'est pas un bouton.
+
+Tests : `tests/test_177_retours_du_boss.py` (17 cas ; **12 défauts remis un
+par un, 12 cliquets tombés**).
+⚠️ **Deux de ces cliquets ne gardaient RIEN au premier essai**, et c'est deux
+fois la même famille : l'un cherchait `.cex-ouvrir`, qui est une sous-chaîne
+de `.cex-ouvrir-l` ; l'autre exigeait une garde `in js` alors qu'elle doit
+être dans les DEUX détails. *Un cliquet vise l'emploi exact, sur un fragment
+qui n'est la sous-chaîne de rien d'autre, et compte quand il y a plusieurs
+sites.*
+⚠️ Et `test_91` affirmait `"<b>1</b>"` : l'ancre du compteur porte désormais
+un id. L'assertion lit le CONTENU de l'ancre, ce qui la rend insensible aux
+attributs — elle y gagne.
+
+#### Ce qui N'EST PAS corrigé, et pourquoi
+
+- **Les deux tracés de flèches** (une flèche qui arrive par le haut en passant
+  derrière la forme ; un lien qui part à droite, remonte, repart à gauche et
+  traverse l'activité). Vérifié : déplacer une forme jette bien le tracé figé
+  (`conn.userPts = null`), et `customPath` n'est pas lu au rendu — il ne sert
+  qu'à l'import. Ces deux tracés viennent donc de la reconstruction Visio
+  elle-même ou du choix du port d'arrivée, et trancher demande LA carto
+  concernée. Toucher au routage au jugé, dans le moteur qui venait de casser
+  le matin même, aurait reproduit la faute du jour.
+- **Les liens vers et depuis un GROUPE** (« un lien qui arrive sur un groupe
+  devrait être une donnée entrante pour toutes les activités du groupe »).
+  C'est une sémantique à écrire dans `_do_sync`, pas un correctif — et on
+  venait d'y toucher en profondeur.
+- **« Pas de bouton pour envoyer au coordinateur »** : il y en a un, et son
+  nom dépend du régime. Carto commune dont le socle est en **saisie** → on
+  écrit DIRECTEMENT et c'est « Soumettre », dans le panneau en tête de la page
+  Activités, **rouge tant que chaque activité n'a pas garant + tâche +
+  outil**. Carto **validée** → chaque écriture part au brouillon et le bandeau
+  ambre porte « Envoyer ». La réponse à « est-ce un envoi automatique ? » est
+  donc : non dans le premier cas, oui dans le second.
+
 ---
 
 ## Notes importantes (suite)

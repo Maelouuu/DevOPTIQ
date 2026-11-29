@@ -411,3 +411,35 @@ body.cex-ouverte { overflow: hidden; }
   font-size: 13px; color: #6b5a3c;
 }
 .cex-g-note i { margin-top: 2px; color: #b45309; }
+
+
+/* ── Aller voir la carto concernée ────────────────────────────────────────
+   La fenêtre montre TOUTES les propositions, toutes cartos à la fois — c'est
+   voulu : un coordinateur ne doit pas activer chaque carto pour voir ce qui
+   l'attend. Ce qui manquait, c'est la porte : rien ne menait à la carto de la
+   proposition qu'on est en train de lire.
+
+   ⚠️ C'est une NAVIGATION, pas une décision. Elle ne prend donc ni la forme
+   ni la couleur des deux boutons qui tranchent, et elle reste offerte à qui
+   ne tranche pas.
+   ⚠️ Aucun des quatre dérivés de l'accent ici : déclarés sur `:root`, où
+   `--pg-accent` vaut encore le gris par défaut, ils rendent du GRIS. */
+.cex-ouvrir-l { margin: 14px 0 0; }
+
+.cex-ouvrir {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 9px;
+  border: 1px solid var(--border-strong, #cbd5e1);
+  background: #fff;
+  color: var(--ink-2, #334155);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+
+.cex-ouvrir:hover { background: #f8fafc; border-color: #94a3b8; }
+.cex-ouvrir:disabled { opacity: .6; cursor: default; }

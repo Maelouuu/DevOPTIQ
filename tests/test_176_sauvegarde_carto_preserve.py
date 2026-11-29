@@ -1,0 +1,328 @@
+# -*- coding: utf-8 -*-
+"""Sauvegarder une carto ne doit DÉTRUIRE aucune donnée.
+
+Signalé par le pilote le 29/11/2026, et c'est le défaut le plus grave de la
+journée : « j'ai une activité complétée avec un garant, je bouge un peu
+l'activité DANS la bande, je sauvegarde, et le nom du garant a changé ». Puis,
+sur l'espace démo, la même sauvegarde de simples déplacements graphiques a
+provoqué 24 garants réaffectés — « y compris ceux d'activités que je n'avais
+pas déplacées » —, deux rôles disparus du catalogue et quatre rattachements
+rôle↔tâche perdus.
+
+⚠️⚠️ UNE SEULE CAUSE pour les trois symptômes : `_do_sync` impose le rôle de
+la BANDE comme garant à CHAQUE sauvegarde. Un garant posé à la main depuis la
+page Activités (`/roles/garant/activity/…`) est donc écrasé ; le rôle qui le
+portait, n'étant alors plus utilisé nulle part, part avec `roles_a_detacher`
+et se fait supprimer du catalogue, emportant ses liens aux tâches.
+
+⚠️ La règle que tout le reste de l'application tient : **ce qu'un humain a
+posé à la main l'emporte sur une déduction automatique** (c'est déjà écrit
+pour la qualification des sorties, pour les durées semées, et pour
+l'expertise qui gagne sur le niveau déduit). La carte DONNE un garant à une
+activité neuve, et le refait quand l'activité CHANGE DE BANDE — jamais
+autrement.
+"""
+import json
+
+import pytest
+
+MARQUE = "SC176"
+B_QUALITE = "Qualité " + MARQUE
+B_PRODUCTION = "Production " + MARQUE
+ACT = "Activité pilotée " + MARQUE
+GARANT_MAIN = "Garant choisi " + MARQUE
+GARANT_CATALOGUE = "Garant du catalogue " + MARQUE
+AUTRE_STATUT = "Contributeur " + MARQUE
+
+
+def _diagramme(y_activite):
+    """Deux bandes de 180 px à partir de -200 : Qualité [-200,-20[,
+    Production [-20,160[. L'activité se pose où on le demande."""
+    return {
+        "shapes": [
+            {"id": "sc176-a", "type": "process", "label": ACT,
+             "x": 100, "y": y_activite, "w": 120, "h": 60},
+        ],
+        "bands": [
+            {"id": "sc176-b1", "label": B_QUALITE, "height": 180},
+            {"id": "sc176-b2", "label": B_PRODUCTION, "height": 180},
+        ],
+        "connections": [],
+    }
+
+
+DANS_QUALITE = -150        # mid_y = -120
+DANS_QUALITE_BOUGEE = -130  # mid_y = -100, toujours dans Qualité
+DANS_PRODUCTION = 0         # mid_y =  30, dans Production
+
+
+@pytest.fixture(scope="module")
+def carto(app, ids):
+    """Une carto À MOI, détruite en partant. Un fichier de tests neuf ne
+    travaille pas dans l'entité du décor commun : l'entité ACTIVE ne revient
+    pas toute seule, et l'échec se lit alors trois fichiers plus loin."""
+    from Code.extensions import db
+    from Code.models.models import Entity
+
+    with app.app_context():
+        e = Entity(name="Carto " + MARQUE, owner_id=ids["user_id"])
+        db.session.add(e)
+        db.session.commit()
+        eid = e.id
+
+    yield eid
+
+    with app.app_context():
+        from sqlalchemy import text
+        from Code.models.models import Activities, Link, Role
+        aids = [a.id for a in Activities.query.filter_by(entity_id=eid).all()]
+        if aids:
+            db.session.execute(
+                text("DELETE FROM activity_roles WHERE activity_id IN :a")
+                .bindparams(db.bindparam("a", expanding=True)), {"a": aids})
+        Link.query.filter_by(entity_id=eid).delete(synchronize_session=False)
+        Activities.query.filter_by(entity_id=eid).delete(synchronize_session=False)
+        # Les rôles sont COMMUNS à l'entreprise : ceux que ce fichier a semés
+        # portent sa marque, et ils partent avec lui.
+        for r in Role.query.filter(Role.name.like("%" + MARQUE)).all():
+            db.session.delete(r)
+        e = db.session.get(Entity, eid)
+        if e:
+            db.session.delete(e)
+        db.session.commit()
+
+
+def _sync(app, eid, diagramme, ancien=None):
+    from Code.extensions import db
+    from Code.models.models import Entity
+    from Code.routes.cartography_editor import _sync_carto_to_db
+
+    with app.app_context():
+        e = db.session.get(Entity, eid)
+        _sync_carto_to_db(e, diagramme, ancien=ancien)
+        e.optiqcarto_data = json.dumps(diagramme, ensure_ascii=False)
+        db.session.commit()
+
+
+def _activite(app, eid):
+    from Code.models.models import Activities
+    with app.app_context():
+        return Activities.query.filter_by(entity_id=eid, name=ACT).first()
+
+
+def _garants(app, aid):
+    """Les NOMS des rôles garants de l'activité, lus en SQL brut : c'est la
+    table d'association, et c'est elle que la sauvegarde manipule."""
+    from Code.extensions import db
+    from sqlalchemy import text
+    with app.app_context():
+        rows = db.session.execute(text(
+            "SELECT r.name FROM activity_roles ar JOIN roles r ON r.id = ar.role_id "
+            "WHERE ar.activity_id = :a AND LOWER(ar.status) = 'garant'"
+        ), {"a": aid}).fetchall()
+    return sorted(r[0] for r in rows)
+
+
+def _statuts(app, aid):
+    from Code.extensions import db
+    from sqlalchemy import text
+    with app.app_context():
+        rows = db.session.execute(text(
+            "SELECT r.name, ar.status FROM activity_roles ar "
+            "JOIN roles r ON r.id = ar.role_id WHERE ar.activity_id = :a"
+        ), {"a": aid}).fetchall()
+    return sorted((r[0], r[1]) for r in rows)
+
+
+def _poser_garant_a_la_main(app, aid, nom, hors_carte=True):
+    """Exactement ce que fait `/roles/garant/activity/<id>` : l'ancien garant
+    saute, le nouveau est posé.
+
+    ⚠️ `hors_carte=False` reproduit le cas du pilote, et c'est LE cas qui
+    compte : la route ne pose cette marque que si elle CRÉE le rôle. Un rôle
+    qui existait déjà — une bande d'une autre carto, un rôle importé — n'en a
+    pas, et c'est pour cela que « Production execution » et « Product
+    conformity and release » ont disparu du catalogue."""
+    from Code.extensions import db
+    from Code.roles_communs import role_par_nom
+    from sqlalchemy import text
+    with app.app_context():
+        r = role_par_nom(nom, creer=False)
+        if not r:
+            r = role_par_nom(nom, entity_id=None, hors_carte=hors_carte)
+            db.session.commit()
+        db.session.execute(text(
+            "DELETE FROM activity_roles WHERE activity_id=:a AND LOWER(status)='garant'"
+        ), {"a": aid})
+        db.session.execute(text(
+            "INSERT INTO activity_roles (activity_id, role_id, status) "
+            "VALUES (:a, :r, 'Garant')"
+        ), {"a": aid, "r": r.id})
+        db.session.commit()
+        return r.id
+
+
+def _role_existe(app, nom):
+    from Code.roles_communs import role_par_nom
+    with app.app_context():
+        return role_par_nom(nom, creer=False) is not None
+
+
+class TestLeGarantPoseALaMainSurvit:
+    """Le cœur du signalement."""
+
+    def test_la_carte_donne_un_garant_a_une_activite_NEUVE(self, app, carto):
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        assert a is not None, "l'activité du diagramme n'a pas été créée"
+        assert _garants(app, a.id) == [B_QUALITE]
+
+    def test_bouger_DANS_la_meme_bande_ne_touche_pas_au_garant(self, app, carto):
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        _poser_garant_a_la_main(app, a.id, GARANT_MAIN)
+        assert _garants(app, a.id) == [GARANT_MAIN]
+
+        # Le geste exact du signalement : on déplace un peu, dans la MÊME bande.
+        _sync(app, carto, _diagramme(DANS_QUALITE_BOUGEE),
+              ancien=_diagramme(DANS_QUALITE))
+
+        assert _garants(app, a.id) == [GARANT_MAIN], (
+            "le garant posé à la main a été remplacé par le rôle de la bande")
+
+    def test_une_sauvegarde_qui_ne_bouge_RIEN_ne_touche_pas_au_garant(self, app, carto):
+        """« y compris ceux d'activités que je n'avais pas déplacées »."""
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        _poser_garant_a_la_main(app, a.id, GARANT_MAIN)
+
+        d = _diagramme(DANS_QUALITE)
+        _sync(app, carto, d, ancien=d)
+
+        assert _garants(app, a.id) == [GARANT_MAIN]
+
+    def test_changer_DE_BANDE_fait_bien_suivre_le_garant(self, app, carto):
+        """L'autre moitié de la règle : la carte reprend la main quand
+        l'activité change de bande. Sans ce cas, « ne jamais écraser »
+        passerait pour un correctif alors que ce serait une régression."""
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        _poser_garant_a_la_main(app, a.id, GARANT_MAIN)
+
+        _sync(app, carto, _diagramme(DANS_PRODUCTION),
+              ancien=_diagramme(DANS_QUALITE))
+
+        assert _garants(app, a.id) == [B_PRODUCTION], (
+            "changer de bande doit redonner le garant à la bande d'arrivée")
+
+    def test_sans_ancien_diagramme_la_carte_impose_sa_bande(self, app, carto):
+        """Un import, un dépôt de copie ou un provisionnement n'ont pas d'état
+        précédent : là, les bandes font foi — c'est le comportement d'avant,
+        et il ne doit pas changer."""
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        _poser_garant_a_la_main(app, a.id, GARANT_MAIN)
+
+        _sync(app, carto, _diagramme(DANS_QUALITE))  # ancien=None
+
+        assert _garants(app, a.id) == [B_QUALITE]
+
+
+class TestRienDAutreNEstEmporte:
+
+    def test_le_role_du_garant_reste_au_catalogue(self, app, carto):
+        """« La disparition de deux rôles du catalogue. » Le rôle n'était
+        utilisé que là : son lien détaché, il n'est plus utilisé nulle part,
+        et il est supprimé.
+
+        ⚠️ Le rôle est posé SANS la marque `hors_carte` — sinon la garde qui
+        existait déjà l'épargnerait, et ce cas ne garderait rien."""
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        _poser_garant_a_la_main(app, a.id, GARANT_CATALOGUE, hors_carte=False)
+
+        d = _diagramme(DANS_QUALITE)
+        _sync(app, carto, d, ancien=d)
+
+        assert _role_existe(app, GARANT_CATALOGUE), (
+            "le rôle du garant a été supprimé du catalogue")
+        assert _garants(app, a.id) == [GARANT_CATALOGUE]
+
+    def test_une_ligne_qui_n_est_PAS_un_garant_survit(self, app, carto):
+        """⚠️ Le DELETE de `_do_sync` ne portait AUCUN filtre de statut : il
+        emportait toutes les lignes de l'activité, garant ou non."""
+        from Code.extensions import db
+        from Code.roles_communs import role_par_nom
+        from sqlalchemy import text
+
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        with app.app_context():
+            r = role_par_nom(AUTRE_STATUT, creer=False)
+            if not r:
+                r = role_par_nom(AUTRE_STATUT, entity_id=None, hors_carte=True)
+                db.session.commit()
+            db.session.execute(text(
+                "DELETE FROM activity_roles WHERE activity_id=:a AND role_id=:r"
+            ), {"a": a.id, "r": r.id})
+            db.session.execute(text(
+                "INSERT INTO activity_roles (activity_id, role_id, status) "
+                "VALUES (:a, :r, 'Contributeur')"
+            ), {"a": a.id, "r": r.id})
+            db.session.commit()
+
+        _sync(app, carto, _diagramme(DANS_PRODUCTION),
+              ancien=_diagramme(DANS_QUALITE))
+
+        assert (AUTRE_STATUT, "Contributeur") in _statuts(app, a.id), (
+            "une association non-garant a été emportée par la sauvegarde")
+
+    def test_un_contributeur_ne_passe_PAS_pour_un_garant(self, app, carto):
+        """⚠️ `cur_ar` ne doit lire que les lignes « Garant ».
+
+        Sinon une ligne d'un autre statut fait croire qu'un garant est déjà
+        posé ; et quand elle porte justement le rôle de la bande, le diff
+        conclut « rien à faire » et l'activité reste SANS garant — en silence,
+        ce qui est le pire des deux."""
+        from Code.extensions import db
+        from Code.roles_communs import role_par_nom
+        from sqlalchemy import text
+
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        with app.app_context():
+            rq = role_par_nom(B_QUALITE, creer=False)
+            assert rq is not None, "la bande n'a pas créé son rôle"
+            db.session.execute(text(
+                "DELETE FROM activity_roles WHERE activity_id=:a"), {"a": a.id})
+            db.session.execute(text(
+                "INSERT INTO activity_roles (activity_id, role_id, status) "
+                "VALUES (:a, :r, 'Contributeur')"), {"a": a.id, "r": rq.id})
+            db.session.commit()
+        assert _garants(app, a.id) == []
+
+        d = _diagramme(DANS_QUALITE)
+        _sync(app, carto, d, ancien=d)
+
+        assert _garants(app, a.id) == [B_QUALITE], (
+            "l'activité est restée sans garant : une ligne d'un autre statut "
+            "a été prise pour le garant en place")
+
+
+class TestLaRouteTransmetLEtatPRECEDENT:
+    """⚠️ `/api/save` écrivait `optiqcarto_data` AVANT d'appeler la synchro :
+    l'état précédent était déjà perdu quand il fallait le comparer."""
+
+    def test_sauver_par_la_route_preserve_le_garant(self, app, auth_client, carto):
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        _poser_garant_a_la_main(app, a.id, GARANT_MAIN)
+
+        with auth_client.session_transaction() as s:
+            s["active_entity_id"] = carto
+
+        r = auth_client.post("/cartography/api/save",
+                             json={"diagram": _diagramme(DANS_QUALITE_BOUGEE)})
+        assert r.status_code == 200, r.get_data(as_text=True)[:200]
+
+        assert _garants(app, a.id) == [GARANT_MAIN]

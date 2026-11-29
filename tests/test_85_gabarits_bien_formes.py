@@ -138,3 +138,42 @@ def test_chaque_feuille_de_style_ferme_ses_regles(chemin):
         "%s:%d — la règle « %s » s'ouvre DANS « %s » (ligne %d), qui n'a "
         "jamais été fermée" % (nom, l, sel or "?", psel or "?", pl)
         for l, sel, pl, psel in incidents)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Une clé qui PORTE une balise doit être rendue avec `| safe`
+# ─────────────────────────────────────────────────────────────────────────────
+
+_APPEL_T = re.compile(r"\{\{\s*t\(\s*['\"]([^'\"]+)['\"]\s*\)([^}]*)\}\}")
+_BALISE_DANS_VALEUR = re.compile(r"<[a-zA-Z/]")
+
+
+def test_aucune_cle_a_balise_n_est_rendue_sans_safe():
+    """⚠️ « Glisser un fichier ou <span …>parcourir</span> » s'affichait TEL
+    QUEL sous chaque champ de dépôt de fichier — signalé par le pilote le
+    29/11/2026 sur la fiche d'activité, et présent à SIX endroits.
+
+    Même famille que les deux descriptions de la page Temps (08/11), d'où un
+    contrôle qui vaut pour TOUS les gabarits plutôt qu'une correction de plus.
+    Un `|tojson` n'est pas concerné : le JS pose la chaîne en innerHTML."""
+    if not os.path.isdir(GABARITS):
+        pytest.skip("gabarits absents (arbre d'image)")
+    from Code.translations import TRANSLATIONS
+
+    fautifs = []
+    for nom in _gabarits():
+        with open(os.path.join(GABARITS, nom), encoding="utf-8") as fh:
+            src = fh.read()
+        for m in _APPEL_T.finditer(src):
+            cle, suite = m.group(1), m.group(2)
+            if "safe" in suite or "tojson" in suite:
+                continue
+            for langue in ("fr", "en"):
+                val = TRANSLATIONS.get(langue, {}).get(cle) or ""
+                if _BALISE_DANS_VALEUR.search(val):
+                    fautifs.append("%s:%d  %s" % (
+                        nom, src[:m.start()].count("\n") + 1, cle))
+                    break
+    assert not fautifs, (
+        "ces clés portent une balise et s'affichent donc en clair :\n  "
+        + "\n  ".join(fautifs))

@@ -223,16 +223,25 @@ def _compute_removals(entity, new_diagram):
     return {'removed_activities': removed_activities, 'removed_roles': removed_roles}
 
 
-def _sync_carto_to_db(entity, diagram):
-    """Full re-extraction: upsert activities, roles, links from the carto diagram."""
+def _sync_carto_to_db(entity, diagram, ancien=None):
+    """Full re-extraction: upsert activities, roles, links from the carto diagram.
+
+    ⚠️ `ancien` est le diagramme TEL QU'IL ÉTAIT avant cette sauvegarde (dict
+    ou JSON). Il ne sert qu'à une chose, et elle est essentielle : savoir si
+    une activité a CHANGÉ DE BANDE. Sans lui, la carte réimpose le rôle de la
+    bande comme garant à chaque passage — donc elle écrase ce qu'un humain a
+    posé à la main, et détruit au passage le rôle devenu inutilisé.
+    Les appelants qui n'ont pas d'état précédent (import, dépôt d'une copie,
+    provisionnement) le laissent nul : là, les bandes font foi.
+    """
     try:
-        _do_sync(entity, diagram)
+        _do_sync(entity, diagram, ancien=ancien)
     except Exception:
         db.session.rollback()
         raise
 
 
-def _do_sync(entity, diagram):
+def _do_sync(entity, diagram, ancien=None):
     shapes      = diagram.get('shapes',      [])
     bands       = diagram.get('bands',       [])
     connections = diagram.get('connections', [])
@@ -334,13 +343,47 @@ def _do_sync(entity, diagram):
 
     db.session.flush()  # obtenir les IDs des nouvelles activités
 
-    # ── Rôles (bandes) — un rôle est COMMUN à l'entreprise ───────────────────
-    # Une bande retrouve le rôle de l'entreprise qui porte son intitulé ; deux
-    # cartos qui ont la bande « Achats » travaillent avec LE MÊME rôle.
     from Code.roles_communs import (est_utilise, index_par_nom, normalise,
                                     role_par_nom)
     from Code.roles_permanents import est_permanent
 
+    # ── Qui est GARANT, et ce qui ne doit PAS être réécrit ───────────────────
+    # ⚠️ Lu sur TOUTES les activités de l'entité (pas seulement celles du
+    # diagramme : le détachement des rôles, plus bas, les touche toutes) et sur
+    # les seules lignes « Garant ». La table d'association porte d'autres
+    # statuts, et le DELETE d'en bas les emportait tous.
+    act_ids_entite = [a.id for a in Activities.query.filter_by(
+        entity_id=entity.id).all() if a.id]
+    cur_ar = {}
+    if act_ids_entite:
+        rows = db.session.execute(activity_roles.select().where(db.and_(
+            activity_roles.c.activity_id.in_(act_ids_entite),
+            db.func.lower(activity_roles.c.status) == 'garant'))).fetchall()
+        for row in rows:
+            cur_ar[row.activity_id] = row.role_id
+
+    # La bande que chaque forme occupait AVANT cette sauvegarde. Reste vide
+    # sans `ancien` — et les bandes font alors foi, comme à l'import.
+    bandes_avant = {}
+    vieux = ancien
+    if isinstance(vieux, str):
+        try:
+            vieux = json.loads(vieux)
+        except ValueError:
+            vieux = None
+    if isinstance(vieux, dict):
+        vbands = vieux.get('bands') or []
+        for s in (vieux.get('shapes') or []):
+            if s.get('type') not in _ACTIVITY_TYPES:
+                continue
+            b = _get_band_for_y(vbands, s.get('y', 0) + s.get('h', 0) / 2)
+            if b:
+                bandes_avant[str(s.get('id'))] = normalise(
+                    (b.get('label') or '').strip())
+
+    # ── Rôles (bandes) — un rôle est COMMUN à l'entreprise ───────────────────
+    # Une bande retrouve le rôle de l'entreprise qui porte son intitulé ; deux
+    # cartos qui ont la bande « Achats » travaillent avec LE MÊME rôle.
     index_roles  = index_par_nom()
     new_band_names = {(b.get('label') or '').strip() for b in bands}
     band_to_role   = {}
@@ -352,9 +395,30 @@ def _do_sync(entity, diagram):
         band_to_role[band['id']] = role_par_nom(name, entity_id=entity.id,
                                                 index=index_roles)
 
+    # Le nouvel état des garants. ⚠️ Une activité n'est réécrite QUE si elle a
+    # changé de bande, ou si elle n'a pas encore de garant : « je bouge un peu
+    # l'activité DANS la bande, je sauvegarde, et le nom du garant a changé »
+    # était exactement ce que faisait la version d'avant, à chaque passage.
+    new_ar = {}
+    for s in act_shapes:
+        sid = str(s['id'])
+        act = shape_to_act.get(sid)
+        if not act or not act.id:
+            continue
+        band = _get_band_for_y(bands, s.get('y', 0) + s.get('h', 0) / 2)
+        if not band:
+            continue
+        role = band_to_role.get(band['id'])
+        if not role or not role.id:
+            continue
+        if (ancien is not None and act.id in cur_ar
+                and bandes_avant.get(sid) == normalise(
+                    (band.get('label') or '').strip())):
+            continue
+        new_ar[act.id] = role.id
+
     # Ce que CETTE carto portait : les rôles reliés à ses activités.
     noms_bandes = {normalise(n) for n in new_band_names if n}
-    act_ids_entite = [a.id for a in Activities.query.filter_by(entity_id=entity.id).all() if a.id]
     portes_avant = set()
     if act_ids_entite:
         portes_avant = {row.role_id for row in db.session.execute(
@@ -366,10 +430,18 @@ def _do_sync(entity, diagram):
     # lien qui la trahisse.
     portes_avant |= {r.id for r in Role.query.filter_by(entity_id=entity.id).all()}
     candidats = [db.session.get(Role, rid) for rid in portes_avant]
+    # ⚠️ Un rôle qui RESTE garant d'une activité de cette carto est UTILISÉ :
+    # ce n'est pas le résidu d'une bande disparue. Sans cette exemption, le
+    # garant posé à la main se faisait détacher ici, puis supprimer du
+    # catalogue — « la disparition de deux rôles » — en emportant ses liens
+    # aux tâches.
+    roles_gardes = {rid for aid, rid in cur_ar.items() if aid not in new_ar}
+    roles_gardes |= set(new_ar.values())
     roles_a_detacher = [r for r in candidats
                         if r is not None and normalise(r.name) not in noms_bandes
                         and not est_permanent(r.name)
-                        and not getattr(r, "hors_carte", False)]
+                        and not getattr(r, "hors_carte", False)
+                        and r.id not in roles_gardes]
 
     if roles_a_detacher and act_ids_entite:
         ids = [r.id for r in roles_a_detacher]
@@ -406,42 +478,29 @@ def _do_sync(entity, diagram):
 
     db.session.flush()
 
-    # ── Activity-Role associations — diff (pas de delete-all + insert-all) ───
-    act_ids = [a.id for a in shape_to_act.values() if a.id]
-    # Lire l'état actuel une seule fois
-    cur_ar = {}
-    if act_ids:
-        rows = db.session.execute(
-            activity_roles.select().where(activity_roles.c.activity_id.in_(act_ids))
-        ).fetchall()
-        for row in rows:
-            cur_ar[row.activity_id] = row.role_id
-
-    # Calculer le nouvel état
-    new_ar = {}
-    for s in act_shapes:
-        sid = str(s['id'])
-        act = shape_to_act.get(sid)
-        if not act or not act.id:
-            continue
-        mid_y = s.get('y', 0) + s.get('h', 0) / 2
-        band  = _get_band_for_y(bands, mid_y)
-        if not band:
-            continue
-        role = band_to_role.get(band['id'])
-        if role and role.id:
-            new_ar[act.id] = role.id
-
-    # Supprimer uniquement les associations supprimées ou modifiées
+    # ── Activité ↔ Garant : on n'écrit QUE ce qui change ────────────────────
+    # `cur_ar` et `new_ar` sont calculés plus haut : le détachement des rôles
+    # en a besoin pour savoir lesquels restent utilisés.
+    # ⚠️ Le DELETE porte sur les seules lignes « Garant », et seulement là où
+    # l'on va réécrire : une activité absente de `new_ar` est une activité à
+    # laquelle on ne touche pas.
     to_delete_ar = [aid for aid, rid in cur_ar.items()
-                    if aid not in new_ar or new_ar[aid] != rid]
+                    if aid in new_ar and new_ar[aid] != rid]
     if to_delete_ar:
-        db.session.execute(
-            activity_roles.delete().where(activity_roles.c.activity_id.in_(to_delete_ar))
-        )
-    # Insérer uniquement les nouvelles associations ou celles qui ont changé
+        db.session.execute(activity_roles.delete().where(db.and_(
+            activity_roles.c.activity_id.in_(to_delete_ar),
+            db.func.lower(activity_roles.c.status) == 'garant')))
     for aid, rid in new_ar.items():
-        if aid not in cur_ar or cur_ar[aid] != rid:
+        if aid in cur_ar and cur_ar[aid] == rid:
+            continue
+        # ⚠️ (activity_id, role_id) est UNIQUE : la paire n'a qu'UN statut. Si
+        # ce rôle était déjà rattaché à l'activité sous un autre statut, on le
+        # PASSE garant — une insertion violerait la contrainte, et c'est le
+        # DELETE sans filtre qui masquait le cas jusqu'ici.
+        maj = db.session.execute(activity_roles.update().where(db.and_(
+            activity_roles.c.activity_id == aid,
+            activity_roles.c.role_id == rid)).values(status='Garant'))
+        if not maj.rowcount:
             db.session.execute(
                 activity_roles.insert().values(activity_id=aid, role_id=rid, status='Garant')
             )
@@ -654,13 +713,16 @@ def api_save():
     data    = request.get_json(force=True)
     diagram = data.get("diagram", data)  # accepte {diagram: ...} ou le state direct
 
+    # ⚠️ L'état PRÉCÉDENT se capture AVANT de l'écraser : c'est lui qui dit
+    # quelles activités ont changé de bande, donc quels garants se réécrivent.
+    ancien = entity.optiqcarto_data
     entity.optiqcarto_data = json.dumps(diagram, ensure_ascii=False)
     db.session.commit()
 
     # Re-extract activities / roles / links from the saved diagram
     sync_error = None
     try:
-        _sync_carto_to_db(entity, diagram)
+        _sync_carto_to_db(entity, diagram, ancien=ancien)
     except Exception as exc:
         import traceback
         sync_error = str(exc)
@@ -685,7 +747,9 @@ def api_resync(entity_id):
         return jsonify({"error": "Aucune cartographie stockée pour cette entité"}), 400
     try:
         diagram = json.loads(entity.optiqcarto_data)
-        _sync_carto_to_db(entity, diagram)
+        # ⚠️ L'état précédent EST le diagramme relu : une resynchronisation
+        # remet d'équerre ce qui en dérive, elle ne redistribue pas les garants.
+        _sync_carto_to_db(entity, diagram, ancien=diagram)
         return jsonify({"ok": True, "entity": entity.name})
     except Exception as exc:
         import traceback

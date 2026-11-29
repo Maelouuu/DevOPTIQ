@@ -12,6 +12,7 @@
 * **le filtre « sans tâches »** de la liste des activités : les activités nées
   de la carto qu'on n'a pas encore complétées.
 """
+import re
 import json
 
 import pytest
@@ -418,7 +419,11 @@ class TestFiltreSansTaches:
         _connecte(client, app, scene["admin"], scene["a"])
         for url in ("/activities/view", "/activities/view?sans_taches=1"):
             page = client.get(url).get_data(as_text=True)
-            assert "<b>1</b>" in page.replace(" ", "")
+            # ⚠️ On lit le CONTENU de l'ancre, pas une balise nue : le `<b>`
+            # porte un id depuis que le compteur se relit après une écriture
+            # de tâche, et `"<b>1</b>"` ne le trouvait plus.
+            m = re.search(r'id="n-sans-taches"[^>]*>\s*(\d+)\s*<', page)
+            assert m and m.group(1) == "1", url
 
     def test_la_suite_de_la_liste_porte_le_filtre(self, app, client, scene):
         """⚠️ Le cadrage est SERVEUR : la liste arrive par lots, « charger plus »

@@ -221,6 +221,13 @@
       </ol>
       <p class="cex-g-note"><i class="fa-solid fa-circle-info"></i>${esc(L('gestes_note'))}</p>
 
+      ${r.entity_id && !estActive(r.entity_id) ? `
+        <p class="cex-ouvrir-l">
+          <button type="button" class="cex-ouvrir" data-ouvrir="${r.entity_id}">
+            <i class="fa-solid fa-map-location-dot"></i>${esc(L('ouvrir_carto'))}
+          </button>
+        </p>` : ''}
+
       ${r.can_review ? `
         <div class="cex-decision">
           <h5 class="cex-h">${esc(L('decision'))}</h5>
@@ -287,6 +294,13 @@
 
       <h5 class="cex-h">${esc(L('resume'))}</h5>
       ${resumeHtml(r.summary)}
+
+      ${r.entity_id && !estActive(r.entity_id) ? `
+        <p class="cex-ouvrir-l">
+          <button type="button" class="cex-ouvrir" data-ouvrir="${r.entity_id}">
+            <i class="fa-solid fa-map-location-dot"></i>${esc(L('ouvrir_carto'))}
+          </button>
+        </p>` : ''}
 
       ${r.can_review ? `
         <div class="cex-decision">
@@ -387,6 +401,11 @@
     retirer(r.cle);
   }
 
+  function estActive(eid) {
+    const a = window.ACTIVE_ENTITY && window.ACTIVE_ENTITY.id;
+    return !!a && Number(a) === Number(eid);
+  }
+
   // L'ordre qu'on VOIT (groupé par carto), pas celui du serveur (par date).
   const ordreAffiche = () => groupes().flatMap((g) => g.items).map((x) => x.cle);
 
@@ -458,6 +477,19 @@
 
     fen.addEventListener('click', (e) => {
       if (e.target.closest('[data-cex="fermer"]')) { fermer(); return; }
+
+      // ⚠️ Une navigation, pas une décision : elle vit HORS du bloc qui
+      // tranche, et elle s'affiche même pour qui ne peut pas trancher.
+      const vers = e.target.closest('[data-ouvrir]');
+      if (vers) {
+        const eid = vers.getAttribute('data-ouvrir');
+        vers.disabled = true;
+        fetch(`/activities/api/entities/${eid}/activate`, { method: 'POST' })
+          .then((r) => { if (r.ok) window.location.reload();
+                         else vers.disabled = false; })
+          .catch(() => { vers.disabled = false; });
+        return;
+      }
       const item = e.target.closest('.cex-item');
       if (item) { choisir(item.dataset.id); return; }
       const t = e.target.closest('[data-trancher]');

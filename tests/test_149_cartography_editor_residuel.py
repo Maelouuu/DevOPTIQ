@@ -197,7 +197,7 @@ class TestSyncCartoResiduel:
                 from Code.models.models import Entity, Activities
                 from Code.extensions import db
 
-                def _boom(entity, diagram):
+                def _boom(entity, diagram, ancien=None):
                     db.session.add(Activities(entity_id=eid, name="Fantôme149"))
                     db.session.flush()
                     raise RuntimeError("diagramme incohérent")
@@ -268,7 +268,7 @@ class TestSansEntiteActive:
 
 @pytest.fixture
 def synchro_en_panne(monkeypatch):
-    def _boom(entity, diagram):
+    def _boom(entity, diagram, ancien=None):
         raise RuntimeError("synchro impossible")
     monkeypatch.setattr(ce, "_sync_carto_to_db", _boom)
 

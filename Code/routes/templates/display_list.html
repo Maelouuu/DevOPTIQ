@@ -59,7 +59,7 @@
        aria-pressed="{{ 'true' if sans_taches else 'false' }}">
       <i class="fa-solid fa-list-check"></i>
       <span>{{ t('act_list.sans_taches') }}</span>
-      <b>{{ n_sans_taches }}</b>
+      <b id="n-sans-taches">{{ n_sans_taches }}</b>
     </a>
   </div>
 
@@ -207,6 +207,8 @@
   </script>
 
   {% include "script_loader.html" %}
+  <script>window.CST_URL = {{ url_for('activities.compte_sans_taches')|tojson }};</script>
+  <script src="{{ url_for('static', filename='js/compte_sans_taches.js') }}"></script>
   <!-- Scripts spécifiques à la page -->
   <script defer src="{{ url_for('static', filename='js/activities_tabs.js') }}"></script>
   {# ⚠️ `activities_time.js` est RETIRÉ. Il était bien chargé ici, mais ses
