@@ -13317,9 +13317,15 @@ où la machine l'a jouée.
 - ⚠️ **Un lot par branche, le dernier.** Empiler l'historique ferait grossir
   la base sans fin pour une page qui ne montre que « ce matin » — et
   l'historique des verdicts vit déjà dans la CI, gratuitement.
-- ⚠️ **Sans base configurée, le dernier envoi tient en MÉMOIRE** : la page
-  marche, et la livraison suivante la remplit. On ne réclame pas un secret
-  avant la première photo.
+- ⚠️⚠️ **Sans base configurée, le dernier envoi tient en MÉMOIRE — et sur
+  Cloud Run cela ne SURVIT PAS.** Mesuré au premier envoi réel : le hub a
+  répondu `{"images":17,"ok":true,"ou":"memoire"}`. Le service redescend à
+  zéro instance après quelques minutes sans visite, et `--max-instances 2`
+  en autorise une seconde qui ne porterait rien : les photos se regardent
+  donc **juste après la livraison**, pas le lendemain. Ce qui les rend
+  durables est le secret `HUB_ATELIER_DB` — la base à soi du hub, celle qui
+  sert déjà de miroir à l'atelier. On ne la réclame pas pour autant avant la
+  première photo : la page marche sans elle, et dit ce qu'elle a.
 - ⚠️ **La page dit ce que les photos NE disent pas** — un écran peut être
   laid, lent ou mal rangé sans qu'aucune photo ne le signale. Sans cette
   phrase, on refait la boîte noire, en plus joli.
@@ -13344,18 +13350,35 @@ faibles**, et chacun pour une raison qui se reproduira :
    dictionnaire entier de toute façon. Le cas tourne donc sur une vraie base
    SQLite.
 
-#### Ce qui reste à faire, et c'est une action de l'utilisateur
+#### Éprouvé en CI, de bout en bout — le soir même
 
-Créer le secret **`HUB_PHOTOS_TOKEN`** (n'importe quelle chaîne longue) dans
-*Settings → Secrets → Actions* du dépôt. Le même secret sert aux deux côtés :
-`tests.yml` le lit pour envoyer, `deploy-hub.yml` le pose sur le hub pour
-accepter. Tant qu'il manque, les photos sont prises et ne partent pas — et
-l'écran dit calmement qu'il n'en a pas.
+Le secret `HUB_PHOTOS_TOKEN` posé dans le dépôt, le hub redéployé, la suite
+relancée à la main sur `staging` :
+
+| | relevé |
+|---|---|
+| la suite | **5 538 passés, 1 sauté** — `test_173` et `test_174` ne sautent PAS en CI |
+| la prise | **12 gestes, 0 en échec, 48 s** (49 s en local) |
+| le barrage | **7 écritures bloquées**, les mêmes `POST /pulse/beat` |
+| l'envoi | **17 photos, 3,0 Mo** |
+| la réponse du hub | `{"images":17,"ok":true,"ou":"memoire"}` |
+
+⚠️ **La porte se vérifie SANS le jeton**, et c'est la seule façon de savoir si
+le hub l'a reçu sans attendre un passage de la CI : un POST avec un faux
+jeton rend **403 « jeton refusé »** quand le secret est en place, et **503
+« HUB_PHOTOS_TOKEN n'est pas posé sur le hub »** quand il manque. Les deux
+codes ne disent pas la même chose — 503 signifie « le hub n'a pas été
+redéployé depuis que le secret existe », et c'est l'état NORMAL juste après
+l'avoir créé.
+⚠️ Le secret vit dans le DÉPÔT et ne descend sur le service qu'au déploiement
+du hub. `gh secret list` en rend les NOMS (jamais les valeurs : l'API ne les
+relit pas, pas même pour leur propriétaire), et le journal du déploiement dit
+`Photos : le hub accepte les envois de la CI`.
 
 Mesures : **18 cliquets remis en défaut un par un, 18 tombés** ;
-`tests/test_175_photos_de_l_app.py` (30 cas). Éprouvé de bout en bout sur un
-hub monté en local : envoi accepté (17 images), faux jeton refusé (403),
-écran rendu sans une erreur de console, zéro débordement horizontal.
+`tests/test_175_photos_de_l_app.py` (30 cas). Éprouvé d'abord sur un hub monté
+en local — envoi accepté (17 images), faux jeton refusé (403), zéro erreur de
+console, zéro débordement horizontal — puis en CI comme ci-dessus.
 
 ---
 
