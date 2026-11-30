@@ -33,6 +33,7 @@ ACT = "Activité pilotée " + MARQUE
 GARANT_MAIN = "Garant choisi " + MARQUE
 GARANT_CATALOGUE = "Garant du catalogue " + MARQUE
 AUTRE_STATUT = "Contributeur " + MARQUE
+APPROBATEUR = "Approbateur " + MARQUE
 
 
 def _diagramme(y_activite):
@@ -80,8 +81,15 @@ def carto(app, ids):
             db.session.execute(
                 text("DELETE FROM activity_roles WHERE activity_id IN :a")
                 .bindparams(db.bindparam("a", expanding=True)), {"a": aids})
-        Link.query.filter_by(entity_id=eid).delete(synchronize_session=False)
-        Activities.query.filter_by(entity_id=eid).delete(synchronize_session=False)
+        # ⚠️ Objet par objet, JAMAIS `delete(synchronize_session=False)` :
+        # il laisse des objets MORTS dans la session, et au flush suivant
+        # SQLAlchemy relit une ligne disparue. La session de test est
+        # PARTAGÉE : l'échec tombe alors sur les fichiers d'après, par
+        # centaines, et loin d'ici.
+        for o in Link.query.filter_by(entity_id=eid).all():
+            db.session.delete(o)
+        for o in Activities.query.filter_by(entity_id=eid).all():
+            db.session.delete(o)
         # Les rôles sont COMMUNS à l'entreprise : ceux que ce fichier a semés
         # portent sa marque, et ils partent avec lui.
         for r in Role.query.filter(Role.name.like("%" + MARQUE)).all():
@@ -277,6 +285,48 @@ class TestRienDAutreNEstEmporte:
         assert (AUTRE_STATUT, "Contributeur") in _statuts(app, a.id), (
             "une association non-garant a été emportée par la sauvegarde")
 
+    def test_un_role_de_TACHE_survit_a_la_sauvegarde(self, app, carto):
+        """A12 — « un Approbateur apparaît après enregistrement, mais
+        disparaît après rechargement. Reproduit deux fois. »
+
+        ⚠️ Même cause racine que les garants, sur l'autre table : le bloc qui
+        détache les « bandes disparues » fait un `task_roles.delete()` SANS
+        condition. Un rôle posé à la main sur une tâche — Approbateur,
+        Réalisateur — n'est ni une bande ni `hors_carte` : il tombait dedans,
+        et le lien sautait à la sauvegarde suivante de la carto (ou à son
+        auto-sauvegarde)."""
+        from Code.extensions import db
+        from Code.models.models import Task
+        from Code.roles_communs import role_par_nom
+        from sqlalchemy import text
+
+        _sync(app, carto, _diagramme(DANS_QUALITE))
+        a = _activite(app, carto)
+        with app.app_context():
+            t = Task(activity_id=a.id, name="Tâche " + MARQUE)
+            db.session.add(t)
+            r = role_par_nom(APPROBATEUR, creer=False)
+            if not r:
+                # Sans la marque : c'est le cas réel, la route ne la pose que
+                # si elle CRÉE le rôle.
+                r = role_par_nom(APPROBATEUR, entity_id=None, hors_carte=False)
+            db.session.commit()
+            tid, rid = t.id, r.id
+            db.session.execute(text(
+                "INSERT INTO task_roles (task_id, role_id, status) "
+                "VALUES (:t, :r, 'Approbateur')"), {"t": tid, "r": rid})
+            db.session.commit()
+
+        d = _diagramme(DANS_QUALITE)
+        _sync(app, carto, d, ancien=d)
+
+        with app.app_context():
+            reste = db.session.execute(text(
+                "SELECT COUNT(*) FROM task_roles WHERE task_id=:t AND role_id=:r"
+            ), {"t": tid, "r": rid}).scalar()
+        assert reste == 1, (
+            "le rôle posé sur la tâche a été détaché par la sauvegarde")
+
     def test_un_contributeur_ne_passe_PAS_pour_un_garant(self, app, carto):
         """⚠️ `cur_ar` ne doit lire que les lignes « Garant ».
 
@@ -307,6 +357,71 @@ class TestRienDAutreNEstEmporte:
         assert _garants(app, a.id) == [B_QUALITE], (
             "l'activité est restée sans garant : une ligne d'un autre statut "
             "a été prise pour le garant en place")
+
+
+class TestTousLesCheminsTransmettentLEtatPRECEDENT:
+    """⚠️⚠️ Le premier correctif n'avait fermé QUE `/api/save`. **Cinq autres
+    chemins** synchronisaient une carto déjà existante sans son passé, et
+    réimposaient donc les bandes : appliquer une proposition, importer un
+    paquet dans une entité existante, **appliquer un calque**, en désactiver
+    un, remplacer sa carto par une carto reçue.
+
+    C'est le signalement A07 — « sauvegarder un calque COMMUN, même sans
+    modification, peut remplacer les Garants » : « calque » n'était pas une
+    approximation de « carto », ce sont de vraies routes.
+
+    Ce contrôle est GÉNÉRAL, pas une liste de cinq corrections : un septième
+    chemin écrit demain retomberait dans le même trou."""
+
+    # Une entité NEUVE n'a pas de passé, et les bandes font alors foi — c'est
+    # le comportement voulu à la création. Toute AUTRE synchro passe `ancien`.
+    CREATIONS = {"_deposer_copie"}
+
+    def _appels(self):
+        import os
+        import re
+        racine = os.path.join(
+            os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Code")
+        if not os.path.isdir(racine):
+            pytest.skip("sources absentes (arbre d'image)")
+        trouves = []
+        for dossier, _d, noms in os.walk(racine):
+            for nom in noms:
+                if not nom.endswith(".py"):
+                    continue
+                chemin = os.path.join(dossier, nom)
+                with open(chemin, encoding="utf-8") as fh:
+                    src = fh.read()
+                for m in re.finditer(r"(?<!def )_sync_carto_to_db\(", src):
+                    # L'appel entier : on équilibre les parenthèses, un
+                    # `re` s'arrêterait à la première fermante.
+                    i, prof = m.end(), 1
+                    while i < len(src) and prof:
+                        if src[i] == "(":
+                            prof += 1
+                        elif src[i] == ")":
+                            prof -= 1
+                        i += 1
+                    enclos = ""
+                    for ligne in src[:m.start()].splitlines()[::-1]:
+                        if ligne.startswith("def "):
+                            enclos = ligne[4:].split("(")[0]
+                            break
+                    trouves.append((os.path.basename(chemin), enclos,
+                                    src[m.start():i]))
+        return trouves
+
+    def test_il_y_a_bien_des_appels_a_relire(self):
+        """Garde-fou de volume : sans lui, un chemin de recherche cassé
+        rendrait ce contrôle vert en ne lisant rien."""
+        assert len(self._appels()) >= 7
+
+    def test_aucune_synchro_d_une_carto_existante_n_oublie_son_passe(self):
+        fautifs = [(f, fn) for f, fn, appel in self._appels()
+                   if "ancien=" not in appel and fn not in self.CREATIONS]
+        assert not fautifs, (
+            "ces chemins réimposent le rôle de bande comme garant :\n  "
+            + "\n  ".join("%s : %s" % (f, fn) for f, fn in fautifs))
 
 
 class TestLaRouteTransmetLEtatPRECEDENT:

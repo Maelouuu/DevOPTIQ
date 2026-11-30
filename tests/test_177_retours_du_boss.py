@@ -70,8 +70,12 @@ class TestLeCompteurSansTachesSuitLesEcritures:
                 "le compteur ne suit pas l'arrivée d'une tâche")
         finally:
             with app.app_context():
-                Task.query.filter_by(activity_id=aid).delete(
-                    synchronize_session=False)
+                # ⚠️ Objet par objet, JAMAIS `delete(synchronize_session=False)` :
+                # il laisse des objets MORTS dans la session, et au flush suivant
+                # SQLAlchemy relit une ligne disparue. La session de test est
+                # PARTAGÉE : l'échec tombe alors sur les fichiers d'après.
+                for o in Task.query.filter_by(activity_id=aid).all():
+                    db.session.delete(o)
                 a = db.session.get(Activities, aid)
                 if a:
                     db.session.delete(a)
@@ -258,3 +262,125 @@ class TestLaFenetreDExamenMeneALaCarto:
         celle qui compte."""
         css = _lire(RACINE, "static", "carto_examen.css")
         assert ".cex-ouvrir {" in css
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# A08 — « une correspondance inter-entités propose la mauvaise cartographie »
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestUneCartoCOMMUNEPeutEtreUneDestination:
+    """⚠️ Les deux routes de correspondance filtraient sur `owner_id`. Une
+    carto COMMUNE — une seule ligne travaillée par plusieurs comptes, dont on
+    n'est pas forcément propriétaire — n'apparaissait donc jamais, et l'écran
+    proposait à la place une carto à soi."""
+
+    def test_les_deux_routes_lisent_les_cartos_ACCESSIBLES(self):
+        src = _lire(RACINE, "Code", "routes", "activities_map.py")
+        # On compte les DEUX sites : n'en corriger qu'un laisserait l'autre
+        # écran proposer la mauvaise carto.
+        assert src.count("Entity.accessible(user_id)") >= 2
+        assert "Entity.owner_id == user_id,\n        Entity.id != active" not in src
+
+    def test_une_carto_commune_non_possedee_est_proposee(self, app, auth_client,
+                                                         ids):
+        """Le comportement, pas seulement le code."""
+        from Code.extensions import db
+        from Code.models.models import Entity, Activities, User
+
+        from Code.security import hash_password
+
+        with app.app_context():
+            # ⚠️ On CRÉE le propriétaire plutôt que de sauter : un test qui
+            # saute ne garde rien, et c'est justement le fait de ne PAS être
+            # propriétaire qui est éprouvé ici.
+            autre = User.query.filter_by(email="proprio.t177@test.local").first()
+            if autre is None:
+                autre = User(email="proprio.t177@test.local",
+                             first_name="Proprio", last_name="T177",
+                             password=hash_password("Jetable1234!"),
+                             status="user", lang="fr")
+                db.session.add(autre)
+                db.session.commit()
+            uid_autre = autre.id
+            e = Entity(name="Commune T177", owner_id=uid_autre, is_shared=True)
+            db.session.add(e)
+            db.session.commit()
+            db.session.add(Activities(entity_id=e.id, name="Partagée T177",
+                                      shape_id="t177-c", shape_subtype="normal"))
+            db.session.commit()
+            eid = e.id
+        try:
+            with auth_client.session_transaction() as s:
+                s["active_entity_id"] = ids["entity_id"]
+            r = auth_client.get(
+                "/activities/api/liaison_matches?name=Partag%C3%A9e+T177")
+            assert r.status_code == 200
+            noms = [m["entity_name"] for m in r.get_json().get("matches", [])]
+            assert "Commune T177" in noms, (
+                "une carto commune ouverte à ce compte n'est pas proposée "
+                "comme destination : %r" % noms)
+        finally:
+            with app.app_context():
+                # ⚠️ Objet par objet, JAMAIS `delete(synchronize_session=False)` :
+                # il laisse des objets MORTS dans la session, et au flush suivant
+                # SQLAlchemy relit une ligne disparue. La session de test est
+                # PARTAGÉE : l'échec tombe alors sur les fichiers d'après.
+                for o in Activities.query.filter_by(entity_id=eid).all():
+                    db.session.delete(o)
+                e = db.session.get(Entity, eid)
+                if e:
+                    db.session.delete(e)
+                db.session.commit()
+                u = db.session.get(User, uid_autre)
+                if u:
+                    db.session.delete(u)
+                    db.session.commit()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# A12 — un rôle créé depuis une TÂCHE n'est pas une bande
+# ─────────────────────────────────────────────────────────────────────────────
+
+class TestUnRoleNeEnDehorsDeLaCartePorteSaMarque:
+    """⚠️ `hors_carte` est ce qui dit à la sauvegarde de carto : « ce rôle
+    n'est pas une bande, ne le prends pas pour le résidu d'une bande
+    disparue ». `/roles/garant/activity/` la pose depuis le 19/10 ;
+    `/tasks/<id>/roles/add` l'avait oubliée, et c'est la porte par laquelle
+    un Approbateur peut se faire détacher de sa tâche.
+
+    ⚠️ Le signalement A12 lui-même n'a PAS été reproduit — voir CLAUDE.md.
+    Ce cliquet ferme une incohérence réelle trouvée en le cherchant."""
+
+    def test_la_route_des_roles_de_tache_pose_la_marque(self, app, auth_client,
+                                                        ids):
+        from Code.extensions import db
+        from Code.models.models import Task, Role
+
+        with app.app_context():
+            t = Task(activity_id=ids["activity_id"], name="Tâche T177b")
+            db.session.add(t)
+            db.session.commit()
+            tid = t.id
+        nom = "Approbateur T177b"
+        try:
+            r = auth_client.post("/tasks/%d/roles/add" % tid, json={
+                "existing_role_ids": [], "new_roles": [nom],
+                "status": "Approbateur"})
+            assert r.status_code in (200, 201), r.get_data(as_text=True)[:160]
+            with app.app_context():
+                role = Role.query.filter_by(name=nom).first()
+                assert role is not None, "le rôle n'a pas été créé"
+                assert role.hors_carte is True, (
+                    "sans la marque, la sauvegarde de la carto peut le "
+                    "détacher de ses tâches puis le supprimer")
+        finally:
+            with app.app_context():
+                from sqlalchemy import text
+                db.session.execute(text(
+                    "DELETE FROM task_roles WHERE task_id = :t"), {"t": tid})
+                for o in Role.query.filter_by(name=nom).all():
+                    db.session.delete(o)
+                t = db.session.get(Task, tid)
+                if t:
+                    db.session.delete(t)
+                db.session.commit()

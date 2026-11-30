@@ -978,6 +978,11 @@ def approve_change(req_id):
     if diagram is None:
         return jsonify({"error": "Diagramme illisible"}), 400
 
+    # ⚠️ L'état PRÉCÉDENT se capture avant de l'écraser : c'est lui qui dit
+    # quelles activités ont changé de bande, donc quels garants se réécrivent.
+    # Sans lui, appliquer une proposition redistribuait TOUS les garants de la
+    # carto commune — y compris ceux posés à la main.
+    ancien = entity.optiqcarto_data
     entity.optiqcarto_data = cr.diagram
     cr.status = "approved"
     cr.reviewer_id = user.id
@@ -988,7 +993,7 @@ def approve_change(req_id):
 
     avertissement = None
     try:
-        _sync_carto_to_db(entity, diagram)
+        _sync_carto_to_db(entity, diagram, ancien=ancien)
     except Exception as exc:            # la carto est enregistrée, la dérivation non
         import traceback
         traceback.print_exc()

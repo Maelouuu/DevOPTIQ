@@ -477,7 +477,7 @@ class TestCopieCartoEchecSynchro:
     def synchro_en_panne(self, monkeypatch):
         import Code.routes.cartography_editor as ce
 
-        def _boom(entity, diagram):
+        def _boom(entity, diagram, ancien=None):
             raise RuntimeError("synchro impossible")
         monkeypatch.setattr(ce, "_sync_carto_to_db", _boom)
 

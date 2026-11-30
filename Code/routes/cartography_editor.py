@@ -933,6 +933,10 @@ def api_import():
 
     if meta.get("vsdx_filename"):
         entity.vsdx_filename = meta["vsdx_filename"]
+    # Vide pour une entité neuve — et les bandes font alors foi, comme à
+    # l'import Visio. Sur une entité EXISTANTE qu'on remplace, c'est l'état
+    # d'avant, et les garants posés à la main y survivent.
+    ancien = entity.optiqcarto_data
     entity.optiqcarto_data = json.dumps(diagram, ensure_ascii=False)
 
     # L'entité importée devient l'entité courante — sinon l'utilisateur atterrit
@@ -944,7 +948,7 @@ def api_import():
 
     sync_error = None
     try:
-        _sync_carto_to_db(entity, diagram)
+        _sync_carto_to_db(entity, diagram, ancien=ancien)
     except Exception as exc:
         import traceback
         sync_error = str(exc)
@@ -1061,7 +1065,10 @@ def api_calques_apply(cal_id):
         return jsonify({"error": "Introuvable"}), 404
     try:
         diagram = json.loads(cal.state_json)
-        _sync_carto_to_db(entity, diagram)
+        # ⚠️ La carto de BASE n'est pas touchée par un calque : elle est donc
+        # l'état précédent. Appliquer un calque ne redistribue plus les
+        # garants — c'est le défaut A07, « même sans modification ».
+        _sync_carto_to_db(entity, diagram, ancien=entity.optiqcarto_data)
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
     session['active_calque_id']   = cal.id
@@ -1082,7 +1089,9 @@ def api_calques_deactivate():
     if entity.optiqcarto_data:
         try:
             diagram = json.loads(entity.optiqcarto_data)
-            _sync_carto_to_db(entity, diagram)
+            # L'état précédent EST le diagramme relu : revenir à la carto de
+            # base remet d'équerre ce qui en dérive, sans toucher aux garants.
+            _sync_carto_to_db(entity, diagram, ancien=diagram)
         except Exception as exc:
             return jsonify({"error": str(exc)}), 500
     return jsonify({"ok": True})

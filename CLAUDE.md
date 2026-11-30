@@ -13542,6 +13542,136 @@ attributs — elle y gagne.
   ambre porte « Envoyer ». La réponse à « est-ce un envoi automatique ? » est
   donc : non dans le premier cas, oui dans le second.
 
+#### ⚠️⚠️ A07 — le correctif ci-dessus n'avait fermé QUE `/api/save` (2026-11-30)
+
+Rapporté le lendemain par un second testeur : « **Sauvegarder un calque
+commun, même sans modification, peut remplacer les Garants.** Reproduit deux
+fois. »
+
+C'était exact, et c'était mon trou. **Cinq autres chemins** synchronisent une
+carto QUI EXISTE DÉJÀ sans lui passer son état précédent — ils réimposaient
+donc le rôle de bande comme garant, exactement comme avant :
+
+| chemin | ce qu'il fait |
+|---|---|
+| `carto_sharing.approve_change` | appliquer une proposition sur une carto COMMUNE |
+| `cartography_editor.api_calques_apply` | **appliquer un calque** |
+| `cartography_editor.api_calques_deactivate` | revenir à la carto de base |
+| `cartography_editor.api_import` | importer un paquet dans une entité existante |
+| `activities_map._remplacer_entite` / `respond_share_offer` | « mettre à jour la mienne » |
+
+⚠️ **« Calque » n'était pas une approximation de « carto »** : `api_calques_apply`
+et `api_calques_deactivate` sont de vraies routes, et ce sont elles que le
+rapport désignait mot pour mot. Lire le signalement à la lettre a désigné le
+code fautif.
+
+- **Appliquer un calque** passe la carto de BASE comme passé : un calque ne la
+  touche pas, elle est donc l'état précédent.
+- **Désactiver** passe le diagramme relu comme son propre passé — comme
+  `api_resync` : revenir à la base remet d'équerre ce qui en dérive, sans
+  redistribuer les garants.
+- **Un remplacement** (copie reçue, offre acceptée) passe l'ancien de la
+  CIBLE : il préserve déjà tâches, compétences et évaluations ; un garant posé
+  à la main en fait partie.
+- Seule une entité NEUVE (`_deposer_copie`) n'a pas de passé, et les bandes y
+  font foi.
+
+⚠️ **Le cliquet est GÉNÉRAL, pas une liste de cinq corrections** :
+`test_176::TestTousLesCheminsTransmettentLEtatPRECEDENT` relit tous les appels
+à `_sync_carto_to_db` dans `Code/` et exige `ancien=` partout, sauf pour les
+créations inventoriées. Un septième chemin écrit demain tombe dessus. Il
+équilibre les parenthèses plutôt que de chercher un motif — un `re` s'arrête
+à la première fermante — et porte son garde-fou de volume.
+
+#### A08 — une carto COMMUNE ne pouvait pas être une destination
+
+« Une correspondance inter-entités propose la mauvaise cartographie de
+destination. » Les deux routes de correspondance
+(`liaison_matches`, et la liste inverse) filtraient sur **`Entity.owner_id`**.
+Or une carto commune est une seule ligne travaillée par plusieurs comptes,
+dont on n'est pas forcément propriétaire : elle n'apparaissait jamais, et
+l'écran proposait à la place une carto à soi. Elles lisent désormais
+`Entity.accessible(user_id)`, la règle employée partout ailleurs.
+⚠️ Les DEUX sites sont corrigés et le cliquet les compte : n'en corriger qu'un
+laisserait l'autre écran proposer la mauvaise carto.
+
+#### A12 — un rôle créé depuis une TÂCHE porte enfin sa marque
+
+« Un Approbateur apparaît après enregistrement, mais disparaît après
+rechargement. » ⚠️ **Non reproduit** — voir plus bas. Mais en le cherchant, une
+incohérence réelle est apparue : `/tasks/<id>/roles/add` créait ses rôles par
+`Role(name=role_name)`, **sans `hors_carte`**, là où
+`/roles/garant/activity/` pose cette marque depuis le 19/10. C'est elle qui
+dit à la sauvegarde de carto « ce rôle n'est pas une bande » ; sans elle, un
+rôle qui se trouve aussi lié à une activité devient détachable, et son lien à
+la tâche part avec. La porte est fermée.
+
+#### ⚠️ Ce qui n'est PAS reproduit, et ce qu'il faudrait pour trancher
+
+- **A12** : les deux appels de `tasks_roles.js` finissent par
+  `loadTaskRolesForDisplay()`, qui RELIT depuis le serveur — un faux succès
+  s'effacerait donc tout seul. Et un rôle créé par cette route n'était pas
+  candidat au détachement (ni lié à une activité, ni `entity_id` de l'entité) :
+  un cas écrit exprès le confirme, il passe sans le correctif. Il manque
+  **sur quel écran** l'approbateur a été posé, et si une sauvegarde de carto
+  a eu lieu entre-temps.
+- **A13** (« le renommage d'une activité n'a pas persisté au premier essai »)
+  : tous les champs texte de l'éditeur écoutent **`input`**, pas `change` — la
+  frappe est donc prise sans validation, et `prop-label` met `state` à jour à
+  chaque touche. Seule la hauteur de bande n'écoute que `change`, et c'est
+  volontaire (« 400 » passerait par « 4 » puis « 40 »). Il manque **où** le
+  renommage a été fait : panneau Propriétés de l'éditeur, fenêtre de
+  correction du diagnostic, ou ailleurs.
+
+⚠️ **Un faux succès RESTE possible ailleurs**, et c'est à savoir : sur une
+carto commune validée, une écriture est détournée en proposition et le serveur
+rend **202**. Or `response.ok` est VRAI pour 202, et `tasks_roles.js`,
+`tasks.js` et `competencies.js` testent `if (!response.ok)` : ils traitent donc
+un détournement comme un enregistrement. Ici la liste est relue derrière, donc
+rien ne reste affiché à tort — mais le jour où un écran affichera sans relire,
+il montrera une ligne qui n'existe pas. C'est une dette, pas un défaut constaté.
+
+#### Q02 et A09 — mis de côté, et ce sont des DÉCISIONS
+
+- **Q02** « l'ajout d'une activité attribue automatiquement un Garant » : c'est
+  le modèle, pas un défaut. La bande d'une carto AFDEC DIT qui est garant, et
+  c'est ce qui fait qu'une carto importée arrive avec ses garants au lieu de
+  600 activités vides — le palier du socle ne serait jamais atteint autrement.
+  Le retirer est un arbitrage produit : à trancher, pas à corriger en passant.
+- **A09** « les données associées à un lien de groupe ne sont pas reportées
+  dans les fiches » : confirmé par le premier rapport. C'est une **sémantique à
+  écrire** dans `_do_sync` (un lien entrant sur un groupe est une donnée
+  entrante pour toutes ses activités ; un lien sortant en fait une donnée issue
+  de toutes), pas un correctif — et on venait de toucher cette fonction en
+  profondeur deux fois le même jour.
+
+#### ⚠️⚠️ 446 échecs d'un coup, et les deux causes étaient dans le DÉCOR
+
+Relevé en lançant la suite après ces corrections : **446 rouges**, dans des
+fichiers qui ne parlent ni de cartos ni de rôles, alors que chaque fichier
+passait isolément. Rien de tout cela n'a jamais touché l'application.
+
+1. **Deux faux de test restaient figés sur l'ancienne signature** de la
+   synchro (`test_143`, `test_148`). J'en avais corrigé deux la veille dans
+   `test_149` sans chercher les autres. Un faux qui n'accepte pas le nouvel
+   argument lève une `TypeError`, et le cas n'éprouve plus ce qu'il dit
+   éprouver — c'est le piège de `lire_geste` (test_142), pour la troisième
+   fois. **Quand une signature change, on cherche TOUS les faux, pas celui
+   que l'échec désigne.**
+2. ⚠️⚠️ **`delete(synchronize_session=False)` dans mes propres teardowns** —
+   520 `PendingRollbackError` en cascade. La leçon est écrite dans ce fichier
+   depuis la page Temps (13/10) : « il laisse dans la session des objets
+   MORTS, et au flush suivant SQLAlchemy tente de relire une ligne qui
+   n'existe plus ; en production la session est déposée à chaque requête, mais
+   dans la suite elle est PARTAGÉE ». Je l'ai refaite. On supprime objet par
+   objet, **y compris dans un teardown** — c'est précisément là que la
+   tentation est la plus forte.
+
+⚠️ Et une leçon d'outillage : mon script de suite finissait par `tail -25`, si
+bien que le fichier ne portait que le résumé — **les traces étaient perdues**,
+et j'ai relancé cinq minutes pour rien. Une exécution longue écrit TOUT dans
+un fichier, et on n'affiche que la fin.
+
 ---
 
 ## Notes importantes (suite)

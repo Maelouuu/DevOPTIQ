@@ -105,7 +105,12 @@ def add_roles_to_task(task_id):
                 continue
             existing_role = Role.query.filter_by(name=role_name).first()
             if not existing_role:
-                new_role = Role(name=role_name)
+                # Un rôle créé depuis une TÂCHE n'est pas une bande :
+                # sans la marque, la sauvegarde de la carto le prend pour
+                # le résidu d'une bande disparue, le détache de ses tâches
+                # et le supprime. `/roles/garant/activity/` pose déjà cette
+                # marque — cette route-ci l'avait oubliée.
+                new_role = Role(name=role_name, hors_carte=True)
                 db.session.add(new_role)
                 db.session.flush()  # pour obtenir l'id
                 rid = new_role.id

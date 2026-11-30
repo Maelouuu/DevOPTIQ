@@ -398,7 +398,7 @@ class TestCartoSharingArbitrage:
         from Code.models.models import Entity
         import Code.routes.cartography_editor as editeur
 
-        def casse(entity, diagram):
+        def casse(entity, diagram, ancien=None):
             raise RuntimeError("dérivation T143 en panne")
 
         monkeypatch.setattr(editeur, "_sync_carto_to_db", casse)

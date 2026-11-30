@@ -900,6 +900,7 @@ def _remplacer_entite(cible, source, nom=None):
     cible.vsdx_filename = source.vsdx_filename
     cible.svg_filename = source.svg_filename
     cible.svg_content = source.svg_content
+    ancien = cible.optiqcarto_data
     cible.optiqcarto_data = source.optiqcarto_data
     db.session.commit()
 
@@ -907,7 +908,10 @@ def _remplacer_entite(cible, source, nom=None):
     diagram = _carto_json(source.optiqcarto_data)
     if diagram:
         try:
-            _sync_carto_to_db(cible, diagram)
+            # ⚠️ Un remplacement PRÉSERVE ce qui est à soi — c'est déjà vrai
+            # des tâches, des compétences et des évaluations. Un garant posé à
+            # la main en fait partie.
+            _sync_carto_to_db(cible, diagram, ancien=ancien)
         except Exception as exc:
             import traceback
             traceback.print_exc()
@@ -1193,6 +1197,7 @@ def respond_share_offer(offer_id):
         cible.vsdx_filename = offre.vsdx_filename
         cible.svg_filename = offre.svg_filename
         cible.svg_content = offre.svg_content
+        ancien = cible.optiqcarto_data
         cible.optiqcarto_data = offre.optiqcarto_data
         db.session.commit()
 
@@ -1200,7 +1205,7 @@ def respond_share_offer(offer_id):
         diagram = _carto_json(offre.optiqcarto_data)
         if diagram:
             try:
-                _sync_carto_to_db(cible, diagram)
+                _sync_carto_to_db(cible, diagram, ancien=ancien)
             except Exception as exc:
                 import traceback
                 traceback.print_exc()
@@ -1823,10 +1828,14 @@ def cross_carto_matches():
         for s in extco_shapes
     }
 
-    other_entities = Entity.query.filter(
-        Entity.owner_id == user_id,
-        Entity.id != active_entity_id
-    ).all()
+    # ⚠️ `accessible` et non `owner_id` : une carto COMMUNE — une seule
+    # ligne travaillée par plusieurs comptes, dont on n'est pas forcément
+    # propriétaire — est une destination parfaitement légitime pour une
+    # liaison. Filtrée sur la propriété, elle n'apparaissait jamais, et
+    # l'écran proposait à la place une carto à soi : « une correspondance
+    # inter-entités propose la mauvaise cartographie de destination ».
+    other_entities = [e for e in Entity.accessible(user_id)
+                      if e.id != active_entity_id]
 
     if not other_entities:
         return jsonify({"matches": [], "total": 0}), 200
@@ -1925,10 +1934,14 @@ def liaison_matches():
     if not name or not user_id:
         return jsonify({"matches": [], "total": 0}), 200
 
-    other_entities = Entity.query.filter(
-        Entity.owner_id == user_id,
-        Entity.id != active_id
-    ).all()
+    # ⚠️ `accessible` et non `owner_id` : une carto COMMUNE — une seule
+    # ligne travaillée par plusieurs comptes, dont on n'est pas forcément
+    # propriétaire — est une destination parfaitement légitime pour une
+    # liaison. Filtrée sur la propriété, elle n'apparaissait jamais, et
+    # l'écran proposait à la place une carto à soi : « une correspondance
+    # inter-entités propose la mauvaise cartographie de destination ».
+    other_entities = [e for e in Entity.accessible(user_id)
+                      if e.id != active_id]
 
     # Une seule entrée par entité même si plusieurs activités du même nom
     # existent (renvoi + activité réelle partagent le même nom dans la carto).
