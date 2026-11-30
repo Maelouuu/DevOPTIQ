@@ -190,6 +190,7 @@ PAGE_LABELS = {
     "test_90_tasks_roles_par_nom":        "Tâches — Rôles ajoutés par nom",
     "test_92_tasks_erreurs":              "Tâches — Chemins d'erreur",
     "test_93_plan_formation":             "Plan de Formation (routes /plan)",
+    "test_178_branches_residuelles":      "Branches Résiduelles (qualif, vue, bienvenue, RH, partage, éditeur)",
 }
 
 

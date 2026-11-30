@@ -938,5 +938,23 @@
     ],
     "author": "routine",
     "fixed_at": "2026-11-25T03:14:41"
+  },
+  {
+    "patch_uid": "2026-11-30-brouillon-visible-identite-recyclee",
+    "title": "test_162 : purge de la carte d identite avant de ranger des gestes",
+    "node_ids": [
+      "tests/test_162_brouillon_visible.py::TestLesReferencesLocales::test_retirer_une_tache_emporte_ce_qui_la_visait"
+    ],
+    "page_slug": "brouillon_visible",
+    "failure_reason": "Sous coverage, avec un fichier de tests de plus collecte, test_162 tombait sur AttributeError: NoneType object has no attribute __dict__ au commit d ajouter_geste, puis 458 tests suivants echouaient en cascade (session SQLAlchemy cassee). Passait seul et sans coverage.",
+    "was_real_bug": false,
+    "root_cause": "test_isolation",
+    "error": "_ranger_gestes travaille dans test_request_context(), qui reutilise le contexte d app permanent de la fixture app, donc la session SQLAlchemy de toute la suite. Cette session gardait l etat expire du brouillon du test precedent, supprime en masse par _ranger dans une autre session. SQLite recycle l id ; au flush, _register_persistent recalcule la cle de cet ancien etat dont l objet a ete ramasse par le GC -> crash. Dependant du rythme du GC (d ou l apparition sous coverage seulement).",
+    "fix_description": "db.session.expunge_all() au debut de _ranger_gestes, avant de charger le compte et l entite : la session partagee repart sans identites perimees. Aucun changement applicatif.",
+    "files_changed": [
+      "tests/test_162_brouillon_visible.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-30T04:21:11"
   }
 ]

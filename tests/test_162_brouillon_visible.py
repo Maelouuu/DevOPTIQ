@@ -177,6 +177,15 @@ def _ranger_gestes(app, carto, *gestes_bruts):
         from flask import session
         session["user_id"] = carto["champ"]
         session["active_entity_id"] = carto["ent"]
+        # ⚠️ `test_request_context` ne pousse PAS de contexte d'app : il
+        # réutilise celui de la fixture `app`, donc la session SQLAlchemy de
+        # TOUTE la suite. Elle garde l'identité du brouillon du test précédent,
+        # supprimé en masse par `_ranger` dans une autre session ; SQLite
+        # recycle son id, et si le GC a ramassé l'objet entre-temps, le commit
+        # d'`ajouter_geste` tombe dans `_register_persistent`
+        # (« 'NoneType' object has no attribute '__dict__' »). Observé sous
+        # coverage, où le rythme du GC change : 458 échecs en cascade.
+        db.session.expunge_all()
         u = db.session.get(User, carto["champ"])
         e = db.session.get(Entity, carto["ent"])
         cr = None
