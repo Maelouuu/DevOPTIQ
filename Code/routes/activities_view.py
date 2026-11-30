@@ -4,7 +4,8 @@ from flask import render_template, request, jsonify
 from sqlalchemy import or_, desc, text
 from .activities_bp import activities_bp
 from Code.extensions import db
-from Code.models.models import Activities, Task, Link, Data, Performance, Role, activity_roles
+from Code.models.models import (Activities, Task, Link, Data, Performance, Role,
+                                activity_roles, task_roles)
 
 PAGE_SIZE    = 20
 SPECIAL_SIZE = 10
@@ -192,6 +193,44 @@ def search_activities():
 
 # ─── Batch loader ─────────────────────────────────────────────────────────────
 
+def roles_par_tache(activity_ids):
+    """Les rôles de chaque tâche des activités données, en UNE requête.
+
+    Rend `{str(task_id): [{'id','name','status'}, …]}`.
+
+    ⚠️⚠️ Ces badges étaient remplis par un `<script>` inline posé PAR TÂCHE
+    dans `tasks_partial.html`, sur `DOMContentLoaded`. Or la liste des
+    activités arrive par lots de 20, et « charger plus » comme la recherche
+    injectent leur HTML par `insertAdjacentHTML` / `innerHTML` : un `<script>`
+    inséré ainsi n'est JAMAIS exécuté — et l'événement a de toute façon déjà
+    eu lieu. Toute activité au-delà de la vingtième, ou atteinte par la
+    recherche, n'affichait donc AUCUN badge de rôle, alors que la ligne est
+    bien en base. D'où le symptôme rapporté : on ajoute un rôle, il paraît
+    (le JS, lui, relit le serveur), on recharge, il a disparu.
+
+    ⚠️ Cadrée par un JOIN sur l'ACTIVITÉ, jamais par un `IN (…)` d'ids de
+    TÂCHES : vingt activités en portent des centaines, et SQLite borne le
+    nombre de paramètres.
+
+    ⚠️ Une SEULE lecture pour les deux rendus — la liste complète et le
+    partial que `/tasks/<id>/render` renvoie après un ajout : deux requêtes
+    finiraient par ne plus dire la même chose du même badge.
+    """
+    if not activity_ids:
+        return {}
+    par_tache = {}
+    for row in db.session.execute(
+        db.select(task_roles.c.task_id, Role.id, Role.name, task_roles.c.status)
+        .join(Role, Role.id == task_roles.c.role_id)
+        .join(Task, Task.id == task_roles.c.task_id)
+        .where(Task.activity_id.in_(activity_ids))
+        .order_by(Role.name)
+    ).fetchall():
+        par_tache.setdefault(str(row[0]), []).append(
+            {'id': row[1], 'name': row[2], 'status': row[3]})
+    return par_tache
+
+
 def _build_activity_data(activities):
     """Batch-load tasks, links and metadata for the given Activity objects."""
     if not activities:
@@ -210,6 +249,8 @@ def _build_activity_data(activities):
     tasks_by_act = {}
     for t in all_tasks:
         tasks_by_act.setdefault(t.activity_id, []).append(t)
+
+    roles_by_task = roles_par_tache(activity_ids)
 
     # Liens entrants
     all_incoming = db.session.query(Link).filter(
@@ -377,6 +418,10 @@ def _build_activity_data(activities):
             'savoir_faires': activity.savoir_faires,
             'aptitudes':     activity.aptitudes,
             'task_conn_map': task_conn_map,
+            # ⚠️ Clé = `str(task.id)`, comme `task_conn_map` : le gabarit
+            # compare à `task.id`, que Jinja rend en texte.
+            'task_roles_map': {str(t.id): roles_by_task.get(str(t.id), [])
+                               for t in tasks},
         })
 
     return activity_data

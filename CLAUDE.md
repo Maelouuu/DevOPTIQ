@@ -13775,6 +13775,152 @@ trois fichiers.
 
 ---
 
+### ⚠️⚠️ UN `<script>` INJECTÉ EN TEXTE NE S'EXÉCUTE JAMAIS (2026-11-30)
+
+« Dans la page Activités, je mets un rôle en approbateur sur une tâche,
+j'enregistre, il est là ; je recharge, il n'est plus visible. Pourtant cela
+marche sur staging — à part la branche et la base, qu'est-ce qui diffère ? »
+
+**Rien.** Mesuré avant de chercher ailleurs : `origin/staging` et
+`origin/demo-optiq` étaient au MÊME commit (`2219afa2bc`), et `git diff` entre
+les deux ne rendait **rien**. Le code était identique au caractère près.
+
+⚠️⚠️ **Et le défaut était sur staging aussi** — c'est la vraie portée, et elle
+renverse le signalement. Les badges de rôle étaient remplis par un `<script>`
+inline posé **PAR TÂCHE** dans `tasks_partial.html`, sur `DOMContentLoaded`.
+Or la liste des activités arrive par lots de 20, et les deux chemins qui
+servent la suite posent leur HTML **en TEXTE** :
+`mainList.insertAdjacentHTML('beforeend', …)` pour « charger plus »,
+`mainList.innerHTML = …` pour la recherche. **Un `<script>` inséré ainsi n'est
+jamais exécuté** (spécification HTML5) — et quand bien même, l'événement a
+déjà eu lieu. Deux raisons, même résultat.
+
+Donc : les **20 premières** activités par ordre alphabétique affichaient leurs
+badges (leurs scripts sont dans le document initial, ils tournent), **toutes
+les autres non**, et aucune de celles atteintes par la **recherche** non plus.
+La seule variable entre les deux instances était **quelle activité avait été
+testée et comment on y arrivait** — l'ordre alphabétique de chaque base. Sur
+une carto de 42 activités, on cherche ; et la recherche était le pire chemin.
+
+⚠️ **Et la fenêtre était plus étroite encore en arrivant de la CARTE** : la
+page épinglée (`?activity_id=…&from=carto`, le chemin qu'on prend en cliquant
+une activité sur la carto) ne charge que `SPECIAL_SIZE = 10` autres activités.
+C'est le chemin le plus fréquent, et le moins couvert.
+
+**Le correctif : les badges sont rendus par le SERVEUR**, comme ceux des outils
+juste au-dessus dans le même gabarit. `loadTaskRolesForDisplay` ne sert plus
+qu'à rafraîchir après un ajout ou un retrait.
+- ⚠️ **`roles_par_tache(activity_ids)`** (`activities_view.py`) est la source
+  UNIQUE : la liste complète (`_build_activity_data`, donc `/view`,
+  `/view/more` et `/view/search`) et le partial que `/tasks/<id>/render`
+  renvoie après un ajout la lisent tous deux. Deux requêtes finiraient par ne
+  plus dire la même chose du même badge.
+- ⚠️ **Et `/tasks/<id>/render` DOIT la passer** : sans elle, ajouter une tâche
+  effaçait tous les badges de l'activité jusqu'au rechargement suivant. C'était
+  le même défaut par un troisième chemin.
+- ⚠️ **Cadrée par un JOIN sur l'ACTIVITÉ**, jamais par un `IN (…)` d'ids de
+  TÂCHES : vingt activités en portent des centaines, et SQLite borne le nombre
+  de paramètres. Mesuré : **une** requête, **un** paramètre par activité, et
+  trente tâches de plus n'en ajoutent aucun.
+- ⚠️ Le **libellé** suit la LANGUE (`role_status_label`, à côté de
+  `hsc_level_label` et pour la même raison : la valeur stockée reste la chaîne
+  française, seul l'affichage suit) ; la **classe CSS** suit la DONNÉE
+  (`role_status_class`) — `activities_list.css` ne déclare que les quatre
+  formes françaises normalisées, une classe traduite ne peindrait rien.
+  Mesuré à l'écran : `role-status-badge approbateur">Approver<`.
+- ⚠️ Un statut inconnu s'affiche **tel quel** : la colonne est du texte libre,
+  et un libellé qu'on ne reconnaît pas vaut mieux qu'un badge vide.
+
+#### ⚠️⚠️ La leçon qui dépasse cet écran
+
+**Tout ce qu'un partial injecté par `innerHTML` confie à un `<script>` est
+mort.** Le même fichier en porte deux autres, et le second est un vrai défaut,
+non signalé et **laissé en place** (voir ci-dessous) : le câblage du
+**glisser-déposer** des tâches. Avant d'écrire un `<script>` dans un gabarit,
+se demander par quel chemin ce gabarit arrive dans la page.
+
+#### Ce qui reste, mesuré et NON corrigé
+
+⚠️ **Le réordonnancement des tâches est cassé de DEUX façons**, et les deux se
+mesurent :
+1. son `new Sortable(...)` vit dans un `<script>` du partial, donc il n'est
+   **jamais câblé** pour une carte venue de « charger plus » ou de la
+   recherche ;
+2. `tasks.js` le recâble bien après `updateTasks` (donc après un ajout de
+   tâche), mais poste vers **`/tasks/<id>/tasks/reorder`** (lignes 45 et 215)
+   — route qui **n'existe pas** : la seule est
+   `/activities/<id>/tasks/reorder` (`activities_form.py`). Un 404 rend du
+   HTML, `response.json()` lève, le `catch` journalise : **l'échec est
+   silencieux**.
+Le corriger demande de toucher `tasks.js`, qui redéfinit déjà cinq fonctions de
+`tasks_roles.js` et trois de `tools.js` — c'est la zone à risque connue. Et
+corriger la seule URL laisserait la fonctionnalité à moitié morte. À faire
+ensemble, à part.
+
+⚠️ **`(task_id, role_id)` est la clé PRIMAIRE de `task_roles`** : une paire
+n'a qu'UN statut. `/tasks/<id>/roles/add` fait « si l'association existe, ne
+rien faire » — donc ajouter « Approbateur » sur un rôle déjà présent comme
+« Réalisateur » **ne fait rien, en silence**, et ne figure même pas dans
+`added_roles`. Changer un statut est une intention différente d'en ajouter un :
+à trancher, pas à corriger en passant.
+
+#### ⚠️⚠️ Un correctif de carto n'agit qu'à la PROCHAINE SAUVEGARDE
+
+Demandé dans la même salve : « le test des groupes et de la récupération de
+leurs données n'est pas corrigé sur DEMO OPTIQ non plus, la branche est-elle
+bien à jour ? » Elle l'était. A09 agit dans la **dérivation**
+(`_sync_carto_to_db`), et les lignes `Link` sont supprimées puis recréées
+depuis le diagramme **à chaque sauvegarde de la carto**. Les liens de la démo
+avaient été dérivés par l'ancien code, qui jetait les flèches touchant un
+groupe : ils restent absents jusqu'à ce que la carto soit ré-enregistrée.
+C'est la leçon déjà écrite pour `_extractLaneFill` — *une carto déjà en base ne
+se corrige pas en corrigeant l'importeur*, c'est la **donnée dérivée** qu'il
+faut refaire. Le geste : ouvrir l'éditeur et **Enregistrer**.
+⚠️ `POST /cartography/api/resync/<entity_id>` le fait aussi, mais il exige
+d'être **propriétaire** de la carto (`owner_id=user_id`) : sur une carto
+importée par quelqu'un d'autre, il rend 404 et c'est l'éditeur qu'il faut
+passer.
+
+#### ⚠️ Deux cliquets ne gardaient RIEN, et c'est deux fois la même faute
+
+Sur neuf défauts remis un par un, sept tombaient du premier coup. Les deux
+autres **visaient à côté** :
+- celui du coût lisait **`vues[0]`** — or un défaut qui calcule d'abord les ids
+  de tâches met SA requête en premier, et le cliquet comparait alors les
+  paramètres d'une requête qui ne décide de rien. Il vise désormais la requête
+  qui **lit `task_roles`** ;
+- celui de la langue cherchait `">Approver<"` **dans toute la page** — et le
+  formulaire d'ajout porte lui aussi un `<option>Approver</option>` : le statut
+  pouvait rester en français dans le badge, le cliquet restait vert. Il lit
+  maintenant le badge entier, classe comprise.
+
+*Un cliquet vise l'emploi EXACT, dans la zone qui décide, sur un fragment qui
+n'est la sous-chaîne de rien d'autre.*
+
+#### ⚠️⚠️ Et un commentaire qui cite une BALISE casse le contrôle qui délimite dessus
+
+Treizième occurrence de la famille « le contrôle lit aussi les commentaires »,
+et une saveur nouvelle. Le commentaire Jinja qui explique ce correctif citait
+`« <script> »` **avec ses chevrons** ; or
+`test_78::test_aucune_traduction_entre_guillemets_dans_un_script` délimite les
+blocs de script sur la balise. Il a donc vu un bloc s'ouvrir au milieu du
+gabarit et avaler tout ce qui suivait : **douze `t()` d'attributs parfaitement
+corrects ont été signalés d'un coup**, et le message accusait des lignes
+intactes. Le mot s'écrit sans ses chevrons.
+
+⚠️ Les précédentes occurrences portaient sur un contrôle qui CHERCHE une
+chaîne ; celle-ci sur un contrôle qui **DÉCOUPE** dessus — et le symptôme ne
+désigne pas sa cause, puisqu'il accuse autre chose que le commentaire fautif.
+
+Tests : `tests/test_178_roles_de_tache_affiches.py` (15 cas) ; **9 défauts
+remis un par un, 9 cliquets tombés**. Éprouvé dans un vrai navigateur sur un
+banc de 25 activités (donc une liste qui PAGINE) : badge présent dans le
+premier lot, après « charger plus », et par la recherche ; le geste exact du
+signalement rejoué — rôle ajouté, page rechargée, activité retrouvée par la
+recherche, badge là — en français et en anglais, zéro erreur console.
+
+---
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

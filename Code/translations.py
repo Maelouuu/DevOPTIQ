@@ -5248,3 +5248,51 @@ def hsc_level_label(raw, lang: str | None = None) -> str:
     if '(' not in txt:             # « 3 » reste « 3 »
         return txt
     return f'{niveau} ({libelle})'
+
+
+# Le statut d'un rôle de tâche est du texte LIBRE, écrit de plusieurs façons au
+# fil du temps (français, anglais) : on reconnaît une famille, pas une liste.
+_ROLE_STATUTS = {
+    'realisateur': 'task.role_doer',   'doer':     'task.role_doer',
+    'conseil':     'task.role_advisor', 'advisor':  'task.role_advisor',
+    'approbateur': 'task.role_approver', 'approver': 'task.role_approver',
+    'ressource':   'task.role_resource', 'resource': 'task.role_resource',
+}
+
+
+def _statut_normalise(raw) -> str:
+    txt = str(raw if raw is not None else '').strip().lower()
+    for avant, apres in (('é', 'e'), ('è', 'e'), ('ê', 'e'), ('à', 'a')):
+        txt = txt.replace(avant, apres)
+    return txt
+
+
+def role_status_label(raw, lang: str | None = None) -> str:
+    """« Approbateur » → « Approver » en anglais, sans toucher la donnée.
+
+    ⚠️ La valeur STOCKÉE reste la chaîne française : c'est elle que le serveur
+    renvoie, elle qui porte la classe CSS du badge, et la réécrire casserait
+    les lignes déjà en base. Seul l'AFFICHAGE suit la langue — exactement la
+    règle des niveaux HSC juste au-dessus.
+
+    ⚠️ Un statut inconnu s'affiche TEL QUEL plutôt que de disparaître : la
+    colonne est du texte libre, et un libellé qu'on ne reconnaît pas vaut
+    mieux qu'un badge vide.
+
+    ⚠️ La même table vit dans `roleStatusLabel` (tasks_roles.js), qui sert
+    après un ajout ou un retrait : les deux doivent dire la même chose, et
+    `tests/test_178_roles_de_tache_affiches.py` les confronte.
+    """
+    cle = _ROLE_STATUTS.get(_statut_normalise(raw))
+    if not cle:
+        return str(raw if raw is not None else '')
+    return t(cle, lang)
+
+
+def role_status_class(raw) -> str:
+    """La classe CSS du badge, dérivée du statut brut (`.realisateur`…).
+
+    ⚠️ Elle suit la DONNÉE, pas la langue : `activities_list.css` ne déclare
+    que les quatre formes françaises normalisées.
+    """
+    return _statut_normalise(raw).replace(' ', '')

@@ -120,8 +120,29 @@
                 </div>
 
                 <!-- Badges rôles -->
+                {# ⚠️⚠️ Rendus par le SERVEUR, comme les badges d'outils juste
+                   au-dessus. Ils étaient remplis par un script inline posé par
+                   tâche, sur `DOMContentLoaded` : or « charger plus » et la
+                   recherche injectent leur HTML en texte, et un script inséré
+                   ainsi n'est JAMAIS exécuté — l'événement a d'ailleurs déjà
+                   eu lieu. Passé la vingtième activité, aucun badge ne
+                   paraissait, alors que la ligne était bien en base.
+                   `loadTaskRolesForDisplay` ne sert plus qu'à rafraîchir après
+                   un ajout ou un retrait.
+                   ⚠️ Et le mot « script » s'écrit ici SANS ses chevrons :
+                   `test_78` délimite les blocs de script sur la balise, et un
+                   commentaire qui la cite fait passer tout ce qui suit pour du
+                   JavaScript — chaque `t()` d'attribut est alors signalé. #}
                 <div class="task-roles-badges" id="roles-badges-{{ task.id }}">
-                  <!-- Rempli dynamiquement via JS -->
+                  {% for _role in item.get('task_roles_map', {}).get(task.id|string, []) %}
+                    <span class="role-badge" data-role-id="{{ _role.id }}">
+                      <i class="fa-solid fa-user"></i> {{ _role.name }}
+                      <span class="role-status-badge {{ role_status_class(_role.status) }}">{{ role_status_label(_role.status) }}</span>
+                      <button class="badge-remove" onclick="deleteRoleFromTask('{{ task.id }}', '{{ _role.id }}')">
+                        <i class="fa-solid fa-xmark"></i>
+                      </button>
+                    </span>
+                  {% endfor %}
                   <button class="add-badge-btn role-badge-btn" onclick="showTaskRoleForm('{{ task.id }}')" title="{{ t('task.add_role') }}">
                     <i class="fa-solid fa-user-plus"></i>
                   </button>
@@ -265,11 +286,6 @@
 
         </li>
 
-        <script>
-          document.addEventListener('DOMContentLoaded', function() {
-            loadTaskRolesForDisplay({{ task.id }});
-          });
-        </script>
       {% endfor %}
     </ul>
   {% else %}

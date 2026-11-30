@@ -233,7 +233,9 @@ def create_app(test_config=None):
     app.jinja_env.filters["escapejs"] = escapejs_filter
 
     # ── Contexte de traduction (injecte t() et lang dans tous les templates) ──
-    from Code.translations import t as _t, hsc_level_label as _hsc_label
+    from Code.translations import (t as _t, hsc_level_label as _hsc_label,
+                                   role_status_label as _role_st_label,
+                                   role_status_class as _role_st_class)
 
     # L'anglais est la langue par défaut : on renseigne session['lang'] dès la
     # première requête pour que les dizaines de session.get('lang', 'fr')
@@ -299,6 +301,8 @@ def create_app(test_config=None):
         from Code.models.models import DEFAULT_LANG
         lang = _sess.get('lang', DEFAULT_LANG) if _sess else DEFAULT_LANG
         return {'t': _t, 'lang': lang, 'hsc_level_label': _hsc_label,
+                'role_status_label': _role_st_label,
+                'role_status_class': _role_st_class,
                 'propose_activites': _propose_activites(),
                 'bienvenue': _etat_bienvenue(lang)}
 

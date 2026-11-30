@@ -276,10 +276,18 @@ def render_tasks(activity_id):
     except Exception:
         db.session.rollback()
 
+    # ⚠️ Les badges de rôle sont rendus par le SERVEUR : sans eux dans le
+    # contexte, ce partial — renvoyé après chaque ajout ou retrait de tâche —
+    # effacerait tous les badges de l'activité jusqu'au rechargement suivant.
+    # ⚠️ Et c'est la MÊME lecture que la liste complète : deux requêtes
+    # finiraient par ne plus dire la même chose du même badge.
+    from .activities_view import roles_par_tache
+
     return render_template('tasks_partial.html',
                            activity=activity,
                            tasks=sorted_tasks,
-                           item={'task_conn_map': task_conn_map})
+                           item={'task_conn_map': task_conn_map,
+                                 'task_roles_map': roles_par_tache([activity_id])})
 
 
 # -----------------------------------------------
