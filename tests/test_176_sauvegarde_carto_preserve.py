@@ -179,11 +179,18 @@ def _role_existe(app, nom):
 class TestLeGarantPoseALaMainSurvit:
     """Le cœur du signalement."""
 
-    def test_la_carte_donne_un_garant_a_une_activite_NEUVE(self, app, carto):
+    def test_la_carte_ne_DESIGNE_PLUS_de_garant(self, app, carto):
+        """Q02, tranché le 30/11/2026 : désigner le garant fait partie du
+        travail des champions quand ils remplissent l'entité en phase 1.
+
+        ⚠️ Ce cas affirmait l'inverse la veille — la bande donnait son rôle
+        comme garant. Il est RÉÉCRIT, pas supprimé : c'est lui qui dira si
+        la désignation automatique revient par mégarde."""
         _sync(app, carto, _diagramme(DANS_QUALITE))
         a = _activite(app, carto)
         assert a is not None, "l'activité du diagramme n'a pas été créée"
-        assert _garants(app, a.id) == [B_QUALITE]
+        assert _garants(app, a.id) == [], (
+            "la carte a désigné un garant toute seule")
 
     def test_bouger_DANS_la_meme_bande_ne_touche_pas_au_garant(self, app, carto):
         _sync(app, carto, _diagramme(DANS_QUALITE))
@@ -209,10 +216,12 @@ class TestLeGarantPoseALaMainSurvit:
 
         assert _garants(app, a.id) == [GARANT_MAIN]
 
-    def test_changer_DE_BANDE_fait_bien_suivre_le_garant(self, app, carto):
-        """L'autre moitié de la règle : la carte reprend la main quand
-        l'activité change de bande. Sans ce cas, « ne jamais écraser »
-        passerait pour un correctif alors que ce serait une régression."""
+    def test_changer_de_bande_ne_touche_PLUS_au_garant(self, app, carto):
+        """⚠️ Renversé avec Q02. La veille, changer de bande REDONNAIT le
+        garant à la bande d'arrivée — c'était « l'autre moitié de la règle ».
+        Maintenant qu'une bande ne désigne plus personne, déplacer une
+        activité d'une bande à l'autre est un geste de MISE EN PAGE : il ne
+        décide de rien, et surtout pas de qui répond de l'activité."""
         _sync(app, carto, _diagramme(DANS_QUALITE))
         a = _activite(app, carto)
         _poser_garant_a_la_main(app, a.id, GARANT_MAIN)
@@ -220,20 +229,25 @@ class TestLeGarantPoseALaMainSurvit:
         _sync(app, carto, _diagramme(DANS_PRODUCTION),
               ancien=_diagramme(DANS_QUALITE))
 
-        assert _garants(app, a.id) == [B_PRODUCTION], (
-            "changer de bande doit redonner le garant à la bande d'arrivée")
+        assert _garants(app, a.id) == [GARANT_MAIN], (
+            "déplacer une activité a réécrit son garant")
 
-    def test_sans_ancien_diagramme_la_carte_impose_sa_bande(self, app, carto):
+    def test_sans_ancien_diagramme_la_carte_ne_pose_RIEN_non_plus(self, app, carto):
         """Un import, un dépôt de copie ou un provisionnement n'ont pas d'état
-        précédent : là, les bandes font foi — c'est le comportement d'avant,
-        et il ne doit pas changer."""
+        précédent. La veille, les bandes y faisaient foi ; depuis Q02, il n'y
+        a plus de cas où la carte désigne — donc même sans passé, elle laisse
+        le garant tel qu'il est.
+
+        ⚠️ C'est ce qui garantit qu'une carto IMPORTÉE n'arrive pas avec des
+        garants devinés : elle arrive sans, et ce sont les champions qui les
+        posent."""
         _sync(app, carto, _diagramme(DANS_QUALITE))
         a = _activite(app, carto)
         _poser_garant_a_la_main(app, a.id, GARANT_MAIN)
 
         _sync(app, carto, _diagramme(DANS_QUALITE))  # ancien=None
 
-        assert _garants(app, a.id) == [B_QUALITE]
+        assert _garants(app, a.id) == [GARANT_MAIN]
 
 
 class TestRienDAutreNEstEmporte:
@@ -354,9 +368,10 @@ class TestRienDAutreNEstEmporte:
         d = _diagramme(DANS_QUALITE)
         _sync(app, carto, d, ancien=d)
 
-        assert _garants(app, a.id) == [B_QUALITE], (
-            "l'activité est restée sans garant : une ligne d'un autre statut "
-            "a été prise pour le garant en place")
+        assert _garants(app, a.id) == [], (
+            "la carte a désigné un garant alors qu'elle ne désigne plus")
+        assert (B_QUALITE, "Contributeur") in _statuts(app, a.id), (
+            "la ligne d'un autre statut a été emportée")
 
 
 GROUPE_DIAG = {

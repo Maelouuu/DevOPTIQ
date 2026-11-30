@@ -13716,6 +13716,63 @@ le même objet est donc ignorée, et c'est seulement là que le cas mord.
 *Un cliquet qui passe du premier coup sur le code corrigé n'a pas encore
 prouvé qu'il garde quelque chose : il faut remettre le défaut.*
 
+#### ⚠️⚠️ Q02 — LA CARTE NE DÉSIGNE PLUS LE GARANT (2026-11-30)
+
+Décision produit, prise après avoir vérifié dans le code que les champions en
+ont bien les moyens. Le rapport ne disait qu'une phrase — « l'ajout d'une
+activité attribue automatiquement un Garant », classé Majeure, sans dire
+pourquoi — et la raison, demandée plutôt que devinée, est celle-ci :
+
+> Désigner le garant fait partie du **travail des champions** quand ils
+> remplissent l'entité en phase 1. Le déduire de la bande leur imposait de
+> corriger un choix qu'ils n'avaient pas fait, sans que rien ne signale qu'il
+> avait été DEVINÉ.
+
+**Ce qui a été vérifié avant de trancher** — un champion peut bien le poser :
+le bouton de désignation est rendu **sans condition de droit**
+(`activity_card_new.html`), et `/roles/garant/activity/<id>` est la SEULE
+route de `/roles` ouverte aux propositions (ajoutée le 05/11 après « Unable to
+set the garentor »). Carto en **saisie** : il écrit directement. Carto
+**validée** : il propose, le coordinateur applique.
+
+**Ce que la carte continue de faire** : créer les RÔLES de ses bandes. Le
+catalogue reste alimenté — c'est le LIEN activité→rôle qui n'est plus posé
+tout seul. Et **rien n'est supprimé** : les garants déjà en place, posés hier
+par la carte ou à la main, restent. `new_ar` vide veut dire « on ne touche à
+aucune association », pas « on les efface ».
+
+⚠️ **Le prix, mesuré avant de le payer.** Les écrans **Compétences**, **Charge
+de travail** et **Rôles** tirent leur périmètre de `activity_roles` **sans
+filtrer le statut** (`apercu_competences`, `charge_travail`,
+`competences_globales` : aucun `status == 'garant'`). C'était donc la bande
+qui leur donnait leurs activités. Sur une carto NEUVE, tant qu'aucun garant
+n'est désigné, un rôle n'y porte plus aucune activité — ce qui est la vérité :
+personne n'a encore dit qui fait quoi. Les cartos existantes, elles, ne
+bougent pas.
+⚠️ Et le palier du socle exige un garant sur CHAQUE activité : une carto
+importée démarre donc à zéro, et son compteur est rouge jusqu'à ce que les
+champions aient fait leur travail. C'est cohérent avec la décision, mais il
+faut le savoir avant de regarder l'écran.
+
+**Sept cas affirmaient l'inverse ; ils sont RÉÉCRITS, pas supprimés** — un cas
+qui affirme une règle remplacée ne garde plus rien, et le supprimer ne garde
+rien non plus :
+- « la carte donne un garant à une activité neuve » → **ne désigne plus** ;
+- « changer de bande fait suivre le garant » → **n'y touche plus** : déplacer
+  une activité est un geste de MISE EN PAGE, il ne décide pas de qui répond
+  de l'activité ;
+- « sans ancien diagramme la carte impose sa bande » → **ne pose rien non
+  plus**, ce qui garantit qu'une carto importée n'arrive pas avec des garants
+  devinés ;
+- `test_149` : la synchro ne pose plus aucun rôle, et une **resynchro ne
+  touche pas au garant posé à la main** (la garantie d'origine, en plus fort) ;
+- `test_24` : le statut capitalisé — la vraie leçon de ce cas, celle du
+  2026-08 où une fiche de rôle restait vide pendant que la fiche d'activité
+  était juste — est vérifiée sur le garant **posé par la route**.
+
+Mesuré : en remettant la désignation automatique, **11 cas tombent** dans les
+trois fichiers.
+
 ---
 
 ## Notes importantes (suite)

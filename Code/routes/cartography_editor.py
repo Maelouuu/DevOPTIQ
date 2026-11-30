@@ -395,27 +395,31 @@ def _do_sync(entity, diagram, ancien=None):
         band_to_role[band['id']] = role_par_nom(name, entity_id=entity.id,
                                                 index=index_roles)
 
-    # Le nouvel état des garants. ⚠️ Une activité n'est réécrite QUE si elle a
-    # changé de bande, ou si elle n'a pas encore de garant : « je bouge un peu
-    # l'activité DANS la bande, je sauvegarde, et le nom du garant a changé »
-    # était exactement ce que faisait la version d'avant, à chaque passage.
+    # ⚠️⚠️ LA CARTE NE DÉSIGNE PLUS LE GARANT — décision produit du 30/11/2026.
+    #
+    # Elle le déduisait de la bande où tombe l'activité. C'était le modèle
+    # d'origine (une bande AFDEC DIT qui est garant), mais désigner le garant
+    # fait partie du travail des CHAMPIONS quand ils remplissent l'entité en
+    # phase 1 — et ils en ont les moyens : `/roles/garant/activity/<id>` leur
+    # est ouverte (écriture directe pendant la saisie, proposition ensuite).
+    # Le pré-remplir leur imposait de corriger un choix qu'ils n'avaient pas
+    # fait, sans que rien ne signale qu'il avait été DEVINÉ : « l'ajout d'une
+    # activité attribue automatiquement un Garant », Q02.
+    #
+    # ⚠️ Rien n'est SUPPRIMÉ pour autant : les garants déjà posés — par la
+    # carte hier, ou à la main — restent. `new_ar` vide veut dire « on ne
+    # touche à aucune association », pas « on les efface ».
+    #
+    # ⚠️ Et la carte continue de créer les RÔLES de ses bandes (`band_to_role`
+    # juste au-dessus) : le catalogue reste alimenté, c'est le LIEN
+    # activité→rôle qui n'est plus posé tout seul.
+    #
+    # ⚠️ Conséquence à connaître : les écrans Compétences, Charge de travail et
+    # Rôles tirent leur périmètre de `activity_roles` SANS filtrer le statut.
+    # Tant qu'aucun garant n'est désigné sur une carto neuve, un rôle n'y porte
+    # donc aucune activité — ce qui est la vérité : personne n'a encore dit qui
+    # fait quoi.
     new_ar = {}
-    for s in act_shapes:
-        sid = str(s['id'])
-        act = shape_to_act.get(sid)
-        if not act or not act.id:
-            continue
-        band = _get_band_for_y(bands, s.get('y', 0) + s.get('h', 0) / 2)
-        if not band:
-            continue
-        role = band_to_role.get(band['id'])
-        if not role or not role.id:
-            continue
-        if (ancien is not None and act.id in cur_ar
-                and bandes_avant.get(sid) == normalise(
-                    (band.get('label') or '').strip())):
-            continue
-        new_ar[act.id] = role.id
 
     # Ce que CETTE carto portait : les rôles reliés à ses activités.
     noms_bandes = {normalise(n) for n in new_band_names if n}
@@ -435,6 +439,10 @@ def _do_sync(entity, diagram, ancien=None):
     # garant posé à la main se faisait détacher ici, puis supprimer du
     # catalogue — « la disparition de deux rôles » — en emportant ses liens
     # aux tâches.
+    # ⚠️ `new_ar` est désormais toujours vide (la carte ne désigne plus) : tous
+    # les garants en place sont donc des rôles GARDÉS. La forme est conservée
+    # telle quelle — elle redeviendrait juste si l'on remettait une
+    # désignation automatique un jour.
     roles_gardes = {rid for aid, rid in cur_ar.items() if aid not in new_ar}
     roles_gardes |= set(new_ar.values())
     roles_a_detacher = [r for r in candidats

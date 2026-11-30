@@ -141,12 +141,15 @@ class TestSyncCartoResiduel:
                 assert liens[(a, b)].description == "via renvoi"
                 assert liens[(a, c)].choice_label == "Oui"
 
+                # ⚠️ RENVERSÉ le 30/11/2026 (Q02) : la carte ne désigne plus
+                # le garant. Elle crée toujours les RÔLES de ses bandes — le
+                # catalogue reste alimenté — mais plus aucun lien
+                # activité→rôle. Ce cas affirmait l'inverse la veille.
                 roles = {r.activity_id: r.role_id for r in db.session.execute(
                     activity_roles.select().where(
                         activity_roles.c.activity_id.in_([a, b, c]))).fetchall()}
-                assert a in roles and c in roles
-                assert b not in roles           # hors de toute bande
-                assert roles[a] == roles[c]
+                assert roles == {}, (
+                    "la carte a désigné un garant toute seule : %r" % (roles,))
         finally:
             _supprimer(app, eid, roles=(bande,))
 
@@ -159,8 +162,22 @@ class TestSyncCartoResiduel:
                 from Code.extensions import db
                 ce._sync_carto_to_db(db.session.get(Entity, eid), _diagramme(bande))
                 acts = {a.name: a.id for a in Activities.query.filter_by(entity_id=eid).all()}
-                role_avant = db.session.execute(activity_roles.select().where(
-                    activity_roles.c.activity_id == acts["A149"])).fetchone().role_id
+                # ⚠️ RÉÉCRIT avec Q02 : la carte ne pose plus de garant, donc
+                # il n'y en a plus à relire. La garantie, elle, est INTACTE et
+                # même plus forte : un garant posé À LA MAIN ne doit pas
+                # bouger quand on resynchronise.
+                from sqlalchemy import text as _txt
+                from Code.roles_communs import role_par_nom
+                _r = role_par_nom(_nom("GarantMain149"), creer=False)
+                if not _r:
+                    _r = role_par_nom(_nom("GarantMain149"), entity_id=None,
+                                      hors_carte=True)
+                    db.session.commit()
+                db.session.execute(_txt(
+                    "INSERT INTO activity_roles (activity_id, role_id, status) "
+                    "VALUES (:a, :r, 'Garant')"), {"a": acts["A149"], "r": _r.id})
+                db.session.commit()
+                role_avant = _r.id
 
                 ce._sync_carto_to_db(db.session.get(Entity, eid),
                                      _diagramme(bande, lien_ab="modifié", choix="no"))
