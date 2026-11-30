@@ -13912,6 +13912,43 @@ intactes. Le mot s'écrit sans ses chevrons.
 chaîne ; celle-ci sur un contrôle qui **DÉCOUPE** dessus — et le symptôme ne
 désigne pas sa cause, puisqu'il accuse autre chose que le commentaire fautif.
 
+#### ⚠️⚠️ 17 faux rouges dans l'arbre d'image : la garde arrivait TROP TARD
+
+`tools/repet_image.sh` rendait **17 rouges**, tous antérieurs à cette passe et
+tous de la famille « un contrôle qui lit un FICHIER rougit là où ce fichier
+n'existe pas » — **dixième occurrence**, et les deux fichiers venaient de mes
+propres sessions de la veille. La règle est pourtant écrite ici : *un contrôle
+qui rougit toujours n'est plus lu, et le jour où il a raison personne ne
+regarde.* Un panel qui affiche 17 rouges permanents ne vaut rien, et c'est
+précisément le reproche fait à cet écran.
+
+**Et les gardes EXISTAIENT. Elles arrivaient après la lecture :**
+- `test_175` (16 rouges) : trois cas disaient `py = _lire(HUB/app.py)` **puis**
+  `if "api_photos_envoyer" not in py: skip`. Dans l'arbre d'image le fichier
+  n'existe pas du tout → `FileNotFoundError` avant d'atteindre le saut. Le
+  docstring du fichier annonçait même le saut, et **rien ne l'implémentait**.
+  `_lire` saute désormais sur un fichier absent (le motif de `test_177`), et
+  un marqueur `sans_outils` couvre les trois classes qui **importent**
+  `tools/photos/gestes.py` — un `import` ne passe pas par `_lire`.
+- `test_176` (1 rouge) : la garde testait `os.path.isdir(Code)` — or le
+  dossier **EXISTE** dans l'arbre d'image, il porte les `.pyc`. Seuls les
+  `.py` manquent. La recherche ne lisait donc rien et c'est le **garde-fou de
+  volume** qui criait : il faisait exactement son travail, en désignant un
+  contrôle devenu aveugle. On compte les SOURCES, plus le dossier.
+
+⚠️ **La condition porte sur l'ABSENCE DU FICHIER**, jamais sur un drapeau de
+branche ni sur une variable d'environnement : le contrôle garde tout son sens
+là où ces fichiers se rédigent — sur un poste et en CI.
+⚠️ **Et la vérification qui compte est dans l'autre sens** : sur l'arbre
+NORMAL, ces cas doivent **PASSER, pas sauter**. Mesuré : `test_175` +
+`test_176` → **46 passés, 0 sauté**. Un saut qui mordrait aussi sur un poste
+de développement désarmerait le contrôle en silence — ce serait pire que le
+rouge qu'on vient de retirer.
+
+ℹ️ **Ce qui ferme la famille, ce n'est pas un cliquet de plus** : c'est de
+passer `tools/repet_image.sh` avant de livrer, ce que la règle du dépôt
+demande déjà dès qu'on touche aux tests. Mesuré après : **17 rouges → 0**.
+
 Tests : `tests/test_178_roles_de_tache_affiches.py` (15 cas) ; **9 défauts
 remis un par un, 9 cliquets tombés**. Éprouvé dans un vrai navigateur sur un
 banc de 25 activités (donc une liste qui PAGINE) : badge présent dans le

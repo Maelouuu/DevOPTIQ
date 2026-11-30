@@ -491,8 +491,17 @@ class TestTousLesCheminsTransmettentLEtatPRECEDENT:
         import re
         racine = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Code")
-        if not os.path.isdir(racine):
-            pytest.skip("sources absentes (arbre d'image)")
+        # ⚠️⚠️ Le dossier EXISTE dans l'arbre d'image — il porte les `.pyc` —
+        # mais plus un seul `.py`. La garde posée sur `isdir` passait donc, la
+        # recherche ne lisait RIEN, et c'est le garde-fou de volume qui criait :
+        # un rouge à chaque exécution sur l'instance, pour une raison qui n'a
+        # rien à voir avec ce que ce contrôle vérifie. On compte les SOURCES.
+        sources = 0
+        if os.path.isdir(racine):
+            for _dos, _d, _noms in os.walk(racine):
+                sources += sum(1 for n in _noms if n.endswith(".py"))
+        if not sources:
+            pytest.skip("aucune source Python sous Code/ (arbre d'image)")
         trouves = []
         for dossier, _d, noms in os.walk(racine):
             for nom in noms:

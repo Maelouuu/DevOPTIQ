@@ -34,8 +34,31 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTILS = os.path.join(RACINE, "tools", "photos")
 HUB = os.path.join(RACINE, "hub")
 
+# ⚠️⚠️ `tools/` est exclu du contexte de build : dans l'arbre d'image, ces
+# fichiers n'existent PAS. Les gardes écrites d'abord arrivaient trop tard —
+# elles LISAIENT le fichier avant de vérifier son contenu, d'où une
+# FileNotFoundError au lieu d'un saut, et **16 rouges à chaque exécution** sur
+# l'instance. Or la règle du dépôt est nette : un contrôle qui rougit toujours
+# n'est plus lu, et le jour où il a raison personne ne regarde.
+#
+# ⚠️ La condition porte sur l'ABSENCE du fichier, jamais sur un drapeau de
+# branche ni sur une variable d'environnement : le contrôle garde donc tout son
+# sens là où ces outils se rédigent — sur un poste et en CI, les deux endroits
+# où une photo se met au point.
+sans_outils = pytest.mark.skipif(
+    not os.path.exists(os.path.join(OUTILS, "gestes.py")),
+    reason="tools/photos absent (arbre d'image) — contrôle de source")
+
 
 def _lire(chemin):
+    """⚠️ Saute si le fichier n'est pas là, au lieu de lever.
+
+    `hub/` et `tools/` sont tous deux retirés de l'arbre d'image ; sans ce
+    garde-fou, un contrôle de source y rougit pour une raison qui n'a rien à
+    voir avec ce qu'il vérifie.
+    """
+    if not os.path.exists(chemin):
+        pytest.skip("fichier absent (arbre d'image) : " + chemin)
     with open(chemin, encoding="utf-8") as fh:
         return fh.read()
 
@@ -97,6 +120,7 @@ def _module_hub(nom):
 # 1. Rien ne s'écrit
 # ══════════════════════════════════════════════════════════════════════════
 
+@sans_outils
 class TestAucuneEcritureNePart:
     def test_les_quatre_methodes_sont_barrees(self):
         py = _sans_commentaires(_lire(os.path.join(OUTILS, "prendre.py")))
@@ -134,6 +158,7 @@ class TestAucuneEcritureNePart:
 # 2. Le cadrage
 # ══════════════════════════════════════════════════════════════════════════
 
+@sans_outils
 class TestLeCadrageEstCourt:
     def test_la_vue_est_ZOOMEE_sur_la_zone(self):
         """⚠️ Le cœur du procédé. Sans zoom, la carto entière tient dans
@@ -175,6 +200,7 @@ class TestLeCadrageEstCourt:
 # 3. Le cahier des gestes se lit
 # ══════════════════════════════════════════════════════════════════════════
 
+@sans_outils
 class TestLeCahierSeLit:
     def _cahier(self):
         sys.path.insert(0, OUTILS)
@@ -344,6 +370,7 @@ class TestLeHubNeCroitPersonne:
         corps = py.split("def api_photos_envoyer", 1)[1].split("\n@app.route", 1)[0]
         assert "503" in corps
 
+    @sans_outils
     def test_le_jeton_ne_passe_PAS_en_argument(self):
         """Une ligne de commande se lit dans `ps`, dans les journaux de la CI
         et dans l'historique du shell."""
