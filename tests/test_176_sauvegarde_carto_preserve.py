@@ -359,6 +359,100 @@ class TestRienDAutreNEstEmporte:
             "a été prise pour le garant en place")
 
 
+GROUPE_DIAG = {
+    "shapes": [
+        {"id": "g-amont", "type": "process", "label": "Amont " + MARQUE,
+         "x": 0, "y": -150, "w": 120, "h": 60},
+        {"id": "g-m1", "type": "process", "label": "Membre 1 " + MARQUE,
+         "x": 200, "y": -150, "w": 120, "h": 60},
+        {"id": "g-m2", "type": "process", "label": "Membre 2 " + MARQUE,
+         "x": 360, "y": -150, "w": 120, "h": 60},
+        {"id": "g-aval", "type": "process", "label": "Aval " + MARQUE,
+         "x": 540, "y": -150, "w": 120, "h": 60},
+    ],
+    "bands": [{"id": "gb1", "label": B_QUALITE, "height": 180}],
+    "groups": [{"id": 777, "label": "Le groupe " + MARQUE,
+                "shapeIds": ["g-m1", "g-m2"], "color": "#b3a0ff"}],
+    "connections": [
+        # Le cadre du GROUPE est le bout de la flèche, pas une de ses formes.
+        {"fromId": "g-amont", "toId": "777", "label": "Entrant " + MARQUE},
+        {"fromId": "777", "toId": "g-aval", "label": "Sortant " + MARQUE},
+    ],
+}
+
+
+class TestUnLienDeGROUPEToucheChaqueActivite:
+    """A09 — « les données associées à un lien de groupe ne sont pas reportées
+    dans les fiches ». Signalé deux fois, par deux testeurs.
+
+    ⚠️ `_do_sync` ne connaissait RIEN des groupes : `conn.fromId` / `toId`
+    peuvent pourtant valoir l'id d'un GROUPE — l'éditeur expose quatre
+    poignées de connexion sur son cadre. Le lien ne trouvait donc aucune
+    activité, et il était purement JETÉ.
+
+    La règle, telle qu'elle a été dictée : un lien qui ARRIVE sur un groupe
+    est une donnée entrante pour TOUTES ses activités ; un lien qui en PART
+    donne une donnée issue de TOUTES ses activités."""
+
+    def _liens(self, app, eid):
+        from Code.models.models import Link, Activities
+        with app.app_context():
+            noms = {a.id: a.name for a in
+                    Activities.query.filter_by(entity_id=eid).all()}
+            return sorted(
+                (noms.get(lk.source_activity_id), noms.get(lk.target_activity_id))
+                for lk in Link.query.filter_by(entity_id=eid).all()
+                if lk.source_activity_id and lk.target_activity_id)
+
+    def test_un_lien_ENTRANT_touche_chaque_membre(self, app, carto):
+        _sync(app, carto, GROUPE_DIAG)
+        liens = self._liens(app, carto)
+        assert ("Amont " + MARQUE, "Membre 1 " + MARQUE) in liens
+        assert ("Amont " + MARQUE, "Membre 2 " + MARQUE) in liens
+
+    def test_un_lien_SORTANT_part_de_chaque_membre(self, app, carto):
+        _sync(app, carto, GROUPE_DIAG)
+        liens = self._liens(app, carto)
+        assert ("Membre 1 " + MARQUE, "Aval " + MARQUE) in liens
+        assert ("Membre 2 " + MARQUE, "Aval " + MARQUE) in liens
+
+    def test_le_libelle_de_la_fleche_suit_sur_chaque_ligne(self, app, carto):
+        """C'est la DONNÉE qui doit se retrouver dans les fiches, pas
+        seulement le fait qu'un lien existe."""
+        from Code.models.models import Link, Activities
+        _sync(app, carto, GROUPE_DIAG)
+        with app.app_context():
+            ids = {a.name: a.id for a in
+                   Activities.query.filter_by(entity_id=carto).all()}
+            for membre in ("Membre 1 " + MARQUE, "Membre 2 " + MARQUE):
+                lk = Link.query.filter_by(
+                    entity_id=carto,
+                    source_activity_id=ids["Amont " + MARQUE],
+                    target_activity_id=ids[membre]).first()
+                assert lk is not None and lk.description == "Entrant " + MARQUE
+
+    def test_une_fleche_du_groupe_VERS_LUI_MEME_ne_relie_pas_ses_membres(
+            self, app, carto):
+        """⚠️ Écrit d'abord sur le diagramme ordinaire, ce cas ne gardait
+        RIEN : aucune de ses flèches ne pouvait déclencher la garde. En le
+        reprenant pour de bon, le vrai trou est apparu — une flèche qui part
+        d'un groupe et y revient aurait relié TOUS ses membres entre eux,
+        alors qu'elle ne dit rien du tout.
+
+        Deux membres d'un même groupe ne sont pas reliés parce qu'ils sont
+        voisins : ce serait inventer un flux que personne n'a dessiné."""
+        import copy
+        d = copy.deepcopy(GROUPE_DIAG)
+        d["connections"] = [{"fromId": "777", "toId": "777",
+                             "label": "Boucle " + MARQUE}]
+        _sync(app, carto, d)
+
+        liens = self._liens(app, carto)
+        assert ("Membre 1 " + MARQUE, "Membre 2 " + MARQUE) not in liens
+        assert ("Membre 2 " + MARQUE, "Membre 1 " + MARQUE) not in liens
+        assert liens == [], "une flèche vers soi-même a produit des liens : %r" % (liens,)
+
+
 class TestTousLesCheminsTransmettentLEtatPRECEDENT:
     """⚠️⚠️ Le premier correctif n'avait fermé QUE `/api/save`. **Cinq autres
     chemins** synchronisaient une carto déjà existante sans son passé, et

@@ -528,6 +528,38 @@ def _do_sync(entity, diagram, ancien=None):
     # Lookup combiné : shape_id → activité (inclut la résolution des renvois)
     sid_to_act = {**shape_to_act, **renvoi_to_act}
 
+    # ── Les GROUPES : un lien qui touche le cadre touche CHAQUE activité ────
+    # ⚠️ `conn.fromId` / `toId` peuvent valoir l'id d'un GROUPE — l'éditeur
+    # expose quatre poignées de connexion sur son cadre. Cette fonction ne
+    # connaissait pas les groupes : le lien ne trouvait aucune activité et
+    # était JETÉ, d'où « les données associées à un lien de groupe ne sont pas
+    # reportées dans les fiches ».
+    #
+    # La règle, telle qu'elle a été dictée : un lien qui ARRIVE sur un groupe
+    # est une donnée entrante pour TOUTES ses activités ; un lien qui en PART
+    # donne une donnée issue de TOUTES ses activités.
+    #
+    # ⚠️ Un groupe ne porte que des `shapeIds` : ses membres sont des formes
+    # ordinaires, et une forme qui n'est pas une activité (un renvoi non
+    # résolu, un losange) n'a rien à apporter ici — on ne garde que celles qui
+    # ont une ligne.
+    groupes_acts = {}
+    for grp in (diagram.get('groups') or []):
+        membres = []
+        for sid in (grp.get('shapeIds') or []):
+            act = sid_to_act.get(str(sid))
+            if act is not None and act.id and act not in membres:
+                membres.append(act)
+        if membres:
+            groupes_acts[str(grp.get('id'))] = membres
+
+    def _bouts(sid, acte):
+        """Les activités que porte un bout de flèche : celle qu'il vise, ou
+        toutes celles du groupe dont il touche le cadre."""
+        if acte is not None and acte.id:
+            return [acte]
+        return groupes_acts.get(sid, [])
+
     # Map decision shape_id → upstream activity (for diamond Oui/Non routing)
     shape_by_sid = {str(s['id']): s for s in shapes}
     decision_upstream = {}
@@ -558,9 +590,14 @@ def _do_sync(entity, diagram, ancien=None):
             from_act = sid_to_act.get(from_sid)
             to_act   = sid_to_act.get(to_sid)
 
-        if not from_act or not to_act or not from_act.id or not to_act.id:
+        # ⚠️ Une flèche dont les deux bouts sont le MÊME objet ne dit rien —
+        # et sur un GROUPE elle serait pire que rien : l'expansion relierait
+        # entre eux tous ses membres, qui n'ont aucune raison de l'être.
+        if from_sid == to_sid:
             continue
-        if from_act.id == to_act.id:
+        from_acts = _bouts(from_sid, from_act)
+        to_acts   = _bouts(to_sid,   to_act)
+        if not from_acts or not to_acts:
             continue
 
         label       = (conn.get('label') or '').strip() or None
@@ -576,7 +613,14 @@ def _do_sync(entity, diagram, ancien=None):
         else:
             choice_label = None
 
-        new_links[(from_act.id, to_act.id)] = (label, choice_label)
+        # ⚠️ Un seul lien dans le dessin peut donner PLUSIEURS lignes : c'est
+        # tout le propos du groupe. Deux groupes reliés entre eux donnent donc
+        # le produit des deux — c'est ce que la règle dit, et c'est voulu.
+        for _fa in from_acts:
+            for _ta in to_acts:
+                if _fa.id == _ta.id:
+                    continue
+                new_links[(_fa.id, _ta.id)] = (label, choice_label)
 
     for key, lk in existing_links.items():
         if key not in new_links:

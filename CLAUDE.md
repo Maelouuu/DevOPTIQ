@@ -13672,6 +13672,50 @@ bien que le fichier ne portait que le résumé — **les traces étaient perdues
 et j'ai relancé cinq minutes pour rien. Une exécution longue écrit TOUT dans
 un fichier, et on n'affiche que la fin.
 
+#### A09 — un lien de GROUPE touche chacune de ses activités (2026-11-30)
+
+« Les données associées à un lien de groupe ne sont pas reportées dans les
+fiches. » Signalé deux fois, par deux testeurs, et la première formulation
+donnait déjà la règle :
+
+> « Un lien qui arrive sur un groupe devrait être considéré comme une donnée
+> entrante pour toutes les activités du groupe. Une donnée sortante du groupe
+> vers une activité doit indiquer la donnée comme provenant de toutes les
+> activités du groupe. »
+
+⚠️⚠️ **`_do_sync` ne connaissait RIEN des groupes** — zéro occurrence du mot
+dans tout le fichier. Or `conn.fromId` / `toId` peuvent valoir l'id d'un
+GROUPE : l'éditeur expose quatre poignées de connexion sur son cadre, et son
+code le dit en toutes lettres (« la source est le groupe lui-même »). Le lien
+ne trouvait donc aucune activité, et `sid_to_act.get(...)` rendant `None`, il
+était **purement jeté**. Mesuré avant correctif : les deux flèches d'un
+diagramme d'essai donnaient **zéro ligne** en base.
+
+`groupes_acts` indexe les membres de chaque groupe, et `_bouts(sid, acte)`
+rend « l'activité visée, ou toutes celles du groupe dont on touche le cadre ».
+Un seul trait du dessin peut donc produire plusieurs lignes — c'est tout le
+propos. Deux groupes reliés entre eux donnent le produit des deux : c'est ce
+que la règle dit, appliquée telle quelle plutôt que bornée arbitrairement.
+
+- ⚠️ Un groupe ne porte que des `shapeIds` : ses membres sont des formes
+  ordinaires. On ne retient que celles qui ont une ligne d'activité — un
+  renvoi non résolu ou un losange n'a rien à apporter ici.
+- ⚠️ Le **libellé de la flèche suit sur chaque ligne** : c'est la DONNÉE qui
+  doit se retrouver dans les fiches, pas seulement le fait qu'un lien existe.
+  Un cas le tient.
+
+⚠️⚠️ **Et le quatrième cliquet ne gardait RIEN** — « deux membres du même
+groupe ne se relient pas entre eux » passait déjà, avec ou sans la garde :
+aucune flèche du diagramme d'essai ne pouvait la déclencher. En le reprenant
+pour de bon, le vrai trou est apparu : **une flèche qui part d'un groupe et y
+revient** aurait relié tous ses membres entre eux, alors qu'elle ne dit rien.
+Deux activités ne sont pas reliées parce qu'elles sont voisines — ce serait
+inventer un flux que personne n'a dessiné. Une flèche dont les deux bouts sont
+le même objet est donc ignorée, et c'est seulement là que le cas mord.
+
+*Un cliquet qui passe du premier coup sur le code corrigé n'a pas encore
+prouvé qu'il garde quelque chose : il faut remettre le défaut.*
+
 ---
 
 ## Notes importantes (suite)
