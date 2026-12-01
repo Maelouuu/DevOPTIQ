@@ -956,5 +956,24 @@
     ],
     "author": "routine",
     "fixed_at": "2026-11-30T04:21:11"
+  },
+  {
+    "patch_uid": "2026-12-01-liaison-origine-disparue-liens-orphelins",
+    "title": "Sauvegarde carto : plus de liens propagés vers une activité d origine disparue",
+    "node_ids": [
+      "tests/test_132_carto_liaison_propagation.py::TestLiaisonVersOrigineDisparue::test_aucun_lien_propage_vers_une_activite_disparue"
+    ],
+    "page_slug": "carto_liaison_propagation",
+    "failure_reason": "Nouveau test : une liaison cross-carto active dont l activité d origine a été supprimée produisait, à chaque sauvegarde de la carto hachurée, 2 Link (entrant/sortant) dont source/target_activity_id pointait vers une activité inexistante.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "_do_sync ne vérifiait l existence de l origine QUE pour réinjecter les formes dans la carto d origine (ligne défensive), pas pour la propagation des liens juste au-dessus. Une liaison orpheline (base héritée, extract_visio qui supprime des activités sans purger cross_carto_liaisons) créait des liens pendants — en PostgreSQL, violation de FK donc sauvegarde en 500.",
+    "fix_description": "Les liaisons dont l activité d origine n existe plus sont écartées dès leur lecture, avant toute propagation (liens et formes).",
+    "files_changed": [
+      "Code/routes/cartography_editor.py",
+      "tests/test_132_carto_liaison_propagation.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-01T03:21:20"
   }
 ]

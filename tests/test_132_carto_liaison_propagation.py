@@ -152,3 +152,37 @@ class TestLiaisonPropagation:
         assert data
         labels = {s.get("label") for s in json.loads(data).get("shapes", [])}
         assert {"Aval", "Amont"} & labels
+
+
+class TestLiaisonVersOrigineDisparue:
+    """Ligne défensive : l'activité d'origine a été supprimée mais la liaison
+    est restée active. La sauvegarde ne doit ni planter ni réécrire la carto
+    d'origine."""
+
+    def _supprimer_origine(self, app, env):
+        from Code.extensions import db
+        from Code.models.models import Activities
+        with app.app_context():
+            Activities.query.filter_by(id=env.origin_act).delete()
+            db.session.commit()
+
+    def test_save_reussit_et_laisse_la_carto_d_origine_intacte(self, app, env):
+        from Code.models.models import Entity
+        _save(env)
+        _liaise(app, env)
+        with app.app_context():
+            avant = Entity.query.get(env.origin).optiqcarto_data
+        self._supprimer_origine(app, env)
+        body = _save(env)
+        assert "sync_warning" not in body
+        with app.app_context():
+            assert Entity.query.get(env.origin).optiqcarto_data == avant
+
+    def test_aucun_lien_propage_vers_une_activite_disparue(self, app, env):
+        from Code.models.models import Link
+        _save(env)
+        lid = _liaise(app, env)
+        self._supprimer_origine(app, env)
+        _save(env)
+        with app.app_context():
+            assert Link.query.filter_by(cross_carto_liaison_id=lid).count() == 0

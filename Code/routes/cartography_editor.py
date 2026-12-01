@@ -703,6 +703,11 @@ def _do_sync(entity, diagram, ancien=None):
             CrossCartoLiaison.extco_entity_id == entity.id,
             CrossCartoLiaison.is_active.is_(True)
         ).all()
+        # Une liaison dont l'origine a disparu (base héritée, import Visio qui
+        # supprime sans purger les liaisons) ne doit rien propager : les liens
+        # pointeraient vers une activité inexistante (FK violée en PostgreSQL).
+        liaisons = [l for l in liaisons
+                    if db.session.get(Activities, l.origin_activity_id) is not None]
         if liaisons:
             db.session.flush()  # ensure new links are in DB before propagation
             act_id_to_name = {a.id: a.name for a in shape_to_act.values() if a.id}

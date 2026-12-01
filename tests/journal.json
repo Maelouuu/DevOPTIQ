@@ -2,21 +2,21 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "30/11/2026",
+    "updated_at": "01/12/2026",
     "steps": [
       {
         "id": "coverage",
         "title": "Couverture des pages Flask",
         "status": "in_progress",
         "progress": 99,
-        "note": "Ce run : 213 → 181 lignes manquantes (qualify_outputs, activities_view, bienvenue, gestion_rh, carto_sharing, cartography_editor). Restent app.py, extract_visio, competences, test_panel."
+        "note": "Ce run : 186 → ~170 lignes manquantes (extract_visio, test_panel, app.py, test_models). Le reste est surtout PostgreSQL-only, scripts hors app ou code mort signalé (cartography_editor 539-553, gardes gestion_rh masquées)."
       },
       {
         "id": "green",
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte, y compris sous coverage : 5551 réussis, 43 sautés, 0 échec."
+        "note": "Suite complète verte sous coverage : 5653 réussis, 43 sautés, 0 échec (+4 tests unitaires TestPatch vérifiés à part)."
       },
       {
         "id": "isolation",
@@ -49,6 +49,26 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-01T03:33:19",
+      "date": "01/12/2026 · 03:33",
+      "author": "routine",
+      "title": "Lignes résiduelles et liaison orpheline : 33 tests, 1 patch",
+      "summary": "Suite verte au départ (5624 réussis, 43 sautés, 0 échec) : capacité reportée sur la couverture (186 lignes manquantes → ~170). Cinq nouveaux fichiers (test_180 à test_184) + 2 cas dans test_132. Un vrai bug latent trouvé en couvrant la ligne défensive de la propagation cross-carto, corrigé dans cartography_editor.",
+      "new_tests": 33,
+      "tests_fixed": 1,
+      "patches": 1,
+      "page": "couverture_residuelle",
+      "highlights": [
+        "extract_visio : bloc __main__ exécuté via runpy dans un répertoire jetable — 6 lignes → 0",
+        "test_panel : flux SSE ouvert avant l inscription du run, run sans résultat, synchro auto qui échoue, JSON de patch corrompu — 8 lignes → 0",
+        "app.py : reprises du socle et des périodes au démarrage, session périmée sur une ressource .json (401 JSON)",
+        "BUG (app_bug) : une liaison cross-carto dont l activité d origine a disparu propageait des liens vers une activité inexistante (FK violée en PostgreSQL) — liaisons orphelines désormais écartées",
+        "Constats sans test possible : cartography_editor l.539-553 morte depuis Q02 (new_ar toujours vide) ; gestion_rh l.704-960 masquées par la garde de blueprint _ecriture_reservee_rh",
+        "Suite complète sous coverage : 5653 réussis, 43 sautés, 0 échec"
+      ],
+      "next": "Restent ~170 lignes, surtout PostgreSQL-only (app.py ALTER), scripts morts (base_sql, transfer_db_data, api_rome, Verif_quota) et code mort signalé : proposer leur suppression plutôt que de les tester."
+    },
     {
       "at": "2026-11-30T04:21:22",
       "date": "30/11/2026 · 04:21",
