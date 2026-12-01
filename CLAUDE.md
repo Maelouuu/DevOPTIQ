@@ -14354,10 +14354,47 @@ schéma. Un INSERT en SQL brut doit les écrire lui-même — la leçon est déj
    premier démarrage du service, qui est ce qui crée les tables. Rien à
    renseigner : le compte Kunz se crée ensuite depuis la page Comptes.
 
-ℹ️ La démo Kunz n'apparaîtra dans **OptiqPulse** et dans la page **Courrier** du
-hub qu'à leur PROCHAIN déploiement : les deux composent leur liste de bases à
-partir des services Cloud Run au moment du déploiement, et le service n'existe
-pas encore.
+#### Ce que le hub porte, et les DEUX noms qu'il affichait de travers
+
+Le hub suit Kunz **tout seul**, et c'est vérifié en ligne : la carte de
+l'accueil et la page `/instances` bouclent sur `inventaire.INSTANCES` (chaque
+carte EST le lien vers l'instance, avec sa pastille d'état sondée côté
+serveur), la page **Dépôt & CI** porte la branche, le workflow et les deux
+secrets, et la page **Courrier** a repris la base au déploiement de 16h13 —
+`5 base(s) suivie(s) : Pilote ARaymond, Staging, Production, devoptiq-demo,
+devoptiq-kunz`. L'accent `.acc-kunz` est servi par le `hub.css` déployé.
+
+⚠️ **Mais les deux démonstrations s'affichaient sous leur nom de SERVICE.**
+`LABELS` ne nommait que les trois instances historiques, et
+`LABELS.get(name, name)` retombe sur le nom brut : « devoptiq-demo » et
+« devoptiq-kunz » à côté de « Staging » et « Production ». Le repli est le
+FILET — il fait qu'une branche déployée demain est suivie sans nouveau secret —
+mais ce n'est pas un nom. Les deux y sont désormais.
+⚠️ **La table vit dans DEUX fichiers**, à l'identique (`deploy-hub.yml` et
+`deploy-pulse.yml` partagent la recette). Deux fichiers qu'on retape
+divergent : `test_72::TestLesBasesSuiviesSeNOMMENT` garde l'ÉGALITÉ, et exige
+que **chaque instance de l'inventaire du hub y soit nommée** — le cas mord au
+moment où l'on ajoute une instance, pas le jour où quelqu'un ouvre la page
+Courrier.
+ℹ️ Un accent traverse bien le heredoc `python3 - <<'PY'` du workflow, quelle
+que soit la locale du runner (mesuré sous `LANG=C` et `C.UTF-8`) : Python 3 lit
+sa source en UTF-8. « Démo Kunz » s'écrit donc en clair.
+
+⚠️⚠️ **OptiqPulse, lui, ne suit NI Kunz NI DEMO OPTIQ — et son déclencheur est
+MORT.** `deploy-pulse.yml` se déclenche sur un push de
+**`optiqfluent-beta-test`**, un nom qui n'existe plus sur le dépôt (la branche
+du pilote s'appelle `optiqfluent-staging` — c'est déjà écrit plus haut). Il ne
+part donc plus que *à la main* (`workflow_dispatch`), et son dernier
+déploiement date du **27/08/2026** : sa liste de bases est celle de l'été.
+Deux gestes, et ils se décident : viser `staging` comme le fait
+`deploy-hub.yml` pour `hub/**`, et le relancer une fois. **Non fait** —
+changer quand un service en ligne se redéploie n'est pas une correction de
+libellé.
+
+`test_72` passe à **35 cas** ; **5 défauts remis un par un, 5 cliquets
+tombés** (le hub qui retombe sur le nom de service, pulse de même, les deux
+tables qui divergent, un libellé retouché d'un seul côté, une instance ajoutée
+sans son libellé). Suite complète : **5 748 passés**, 1 sauté.
 
 ### LES OUTILS SONT COMMUNS À L'ENTREPRISE (2026-12-01)
 

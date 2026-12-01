@@ -628,3 +628,56 @@ class TestLesDeuxDemonstrationsSeDeploient:
         css = io.open(_os.path.join(RACINE, "hub", "static", "hub.css"),
                       encoding="utf-8").read()
         assert ".acc-kunz" in css, "accent employé et jamais déclaré"
+
+
+@sans_source
+class TestLesBasesSuiviesSeNOMMENT:
+    """Le hub (page Courrier) et OptiqPulse composent leur liste de bases au
+    DÉPLOIEMENT, à partir de tout service Cloud Run qui porte un
+    `DATABASE_URL`. Le repli sur le nom brut du service est le filet — il fait
+    qu'une branche déployée demain est suivie sans nouveau secret — mais ce
+    n'est pas un nom : relevé le 01/12/2026, les deux démonstrations
+    s'affichaient « devoptiq-demo » et « devoptiq-kunz » à côté de « Staging »
+    et « Production ».
+
+    ⚠️ Et la table vit dans DEUX fichiers, à l'identique. Deux fichiers qu'on
+    retape divergent : on garde donc l'ÉGALITÉ, comme pour les deux semis de
+    démonstration.
+    """
+
+    FICHIERS = ("deploy-hub.yml", "deploy-pulse.yml")
+
+    @staticmethod
+    def _labels(nom):
+        """La table LABELS d'un workflow, {service: libellé}."""
+        bloc = re.search(r"LABELS = \{(.*?)\}", _lire(nom), re.S)
+        assert bloc, "%s ne porte plus de table LABELS" % nom
+        return dict(re.findall(r'"([^"]+)"\s*:\s*"([^"]+)"', bloc.group(1)))
+
+    def test_les_deux_workflows_portent_la_MEME_table(self):
+        a, b = (self._labels(n) for n in self.FICHIERS)
+        assert len(a) >= 3, (
+            "garde-fou de volume : %d libellés lus, le découpage a "
+            "probablement changé" % len(a))
+        assert a == b, (
+            "deploy-hub.yml et deploy-pulse.yml ne nomment plus les mêmes "
+            "bases : une correction portée à l'un ne l'a pas été à l'autre")
+
+    def test_chaque_instance_du_hub_y_est_NOMMEE(self):
+        """⚠️ Ce cas mord au moment où l'on ajoute une instance au hub : sans
+        son libellé, elle s'affichera sous son nom de service Cloud Run sur la
+        page Courrier et dans OptiqPulse, et personne ne le verra avant d'y
+        aller."""
+        inv = io.open(INVENTAIRE, encoding="utf-8").read()
+        services = re.findall(r'"service":\s*"([^"]+)"', inv)
+        attendus = [s for s in services
+                    if s not in ("optiq-hub", "optiq-pulse")]
+        assert len(attendus) >= 4, (
+            "garde-fou de volume : %d services lus dans l'inventaire"
+            % len(attendus))
+        for nom in self.FICHIERS:
+            labels = self._labels(nom)
+            manquants = [s for s in attendus if s not in labels]
+            assert not manquants, (
+                "%s ne nomme pas %s : la base s'affichera sous son nom de "
+                "service" % (nom, ", ".join(manquants)))
