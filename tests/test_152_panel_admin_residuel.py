@@ -214,19 +214,32 @@ class TestCloneEntityCopie:
             assert [(l.role_id, l.status) for l in lignes] == [(role_id, "Garant")]
 
     def test_copie_rattache_role_et_outil_a_la_nouvelle_tache(self, app, client, entites):
+        """⚠️ L'outil est REPRIS, plus recopié : il est commun à l'entreprise
+        (`Code/outils_communs.py`), comme le rôle juste au-dessus. Ce cas
+        cherchait `Tool(entity_id=cible)` — un exemplaire fabriqué dans la
+        cible — et c'est exactement ce qui fabriquait un « SAP » par carto.
+        La nouvelle tâche pointe la MÊME ligne que celle de la source.
+        """
         with app.app_context():
             role_id = _peupler_source(entites["source"], entites["marque"])
+            n_outils = Tool.query.count()
+            source_outil = db.session.execute(task_tools.select().where(
+                task_tools.c.task_id == Task.query.join(Activities).filter(
+                    Activities.entity_id == entites["source"]).one().id
+            )).fetchall()
+            outil_source_id = source_outil[0].tool_id
         _cloner(client, source_id=entites["source"], target_id=entites["cible"])
         with app.app_context():
             act = Activities.query.filter_by(entity_id=entites["cible"]).one()
             tache = Task.query.filter_by(activity_id=act.id).one()
-            outil = Tool.query.filter_by(entity_id=entites["cible"]).one()
             tr = db.session.execute(task_roles.select().where(
                 task_roles.c.task_id == tache.id)).fetchall()
             tt = db.session.execute(task_tools.select().where(
                 task_tools.c.task_id == tache.id)).fetchall()
             assert [(l.role_id, l.status) for l in tr] == [(role_id, "Réalisateur")]
-            assert [l.tool_id for l in tt] == [outil.id]
+            assert [l.tool_id for l in tt] == [outil_source_id]
+            assert Tool.query.count() == n_outils, "la copie a fabriqué un outil"
+            assert Tool.query.filter_by(entity_id=entites["cible"]).count() == 0
 
     def test_copie_rebranche_le_lien_et_sa_performance(self, app, client, entites):
         with app.app_context():
@@ -270,8 +283,15 @@ class TestCloneEntityCopie:
         assert r.status_code == 200
         with app.app_context():
             cible = entites["cible"]
-            for model in (Activities, Role, Tool, Data, Link):
+            for model in (Activities, Role, Data, Link):
                 assert model.query.filter_by(entity_id=cible).count() == 0, model.__name__
+            # ⚠️ L'OUTIL, lui, SURVIT : il est commun à l'entreprise, et
+            # `entity_id` ne dit que la carto d'origine. L'effacer retirerait
+            # du catalogue un outil que d'autres cartos emploient peut-être.
+            assert Tool.query.filter_by(name="vieil outil").count() == 1
+            vieux = Tool.query.filter_by(name="vieil outil").one()
+            db.session.delete(vieux)
+            db.session.commit()
 
     def test_erreur_en_cours_de_copie_est_annulee_et_renvoie_500(self, app, client, entites, monkeypatch):
         with app.app_context():
@@ -280,7 +300,11 @@ class TestCloneEntityCopie:
             db.session.commit()
 
         class _Requete:
-            def filter_by(self, **_):
+            """⚠️ Lève sur TOUT accès, pas seulement sur `filter_by` : la copie
+            reprend désormais les outils par `Tool.query.all()`, et un faux qui
+            ne connaît qu'une méthode n'éprouve plus ce qu'il dit éprouver —
+            c'est le piège déjà payé trois fois sur les faux de synchro."""
+            def __getattr__(self, _nom):
                 raise RuntimeError("panne simulée")
 
         monkeypatch.setattr(Tool, "query", _Requete())

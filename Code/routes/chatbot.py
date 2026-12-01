@@ -235,8 +235,9 @@ def get_activity_context(activity_id):
             'performance': {'name': perf.name} if perf else None,
         })
 
-    # Outils disponibles pour l'entité active
-    available_tools = [t.name for t in Tool.for_active_entity().order_by(Tool.name).all()]
+    # Le catalogue d'outils de l'entreprise — un outil est commun, voir
+    # `Code/outils_communs.py`.
+    available_tools = [t.name for t in Tool.query.order_by(Tool.name).all()]
 
     context = {
         'name': activity.name,
@@ -322,15 +323,12 @@ def inject_tasks():
                 tool_name = tool_name.strip()
                 if not tool_name:
                     continue
-                tool = Tool.query.filter(
-                    Tool.entity_id == entity_id,
-                    db.func.lower(Tool.name) == tool_name.lower(),
-                ).first()
-                if not tool:
-                    tool = Tool(name=tool_name, entity_id=entity_id)
-                    db.session.add(tool)
-                    db.session.flush()
-                if tool not in task.tools:
+                # ⚠️ Dans TOUT le catalogue : un outil est commun à
+                # l'entreprise. Cadré sur la carto, le chatbot fabriquait un
+                # second « SAP » à chaque injection.
+                from Code.outils_communs import outil_par_nom
+                tool = outil_par_nom(tool_name, entity_id=entity_id)
+                if tool is not None and tool not in task.tools:
                     task.tools.append(tool)
 
             # ── Créer la connexion sortante si demandée ───────────

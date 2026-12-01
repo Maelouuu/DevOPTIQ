@@ -376,16 +376,22 @@ class Tool(db.Model):
     description = db.Column(db.Text, nullable=True)
     file_path = db.Column(db.String(512), nullable=True)
 
+    # ⚠️ La contrainte RESTE, et elle n'enforce plus rien : un outil est commun
+    # à l'entreprise depuis que `Code/outils_communs.py` est la seule porte
+    # d'entrée. Elle n'empêche pas deux « SAP » nés dans deux cartos — c'est la
+    # normalisation du module qui décide, et elle est plus stricte qu'un index
+    # unique. Même parti que `Role`, qui a gardé la sienne.
     __table_args__ = (
         db.UniqueConstraint('entity_id', 'name', name='uq_entity_tool_name'),
     )
 
-    @classmethod
-    def for_active_entity(cls):
-        active_entity_id = Entity.get_active_id()
-        if active_entity_id:
-            return cls.query.filter_by(entity_id=active_entity_id)
-        return cls.query.filter(cls.id < 0)
+    # ⚠️⚠️ `for_active_entity` est RETIRÉE, pas laissée morte. Elle cadrait les
+    # outils sur la carto active, ce qui est exactement ce qu'on vient de
+    # retirer : la laisser en place, c'était offrir à la prochaine route un
+    # cadrage silencieux qui recréerait un « SAP » par carto. Son absence lève
+    # maintenant une AttributeError, qui se voit. `Tool.query` lit tout le
+    # catalogue de l'entreprise ; pour n'en montrer qu'une partie à l'écran,
+    # passer par les usages (`task_tools`), jamais par `entity_id`.
 
 
 class Competency(db.Model):

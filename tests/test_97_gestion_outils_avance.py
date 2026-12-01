@@ -175,7 +175,16 @@ class TestListeEtUsages:
         finally:
             _cleanup(app, [tid], [t1, t2])
 
-    def test_liste_exclut_les_outils_d_une_autre_entite(self, auth_client, app, ids):
+    def test_la_liste_porte_les_outils_de_TOUTE_l_entreprise(self, auth_client, app, ids):
+        """⚠️ RENVERSÉ : ce cas affirmait « la liste EXCLUT les outils d'une
+        autre entité ».
+
+        C'était le modèle d'avant, et c'est précisément ce qui a été retiré :
+        un outil appartient à l'entreprise, pas à une carto. Sans cela,
+        renommer « SAP » demandait de le renommer carto par carto et rien ne
+        disait où il servait. Un cas qui affirme une règle remplacée ne garde
+        plus rien ; on l'écrit sur la vérité neuve.
+        """
         from Code.models.models import Entity
         from Code.extensions import db
         with app.app_context():
@@ -186,7 +195,7 @@ class TestListeEtUsages:
         tid = _mk_tool(app, ids, "Outil Autre Entité 97", entity_id=other)
         try:
             noms = [t["name"] for t in auth_client.get(BASE).get_json()]
-            assert "Outil Autre Entité 97" not in noms
+            assert "Outil Autre Entité 97" in noms
         finally:
             _cleanup(app, [tid])
             with app.app_context():
@@ -195,7 +204,14 @@ class TestListeEtUsages:
                     db.session.delete(e)
                     db.session.commit()
 
-    def test_meme_nom_autorise_dans_une_autre_entite(self, auth_client, app, ids):
+    def test_le_meme_nom_est_REFUSE_dans_une_autre_entite(self, auth_client, app, ids):
+        """⚠️ RENVERSÉ aussi : ce cas affirmait « même nom AUTORISÉ dans une
+        autre entité ».
+
+        C'est exactement ce qui fabriquait les douze « SAP » de l'instance
+        pilote. L'unicité est désormais celle de l'ENTREPRISE, et par la
+        normalisation du module : « SAP » et « sap » sont le même outil.
+        """
         from Code.models.models import Entity
         from Code.extensions import db
         with app.app_context():
@@ -205,10 +221,18 @@ class TestListeEtUsages:
             other = e.id
         tid = _mk_tool(app, ids, "Outil Doublon Inter 97", entity_id=other)
         r = _json(auth_client, "post", BASE, {"name": "Outil Doublon Inter 97"})
+        # et la casse ne crée pas une seconde entrée non plus
+        r2 = _json(auth_client, "post", BASE, {"name": "outil doublon INTER 97"})
         try:
-            assert r.status_code == 201
+            assert r.status_code == 409, r.get_data(as_text=True)
+            assert r.get_json().get("code") == "nom_pris"
+            assert r2.status_code == 409
         finally:
-            _cleanup(app, [tid, r.get_json().get("id")] if r.status_code == 201 else [tid])
+            restes = [tid]
+            for rep in (r, r2):
+                if rep.status_code == 201:
+                    restes.append(rep.get_json().get("id"))
+            _cleanup(app, restes)
             with app.app_context():
                 e = db.session.get(Entity, other)
                 if e:

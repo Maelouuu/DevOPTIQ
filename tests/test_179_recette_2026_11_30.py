@@ -710,9 +710,14 @@ class TestLaPageOutilsEstTraduite:
 
     La page entière était en anglais — 834 lignes, aucun catalogue."""
 
+    # ⚠️ Quatre restes trouvés le 01/12 en reprenant ce fichier pour la mise en
+    # commun des outils : ils n'étaient pas dans cette liste, donc le cliquet
+    # ne les voyait pas. Un inventaire ne garde que ce qu'on y écrit.
     ANGLAIS = ("Loading tools", "No tools yet", "Could not load the tool list",
                "No description", "Edit name", "Edit description",
-               "Network error.", "Danger zone", "Select all", "Delete tool")
+               "Network error.", "Danger zone", "Select all", "Delete tool",
+               "Manage / Delete", "This tool is not used in any task",
+               "Usages (", "> Loading")
 
     def test_aucune_chaine_anglaise_ne_reste(self):
         js = _js_nu(_lire("static", "js", "gestion_outils.js"))
@@ -771,15 +776,36 @@ class TestLaPageOutilsEstTraduite:
 
 class TestLaPageOutilsNommeSonEntite:
     """A05 : « L'écran affiche seulement Gestion des outils. Le nom de l'entité
-    active manque au titre, ce qui empêche de vérifier le périmètre. »"""
+    active manque au titre, ce qui empêche de vérifier le périmètre. »
 
-    def test_le_sous_titre_porte_lentite_active(self, app, auth_client, ids):
+    ⚠️ RENVERSÉ depuis que les outils sont COMMUNS à l'entreprise
+    (`Code/outils_communs.py`) : le catalogue n'a plus de périmètre de carto, et
+    nommer l'entité active ferait croire à un cadrage qui n'existe plus. Le
+    reproche, lui, reste traité — l'écran DIT son périmètre, c'est juste que
+    celui-ci a changé. On réécrit le cas sur la vérité neuve plutôt que de le
+    supprimer : supprimé, il ne garderait plus rien non plus.
+    """
+
+    def test_le_sous_titre_dit_que_le_catalogue_est_celui_de_lentreprise(
+            self, app, auth_client, ids):
+        """⚠️ On épingle un FRAGMENT sans apostrophe, et dans les DEUX langues.
+
+        Jinja échappe la valeur rendue (« l'entreprise » devient
+        « l&#39;entreprise »), et la langue de `auth_client` dépend du fichier
+        joué avant — la session est partagée par toute la suite.
+        """
         from Code.models.models import Entity
-        with app.app_context():
-            nom = db.session.get(Entity, ids["entity_id"]).name
         r = auth_client.get("/gestion_outils/")
         assert r.status_code == 200
-        assert nom in r.get_data(as_text=True)
+        page = r.get_data(as_text=True)
+        assert ("un outil vaut pour toutes les cartos" in page
+                or "one tool counts for every map" in page), \
+            "le sous-titre ne dit pas que le catalogue est commun"
+        # et il ne nomme SURTOUT plus une carto : ce serait annoncer un
+        # périmètre que la page n'applique plus.
+        with app.app_context():
+            nom = db.session.get(Entity, ids["entity_id"]).name
+        assert ("%s ·" % nom) not in page
 
 
 class TestLaPieceJointePorteSonNom:

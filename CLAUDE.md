@@ -3120,10 +3120,13 @@ propose que les collaborateurs — voir « La page Comptes refaite » plus bas.
   correspondance (« Adresse » → E-mail) et la confiance. Une IA qui réécrirait
   les lignes pourrait en inventer ; une IA qui désigne des colonnes se vérifie
   d'un coup d'œil.
-- **La portée dépend de la donnée.** Rôles et outils vont dans une, plusieurs
-  ou toutes les cartos, avec le statut « ajouté en partie » quand ils n'en
-  manquent qu'à une partie ; une tâche va dans chaque carto où son activité
-  existe.
+- **La portée dépend de la donnée.** Une tâche va dans chaque carto où son
+  activité existe, avec le statut « ajouté en partie » quand elle n'en manque
+  qu'à une partie.
+  ⚠️ **Rôles et outils sont COMMUNS à l'entreprise** (23/09 et 01/12) : la
+  portée choisie ne change rien pour eux, ils sont créés UNE fois. Le statut
+  « ajouté en partie » ne peut donc plus se produire sur ces deux natures —
+  une ligne manque partout, ou nulle part.
   ⚠️ Seulement les cartos où le compte ÉCRIT (`can_edit`) : un identifiant venu
   du navigateur ne suffit jamais.
 - **Une tâche se rattache à SON activité** : au nom près ou à 90 % de
@@ -4755,10 +4758,13 @@ données importées ne se distinguent plus de celles saisies à la main.
   la moindre erreur. L'attribut s'appelle `data-histo-carto`.
 - **Une ligne par (dépôt, carto, nature)**, réunies par `lot` : c'est ce qui
   permet de dire « le même dépôt a servi à … », qu'on ne peut pas deviner ligne
-  par ligne. ⚠️ Un **rôle** importé dans deux cartos ne laisse qu'UNE trace : un
-  rôle appartient à l'entreprise, créé pour l'une il existe pour les autres —
-  deux traces diraient qu'il a été ajouté deux fois. Un **outil** appartient à
-  sa carto, lui en laisse deux.
+  par ligne. ⚠️ Un **rôle** et un **outil** importés dans deux cartos ne
+  laissent qu'UNE trace : ils appartiennent à l'entreprise, créés pour l'une ils
+  existent pour les autres — deux traces diraient qu'ils ont été ajoutés deux
+  fois. Seule la **tâche** en laisse une par carto ; c'est donc elle, et elle
+  seule, qui porte encore « le même dépôt a servi à … ».
+  ⚠️ Cette ligne disait l'inverse pour l'outil jusqu'au 01/12 (« un outil
+  appartient à sa carto, lui en laisse deux ») : la mise en commun l'a renversée.
 - ⚠️ `detail` porte les **LIBELLÉS**, pas des identifiants : l'historique doit
   rester lisible même si l'objet a été renommé ou supprimé depuis. Plafonné à
   400 entrées par ligne ; au-delà, « et n de plus ».
@@ -14213,6 +14219,226 @@ Temps, le réordonnancement des tâches (cassé de deux façons), et
 `PRAGMA foreign_keys = ON` sur la base de test.
 
 ---
+
+### LES OUTILS SONT COMMUNS À L'ENTREPRISE (2026-12-01)
+
+La question vient du responsable, et elle était exacte : « on travaille dans un
+environnement, mais si on change le nom d'un outil, si on le supprime, est-ce
+que cela impacte tous les environnements ? Par exemple si on change SAP pour
+l'entreprise, comment savoir partout où il est utilisé et comment changer en une
+fois ? Est-ce qu'au niveau du coordinateur c'est faisable ? On se retrouve dans
+la problématique comme pour la RH entre ce qui n'appartient qu'à une entité et
+ce qui est transversal à l'organisation. »
+
+Relevé dans le code avant de répondre : `tools.entity_id` cadrait tout, « SAP »
+existait autant de fois qu'il y avait de cartos qui l'emploient, renommer l'un
+ne renommait pas les autres, et **aucun écran ne savait dire où un outil
+sert** — chaque exemplaire ne connaissait que ses propres tâches. La fenêtre
+d'import les fabriquait d'ailleurs : une liste d'outils importée dans trois
+cartos créait trois lignes.
+
+`Code/outils_communs.py` est désormais la seule porte d'entrée, exactement comme
+`roles_communs.py` depuis le 23/09. ⚠️ **Livré sur `staging` SEULEMENT** : on
+regarde comment cela se passe avant de porter sur DEMO OPTIQ.
+
+#### Pourquoi c'était plus simple que les rôles
+
+Trois raisons, et elles expliquent que le module fasse 180 lignes contre 240 :
+
+1. **un outil n'a qu'UN rattachement** (`task_tools`) là où un rôle en avait
+   sept (titulaires, activités, tâches, accès carto, plans de formation,
+   exigences de domaine, analyses de temps) ;
+2. **la carte ne crée ni ne détruit les outils** — un rôle naît d'une bande,
+   d'où `hors_carte` et la garde « est-il encore utilisé ? » à chaque
+   enregistrement. `_sync_carto_to_db` ne mentionne pas `Tool` une seule fois ;
+3. **aucune notion de titulaire** : rien de personnel à reporter, pas de
+   « lequel garde ses gens ».
+
+⚠️ **Et aucune migration de base.** La contrainte `(entity_id, name)` du modèle
+RESTE : elle n'empêche pas deux « SAP » nés dans deux cartos, elle ne les
+enforce pas non plus. Ce qui rend un outil commun, c'est le passage OBLIGÉ par
+le module — même parti que `Role`, qui a gardé la sienne. La comparaison y est
+d'ailleurs plus stricte qu'un index unique : elle normalise (minuscules, sans
+accents, espaces resserrés). ⚠️ Un tiret n'est PAS un séparateur : « Gabarit-A »
+et « Gabarit A » restent deux outils.
+
+#### ⚠️⚠️ `Tool.for_active_entity` est RETIRÉE, pas laissée morte
+
+`Role.for_active_entity` existe encore et filtre toujours — plus personne ne
+l'appelle, mais elle est là, et c'est un piège : la prochaine route qui s'en
+sert recadre tout en silence. Pour `Tool` elle est **supprimée**, donc son
+emploi lève une `AttributeError`, qui se voit. ℹ️ Celle de `Role` reste à
+retirer, c'est un ménage à part.
+
+Les six appelants passent par le module : la page Outils (liste, création,
+renommage), le panneau d'une tâche (`/tools/add`, `/tools/all`), le chatbot, et
+les deux imports. `test_185` interdit tout `Tool.entity_id ==` dans une
+recherche — il reste légitime pour DIRE la carto d'origine à la création.
+
+#### La contrepartie OBLIGATOIRE : le sélecteur d'une tâche
+
+Servi entier, il montrerait plusieurs centaines de lignes sur une instance à
+vingt cartos, là où il en montrait vingt. **On ne le coupe pas** — ce serait
+revenir à un « SAP » par carto — on MARQUE ce qui sert déjà ici (`/tools/all`
+rend `ici`), et l'écran pose ces outils en tête :
+
+    DÉJÀ DANS CETTE CARTO  2     ← Pied à coulisse, SAP
+    CATALOGUE DE L'ENTREPRISE 12 ← le reste, derrière une recherche
+
+⚠️ Sans cela on livrait au pilote, en plus gros, le reproche qu'il a déjà déposé
+sur les rôles (« Roles are visible for all — only related map roles needs to be
+visible »), et qui est toujours ouvert.
+- ⚠️ Sous **12 outils**, liste à plat et pas de recherche : deux en-têtes
+  au-dessus de huit lignes, c'est plus de titres que de contenu.
+- ⚠️ La recherche **MASQUE**, elle ne re-rend pas (le curseur du champ qu'on
+  tape, et les cases déjà cochées avec lui), elle écoute `input` et pas
+  `change`, et elle ignore les accents (« cle » trouve « Clé dynamométrique »).
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.tool-pick` pose un
+  `display: flex` : `.tool-pick[hidden]` est déclaré à la main. **Dixième fois**
+  que ce piège se présente.
+- ⚠️ Le marquage se fait en **UNE** requête, jamais une par outil : un cliquet
+  compte les requêtes avant et après douze outils de plus, et exige l'égalité.
+
+#### « Comment savoir partout où SAP est utilisé »
+
+La fiche d'un outil liste ses usages — c'est la moitié de la question, et il lui
+manquait la carto. `GET /api/tools` et `GET /api/tools/<id>/usages` la portent
+désormais, et la carte montre **« 2 usages · 2 cartos »**.
+⚠️ Les DEUX routes : la liste alimente les cartes, le détail alimente la fenêtre
+de remplacement et de suppression — c'est là qu'on décide, et une seule des deux
+corrigée laissait muet l'écran où l'on agit.
+⚠️ Une activité sans carto le DIT (pastille neutre) au lieu de disparaître : un
+usage escamoté, c'est un détachement qu'on ne verra pas venir.
+
+#### Le droit, et où il s'arrête exactement
+
+`gere_outils` rejoint le tableau des droits (page Comptes), ouvert par défaut au
+**coordinateur** et à l'administrateur. Il porte sur **renommer, remplacer,
+supprimer** — les trois gestes qui, depuis la mise en commun, agissent sur
+toutes les cartos à la fois.
+
+⚠️⚠️ **CRÉER reste ouvert, et c'est nécessaire** : le palier de soumission EXIGE
+un outil par activité, donc fermer la création le rendrait infranchissable pour
+un champion — le défaut déjà payé le 22/11 sur `/tools/add`. Et l'unicité
+globale fait qu'une création ne peut qu'ajouter un nom qui n'existe pas encore.
+
+⚠️⚠️ **Et le droit ne mord QUE si le nom CHANGE.** Un garde posé sur toute la
+route `PUT` aurait fermé un autre geste : la fiche d'un outil ouverte depuis une
+TÂCHE (`openToolCard`) passe par ce même `PUT` pour y déposer la notice. C'était
+exactement le défaut que cette fiche avait corrigé — « un outil déjà enregistré
+ne pouvait plus jamais recevoir de fichier ». Le nom est l'identité de l'outil
+dans toute l'entreprise ; la notice est du contenu.
+
+ℹ️ Sur une carto COMMUNE, le geste d'un champion part en **proposition** avant
+d'atteindre ce droit (`Code/ecriture.py`), et c'est le coordinateur qui
+l'applique — `_appliquer_gestes` recopie SA session, pas celle de l'auteur. Le
+chemin est donc cohérent de bout en bout, sans blocage.
+
+#### La reprise des doublons d'hier
+
+`fusionner_doublons()` au démarrage, **une seule fois** (marqueur
+`outils_communs` en BASE, pas en mémoire : une instance qui redémarre, se
+duplique ou se redéploie doit lire la même réponse). On garde l'exemplaire le
+plus EMPLOYÉ (à égalité, le plus ancien), on lui reporte les usages des autres,
+et on complète ce qu'il ignorait (description, notice) sans jamais réécrire ce
+qu'il portait.
+⚠️ `task_tools` a pour clé primaire (task_id, tool_id) : une tâche déjà outillée
+par le gardé refuserait la paire. On reporte quand la place est libre, on jette
+la ligne sinon.
+
+⚠️⚠️ **`tools/db/etat_outils.py` dit ce que la reprise VA réunir, en lecture
+seule, et c'est le seul garde-fou qui compte.** Pour les rôles, réunir était
+sans risque : deux « Purchasing » dans deux cartos, c'est le même métier. Pour un
+outil, « Gabarit » ou « Fichier de suivi » peut désigner deux objets sans
+rapport, et la fusion ne se défait pas. L'inventaire affiche donc la
+**description** de chaque exemplaire et signale les groupes dont les
+descriptions diffèrent : ce sont probablement deux outils, à renommer à la main
+AVANT de déployer. Sa normalisation est recopiée du module, et un cliquet
+compare les deux — un inventaire qui diverge montre autre chose que ce qui va se
+passer, et c'est sur lui qu'on s'autorise à livrer.
+
+#### Supprimer une carto n'emporte plus le catalogue
+
+⚠️ `tools.entity_id` est une clé étrangère vers `entities` : un outil qui survit
+à la carto qui l'a vu naître doit la LÂCHER (`entity_id = NULL`), sinon
+PostgreSQL refuse la suppression — et SQLite non, donc aucun test ne le verrait
+au symptôme. On n'efface que les outils nés là et que **plus aucune tâche
+n'emploie** : ceux-là sont du résidu par construction. C'est la garde que les
+rôles ont déjà (`est_utilise`).
+⚠️ `clone_entity` (panel de tests) REPREND les outils au lieu de les recopier, et
+n'efface plus ceux de la cible. Son compte rendu dit combien d'outils la copie a
+repris, pas la taille du catalogue — `len(tool_map)` aurait annoncé tous les
+outils de l'entreprise.
+
+#### Ce que l'import change, et ce qu'il faut savoir
+
+Un outil importé dans trois cartos n'en crée plus qu'UN. Conséquences, toutes
+voulues :
+- le statut « **ajouté en partie** » ne peut plus se produire pour les outils
+  (une ligne manque partout, ou nulle part) — il reste pour les tâches ;
+- un outil importé **ne laisse plus qu'UNE trace** dans l'historique des
+  imports, comme un rôle. ⚠️ Ce fichier affirmait l'inverse (« un outil
+  appartient à sa carto, lui en laisse deux ») : c'est corrigé. La garantie
+  « le même dépôt a servi à … » reste vraie pour la **tâche**, seule nature
+  encore cadrée sur sa carto.
+
+#### Le sous-titre de la page Outils, renversé
+
+⚠️ Il nommait l'ENTITÉ ACTIVE depuis le 30/11 (retour A05 : « rien à l'écran ne
+dit quel périmètre »). Le reproche reste traité — l'écran DIT son périmètre —
+mais celui-ci a changé : « Le catalogue d'outils de l'entreprise : un outil vaut
+pour toutes les cartos. » Nommer une carto ferait croire à un cadrage qui
+n'existe plus. `test_179::TestLaPageOutilsNommeSonEntite` est RÉÉCRIT sur cette
+vérité, pas supprimé.
+
+#### Cinq restes en anglais trouvés en chemin
+
+Sur la page qu'on venait de traduire le 30/11 : « Manage / Delete »,
+« This tool is not used in any task », « Usages (n) », « Loading… »,
+« Loading usages… ». ⚠️ Ils n'étaient pas dans l'inventaire `ANGLAIS` du
+cliquet, donc il ne les voyait pas — **un inventaire ne garde que ce qu'on y
+écrit**. Les cinq sont traduits et l'inventaire les porte.
+
+#### Mesures
+
+`tests/test_185_outils_communs.py` (**38 cas**) ; **23 défauts remis un par un,
+23 cliquets tombés**. Suite complète : **5703 passés**, 1 sauté.
+
+⚠️⚠️ **Deux injections visaient à côté, et la seconde a appris quelque chose.**
+Remplacer `outil_par_nom` par `Tool(...)` dans l'import laissait le cliquet
+VERT — à juste titre : ce n'est pas cette ligne qui empêche le doublon, c'est
+`_existants_par_carto`, qui rend désormais le MÊME ensemble à toutes les cartos.
+Les deux assertions du cliquet gardent donc deux mécanismes différents
+(`crees == 1` la tentative, `count() == 1` la ligne), et il fallait injecter sur
+le bon pour le prouver. *Un cliquet qui passe du premier coup sur le code
+corrigé n'a pas encore prouvé qu'il garde quelque chose.*
+
+Cinq cas d'autres fichiers sont **RÉÉCRITS** sur la vérité neuve, jamais
+supprimés — un cas qui affirme une règle remplacée ne garde plus rien, et le
+supprimer ne garde rien non plus : `test_97` (la liste exclut / porte tout le
+catalogue, le même nom refusé ailleurs), `test_84` (un « SAP » par carto → un
+seul, les deux tâches pointant la même ligne), `test_91` (la trace par carto),
+`test_152` (la copie reprend l'outil), `test_158` (`Tool` sort de la liste des
+modèles cadrés), `test_179` (le sous-titre).
+
+Éprouvé à l'écran sur `tools/devrun_import.py` dans les DEUX langues : « SAP »
+créé dans la carto 1 puis rattaché à une tâche de la carto 2 rend **le même
+identifiant** (c'est toute la mise en commun), la carte affiche « 2 usages ·
+2 cartos », la fenêtre des usages nomme les deux cartos, le sélecteur groupe
+14 outils en « Déjà dans cette carto 2 » / « Catalogue de l'entreprise 12 », la
+recherche ignore les accents, un doublon est refusé en 409 avec sa phrase, et
+sans le droit la carte perd son crayon de nom et son bouton « Gérer / Supprimer »
+pour « Réservé au coordinateur » — les crayons de description et de fichier
+restant, eux, en place. **Zéro fuite française** sur les écrans anglais (241 et
+242 textes relevés, attributs compris).
+
+#### Ce qui reste à faire, et c'est une action de l'utilisateur
+
+⚠️ **Passer `tools/db/etat_outils.py` sur la base avant de porter sur DEMO
+OPTIQ ou sur le pilote**, et regarder les groupes dont les descriptions
+diffèrent. La fusion se joue au premier démarrage et ne se défait pas.
+
+    python tools/db/etat_outils.py --url "postgresql://…"
 
 ## Notes importantes (suite)
 

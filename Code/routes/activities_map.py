@@ -791,7 +791,20 @@ def delete_entity(entity_id):
             for r in Role.query.filter(Role.id.in_(role_ids)).all():
                 if not est_utilise(r) and not est_permanent(r.name):
                     db.session.delete(r)
-        _del(Tool, Tool.id, tool_ids)
+        # ⚠️ L'outil reste : il est commun à l'entreprise, comme le rôle. On
+        # n'efface que ceux qui sont NÉS ici et que plus aucune tâche n'emploie
+        # — ceux-là sont du résidu par construction. Un outil né ici mais
+        # employé ailleurs survit, et son `entity_id` passe à NULL : c'est une
+        # clé étrangère vers une carto qui disparaît, PostgreSQL refuserait la
+        # suppression (SQLite non, donc aucun test ne le verrait).
+        if tool_ids:
+            db.session.flush()
+            from Code.outils_communs import est_utilise as outil_utilise
+            for o in Tool.query.filter(Tool.id.in_(tool_ids)).all():
+                if outil_utilise(o):
+                    o.entity_id = None
+                else:
+                    db.session.delete(o)
         _del(TechnicalDomain, TechnicalDomain.id, dom_ids)
         HscLevelDescriptor.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         CartoCalque.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)

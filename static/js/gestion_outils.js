@@ -14,6 +14,16 @@ function GO_T(cle) {
 }
 function GO_N(cle, n) { return GO_T(cle + (n === 1 ? '_1' : '_n')); }
 
+/* ⚠️ La CARTO de chaque usage. Un outil est COMMUN a l'entreprise
+   (`Code/outils_communs.py`) : « Controler la piece » existe peut-etre dans
+   trois cartos, et sans elle la liste des usages ne dit plus ou l'on agit.
+   C'est la reponse a « comment savoir partout ou SAP est utilise ». */
+function usageCarto(u) {
+  const n = String((u && u.entity_name) || "").trim();
+  return `<span class="usage-carto${n ? "" : " usage-carto--vide"}">${
+    escapeHTML(n || GO_T("js_sans_carto"))}</span>`;
+}
+
 /* ── Références DOM ────────────────────────────────────────── */
 const toolsContainer = document.getElementById("toolsContainer");
 const toast          = document.getElementById("toast");
@@ -184,6 +194,7 @@ function renderTools() {
 
   toolsContainer.innerHTML = "";
 
+  const peutGerer = window.GO_PEUT_GERER !== false;
   toolsCache.forEach(tool => {
     const card  = document.createElement("div");
     card.className   = "tool-card";
@@ -192,6 +203,9 @@ function renderTools() {
     card.dataset.desc = (tool.description || "").toLowerCase();
 
     const count    = tool.usages.length;
+    // Combien de CARTOS cet outil sert-il ? C'est le chiffre qui dit si un
+    // renommage ou une suppression portera au-dela de celle qu'on regarde.
+    const cartos   = new Set(tool.usages.map(u => String(u.entity_id || "0"))).size;
     const desc     = (tool.description || "").trim();
     const filePath = (tool.file_path || "").trim();
     const fileName = (tool.file_name || "").trim() || filePath;
@@ -205,9 +219,9 @@ function renderTools() {
     card.innerHTML = `
       <div class="tool-card__header">
         <span class="tool-card__name" title="${escapeHTML(tool.name)}">${escapeHTML(tool.name)}</span>
-        <button class="icon-btn" data-edit="name" title="${GO_T("js_ed_nom")}">
+        ${peutGerer ? `<button class="icon-btn" data-edit="name" title="${GO_T("js_ed_nom")}">
           <i class="fa-solid fa-pencil"></i>
-        </button>
+        </button>` : ""}
       </div>
 
       <div class="tool-card__desc">
@@ -235,12 +249,16 @@ function renderTools() {
           <i class="fa-solid fa-link" style="font-size:.7rem;"></i>
           ${count} ${GO_N("js_use", count)}
         </button>
+        ${cartos ? `<span class="badge badge-gray" title="${escapeHTML(GO_T("js_commun"))}">
+          <i class="fa-solid fa-sitemap" style="font-size:.7rem;"></i>
+          ${cartos} ${GO_N("js_carto", cartos)}
+        </span>` : ""}
       </div>
 
       <div class="tool-card__actions">
-        <button class="btn btn-danger btn-small" data-action="manage">
-          <i class="fa-solid fa-gear"></i> Manage / Delete
-        </button>
+        ${peutGerer ? `<button class="btn btn-danger btn-small" data-action="manage">
+          <i class="fa-solid fa-gear"></i> ${GO_T("js_gerer")}
+        </button>` : `<span class="tool-card__ro">${GO_T("js_droit_ko")}</span>`}
       </div>
     `;
 
@@ -447,7 +465,7 @@ async function createToolInModal() {
 /* ── Modal USAGES (vue seule) ────────────────────────────── */
 function openUsage(tool) {
   usageModalTitle.innerHTML = `<i class="fa-solid fa-eye"></i> Usages of « ${escapeHTML(tool.name)} »`;
-  usageModalBody.innerHTML  = `<div class="loading-soft"><i class="fa-solid fa-spinner fa-spin"></i> Loading…</div>`;
+  usageModalBody.innerHTML  = `<div class="loading-soft"><i class="fa-solid fa-spinner fa-spin"></i> ${GO_T("js_load")}</div>`;
   toggleModal(usageModal, true);
 
   fetch(`/gestion_outils/api/tools/${tool.id}/usages`)
@@ -458,7 +476,7 @@ function openUsage(tool) {
         usageModalBody.innerHTML = `<div class="empty-soft">${GO_T("js_aucun_usage")}</div>`;
       } else {
         usageModalBody.innerHTML = `<ul class="usage-ul">${
-          usages.map(u => `<li><strong>${escapeHTML(u.activity_name)}</strong> → ${escapeHTML(u.task_name)}</li>`).join("")
+          usages.map(u => `<li>${usageCarto(u)}<strong>${escapeHTML(u.activity_name)}</strong> → ${escapeHTML(u.task_name)}</li>`).join("")
         }</ul>`;
       }
     })
@@ -472,7 +490,7 @@ async function openManage(tool) {
   manageTarget = tool;
   manageModalTitle.innerHTML = `<i class="fa-solid fa-screwdriver-wrench"></i> Manage « ${escapeHTML(tool.name)} »`;
 
-  manageModalBody.innerHTML   = `<div class="loading-soft"><i class="fa-solid fa-spinner fa-spin"></i> Loading usages…</div>`;
+  manageModalBody.innerHTML   = `<div class="loading-soft"><i class="fa-solid fa-spinner fa-spin"></i> ${GO_T("js_load_usages")}</div>`;
   manageModalFooter.innerHTML = `<button class="btn btn-ghost" id="cancelManageBtn0">Cancel</button>`;
   document.getElementById("cancelManageBtn0")?.addEventListener("click", () => toggleModal(manageModal, false));
   toggleModal(manageModal, true);
@@ -503,7 +521,7 @@ function renderManageStep1() {
   if (noUsages) {
     usageSection = `<div class="chk-no-usage">
       <i class="fa-solid fa-circle-check"></i>
-      This tool is not used in any task — direct deletion is possible.
+      ${GO_T("js_sans_usage_long")}
     </div>`;
   } else {
     const items = usages.map(u => `
@@ -511,6 +529,7 @@ function renderManageStep1() {
         <input type="checkbox" class="task-check" value="${u.task_id}">
         <span class="usage-item__icon"><i class="fa-regular fa-circle"></i></span>
         <span class="usage-item__text">
+          ${usageCarto(u)}
           <strong>${escapeHTML(u.activity_name)}</strong>
           <span class="usage-item__sep">›</span>
           ${escapeHTML(u.task_name)}
@@ -573,7 +592,7 @@ function renderManageStep1() {
   manageModalBody.innerHTML = `
     <div class="manage-section">
       <div class="modal-section-title">
-        <i class="fa-solid fa-list-check"></i> Usages (${usages.length})
+        <i class="fa-solid fa-list-check"></i> ${GO_N("js_use", usages.length)} (${usages.length})
         ${noUsages ? "" : `<span class="modal-section-hint">${GO_T("js_cocher")}</span>`}
       </div>
       ${usageSection}
@@ -723,7 +742,7 @@ function showReplaceConfirmation() {
   const selectedUsages  = manageUsages.filter(u => targetIds.includes(u.task_id));
 
   const usageList = selectedUsages.map(u =>
-    `<li><strong>${escapeHTML(u.activity_name)}</strong> → ${escapeHTML(u.task_name)}</li>`
+    `<li>${usageCarto(u)}<strong>${escapeHTML(u.activity_name)}</strong> → ${escapeHTML(u.task_name)}</li>`
   ).join("");
 
   const isAll = targetIds.length === manageUsages.length;
