@@ -9737,6 +9737,117 @@ vérifié dans `time.js`, pas supposé.
 les apostrophes d'un SQL français (`unexpected EOF`). Un fichier qui porte du
 texte français se pose par la Write tool, jamais par un heredoc.
 
+### Report sur le pilote : tout DEMO OPTIQ, et le gel de l'écran Compétences levé (2026-12-01)
+
+Demandé en ces mots : « push sur la branche des indiens **exactement ce qui se
+trouve sur DEMO OPTIQ** (donc pas l'outil de manière global présent uniquement
+sur staging) ». 54 commits de retard rattrapés.
+
+**La recette se simplifie une troisième fois, et elle est maintenant triviale :
+l'arbre de `demo-optiq` À L'IDENTIQUE, et rien d'autre.** Le 17/09 c'était
+« l'arbre de staging + `deploy-beta.yml` » ; le 11/11, « l'arbre de staging »
+seul, ce fichier n'étant plus propre au pilote ; le 16/11, « l'arbre de staging
+moins trois fichiers d'écran ». Ici il n'y a **plus rien à geler**.
+
+⚠️ **DEUX invariants, et le premier est le plus fort** : l'arbre du commit est
+le **MÊME OBJET GIT** que celui de demo-optiq (`8ddb470411` des deux côtés),
+donc `git diff --name-status origin/demo-optiq origin/optiqfluent-staging` ne
+rend **RIEN**. Une égalité de SHA d'arbre ne se discute pas ; une liste de
+fichiers, si.
+
+**Ce qui NE part PAS** : les outils communs à l'entreprise
+(`Code/outils_communs.py`, vérifié **absent** de demo-optiq), restés sur
+staging le temps de les éprouver — et avec eux les cinq autres commits que
+staging porte en plus.
+
+#### ⚠️⚠️ LE GEL DE L'ÉCRAN COMPÉTENCES EST LEVÉ — et c'est une décision
+
+Les trois fichiers d'écran étaient tenus à la version du pilote depuis le
+11/11 : « je voudrais que l'on puisse push tout sauf la page compétences, car
+j'estime qu'elle a encore besoin de travail ». Mesuré avant de pousser —
+`competences_v2.js` **+4 881 / −674**, soit **2 126 → 6 043 lignes** ;
+`competences.css` 4 592 lignes. Le pilote reçoit donc la galerie d'accueil, le
+classeur, la vue d'ensemble, le relief, les deux fenêtres et le plan en page.
+
+**La question a été posée avec la mesure, pas supposée** : les mots de la
+demande la tranchaient (« exactement DEMO OPTIQ »), mais le gel était une
+décision STANDING, écrite deux fois ici, et la lever change 5 500 lignes
+d'écran sur une instance CLIENTE en service. Réponse : oui, tout DEMO OPTIQ —
+la raison du gel est épuisée (une quinzaine de passes relues depuis), et c'est
+l'écran que DEMO OPTIQ montre aux clients.
+
+⚠️ **Les ~302 cas qui sautaient tournent désormais, et il n'y avait RIEN à
+défaire** : la garde de saut des quatre fichiers d'écran est un **PRÉDICAT SUR
+LE FICHIER** (`"renderGalerie" in competences_v2.js`), jamais un drapeau de
+branche. Elle s'est éteinte d'elle-même, comme le 16/11 l'annonçait.
+
+#### ⚠️ 20 fichiers DISPARAISSENT du pilote, et c'est l'intérêt de reporter un ARBRE
+
+C'est le code mort retiré le 25/11 : 11 JS (dont `main copy.js`), 2 CSS, les
+trois blueprints `competences_plan` / `plan_storage` /
+`performance_personnalisee` plus `test.py`, et leurs trois fichiers de tests.
+L'arbre étant remplacé en entier, `Code/app.py` n'enregistre plus ces
+blueprints : **l'ensemble est cohérent par construction**. Une liste de
+fichiers reportés un à un aurait pu laisser un `register_blueprint` sans son
+module — ou l'inverse.
+
+#### ⚠️ La suite N'A PAS été rejouée sur l'arbre du pilote, et c'est délibéré
+
+L'arbre est le **même objet git** que celui de demo-optiq, dont la suite est
+**verte en CI** sur ce commit (`c20394b813`, 2026-12-01T01:58Z, sur staging).
+La rejouer mesurerait la machine, pas l'arbre.
+⚠️ Les reports du 11/11 et du 16/11 la rejouaient parce que leur arbre
+**DIFFÉRAIT** — trois fichiers gelés, donc des gardes de saut à prouver. Le
+« worktree jetable » de ces reports n'était pas un rite : c'était la
+conséquence d'un écart. Pas d'écart, rien à éprouver.
+⚠️ **`tests.yml` ne se déclenche que sur `staging`** : la branche du pilote ne
+passe JAMAIS la suite en CI. C'est ce qui rend la mesure locale nécessaire
+**dès que l'arbre s'écarte**, et inutile quand il ne s'écarte pas.
+
+#### Ce qui a été vérifié AVANT de pousser, et qui n'avait jamais été écrit
+
+Les neuf fichiers de durcissement et de distribution sont **identiques** des
+deux côtés : `Dockerfile`, `.dockerignore`, `gunicorn.conf.py`,
+`license_pubkey.pem`, `requirements.txt`, les trois fichiers de
+`distribution/`, `client-image.yml` — plus `deploy-beta.yml`. **Rien de propre
+au pilote ne vit donc dans le CONTENU d'un fichier partagé**, et il n'y a rien
+à préserver. C'est ce contrôle qui autorise « l'arbre, et rien d'autre » :
+sans lui, on reporte en espérant.
+
+⚠️ Le workflow du pilote déploie avec `--update-env-vars` (additif) : ses
+variables posées à la main sur le service (`DATABASE_URL`, `REQUIRE_LICENSE=0`,
+`PROMPTS_KEY`, `TESTPANEL_ENABLED=1`) sont préservées. Un `--set-env-vars`
+les aurait effacées — c'est la différence déjà écrite entre les deux familles
+de workflow.
+
+#### ⚠️ Vérifié EN LIGNE, pas seulement au vert du workflow
+
+Déploiement vert (14 étapes, révision `optiqfluent-staging-00053-mjh` à 100 %
+du trafic), puis l'instance interrogée pour de vrai : `/health` **200**,
+`competences_v2.js` servi à **311 Ko avec `renderGalerie` ET `cv2-ecran-eval`**
+— là où le 16/11 elle servait 2 126 lignes **sans** ni l'un ni l'autre — et
+`plan_formation.js`, `synth_competences.js`, `menu.css` rendent **404** : les
+fichiers morts sont vraiment partis.
+
+Livré à **01h52, nuit du mardi au mercredi en Inde** : la règle du soir est
+tenue.
+
+#### ⚠️ Un homoglyphe cyrillique, deux fois, dans le même mot
+
+La lettre cyrillique « ie » (`U+0435`) se dessine exactement comme un `e`
+latin. Elle s'était glissée dans le mot « délibéré » — **du message de commit
+d'abord, puis de cette section même**. Invisible à l'œil, et un message de
+commit ne se corrige plus.
+
+Un garde-fou a donc été écrit AVANT de s'en servir
+(`scratchpad/inserer.py` : tout caractère cyrillique ou grec, plus l'espace
+insécable et le tiret insécable, fait échouer l'insertion), et il a mordu au
+premier essai. C'est ce qui a montré la récidive.
+⚠️ **Et ne pas reproduire la forme fautive pour l'illustrer** : on la NOMME.
+Une substitution en bloc sur les octets a d'abord « corrigé » l'exemple
+lui-même, qui ne montrait plus rien. Même leçon que les clés de traduction
+citées en commentaire, et que les chevrons français du standard minimal.
+
 ### Report sur le pilote : la page Temps, sans l'écran Compétences (2026-11-16)
 
 Même recette que le 11/11, et elle se vérifie d'une commande : l'arbre de
