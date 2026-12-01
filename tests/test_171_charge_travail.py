@@ -777,11 +777,20 @@ class TestLEcranVideDuPlanInvite:
         assert 'class="pl-go"' in corps and "data-pl-prop" in corps
         assert "pl-vide-chs" in corps, "de quoi partir doit être sous les yeux"
 
-    def test_une_seule_porte_le_pied_ne_redit_pas_le_bouton(self):
+    def test_une_seule_porte_SUR_UN_ROLE_SANS_ECART(self):
+        """⚠️ RENVERSÉ par la recette du 30/11. La règle était « le pied n'est
+        pas rendu dans cet état » — et elle rendait le retrait de la dernière
+        étape d'un plan IMPOSSIBLE à enregistrer : le plan stocké gardait son
+        étape, qui revenait à la réouverture (COM-02).
+
+        Ce qui reste vrai, et qui est l'intention d'origine : sur un rôle SANS
+        écart, il n'y a rien à proposer ni à enregistrer — l'état vide y reste
+        seul, une seule porte. C'est la CONDITION qu'on garde ici."""
         js = _lire("static/js/competences_v2.js")
         corps = js.split("    if (!p.activites.length || !p.actions.length) {", 1)[1]
         corps = corps.split("\n    }", 1)[0]
-        assert "pied()" not in corps
+        assert "p.activites.length ? pied() : ''" in corps, (
+            "le pied doit rester quand il y a un écart, et disparaître sinon")
 
     def test_l_attente_de_l_IA_montre_le_SQUELETTE_de_la_frise(self):
         """Trois secondes où rien ne bougeait : on cliquait une seconde fois."""

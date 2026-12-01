@@ -27,9 +27,11 @@ from Code.extensions import db
 from Code.ai_key import get_openai_key
 from Code.prompts import get_prompt, prompts_available
 from Code.models.models import (
-    Activities, CartoCalque, CompetencyEvaluation, CrossCartoLiaison,
-    Entity, Link, Role, Task, TimeAnalysis, TimeProjectLine, TimeRoleLine,
-    TimeRoleAnalysis, TimeWeakness, UserRole, activity_roles, task_roles,
+    Activities, ActivityTechnicalDomain, CartoCalque, CompetencyEvaluation,
+    CrossCartoLiaison, Data, Entity, Link, NoteEvaluation, PalierPerformance,
+    ResultCapabilityLink, ResultDiagnostic, Role, RoleActivityDomainRequirement,
+    Task, TimeAnalysis, TimeProjectLine, TimeRoleLine, TimeRoleAnalysis,
+    TimeWeakness, UserRole, activity_roles, task_roles, task_tools,
 )
 
 cartography_editor_bp = Blueprint("cartography_editor", __name__, url_prefix="/cartography")
@@ -311,6 +313,45 @@ def _do_sync(entity, diagram, ancien=None):
             db.session.execute(
                 activity_roles.delete().where(activity_roles.c.activity_id.in_(remove_ids))
             )
+            # ⚠️⚠️ Les associations des TÂCHES de ces activités. La cascade ORM
+            # emporte bien les `Task` (`Activities.tasks`, delete-orphan), mais
+            # `task_roles` n'est déclarée par AUCUNE relation : SQLAlchemy ne
+            # sait pas que ces lignes existent, et PostgreSQL applique la clé
+            # étrangère — la suppression échouait donc, la dérivation ENTIÈRE
+            # était annulée, et la fiche survivait avec son garant, sa tâche,
+            # son outil et son approbateur. C'est le défaut de recette du
+            # 30/11, et son facteur est l'approbateur : un témoin sans ligne
+            # `task_roles` se supprimait très bien.
+            # ⚠️ Invisible pour la suite : SQLite n'applique pas les clés
+            # étrangères. Le cliquet porte donc sur l'INVENTAIRE
+            # (`test_179`), pas sur le comportement.
+            task_ids = [t[0] for t in db.session.execute(
+                db.select(Task.id).where(Task.activity_id.in_(remove_ids))
+            ).all()]
+            if task_ids:
+                db.session.execute(
+                    task_roles.delete().where(task_roles.c.task_id.in_(task_ids)))
+                db.session.execute(
+                    task_tools.delete().where(task_tools.c.task_id.in_(task_ids)))
+            # ⚠️ La chaîne V1.1 — sept tables ajoutées au modèle APRÈS ce bloc,
+            # et la liste est tenue à la main. Leur `activity_id` est NOT NULL :
+            # elles ne peuvent pas survivre à l'activité. Et quatre d'entre
+            # elles portent un `data_id` NOT NULL, donc elles passent AVANT
+            # toute action sur `data`.
+            for modele in (NoteEvaluation, PalierPerformance,
+                           ResultCapabilityLink, ResultDiagnostic,
+                           ActivityTechnicalDomain, RoleActivityDomainRequirement):
+                modele.query.filter(
+                    modele.activity_id.in_(remove_ids)
+                ).delete(synchronize_session=False)
+            # ⚠️ Les sorties MATÉRIALISÉES (une `Data` sans `shape_id`, ancrée
+            # par `producer_activity_id`) se détachent, elles ne s'effacent
+            # pas : la colonne est nullable, et effacer la ligne demanderait de
+            # traiter tout ce qui porte un `data_id`. Une sortie détachée est
+            # sans producteur, donc hors de portée d'`output_ids_en_bloc`.
+            Data.query.filter(
+                Data.producer_activity_id.in_(remove_ids)
+            ).update({Data.producer_activity_id: None}, synchronize_session=False)
             # Supprimer les enregistrements non couverts par le cascade ORM
             CompetencyEvaluation.query.filter(
                 CompetencyEvaluation.activity_id.in_(remove_ids)

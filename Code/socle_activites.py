@@ -79,6 +79,25 @@ EXIGENCES = ("garant", "tache", "outil")
 HORS_CARTO = ("external", "extco")
 
 
+def de_la_carto(q):
+    """Restreint une requête d'activités à celles que cette carto TIENT.
+
+    ⚠️ Une activité `external` / `extco` — la forme HACHURÉE — appartient à
+    une AUTRE carto : elle n'est posée ici que pour montrer d'où vient, ou où
+    va, une donnée. Elle n'aura jamais ici ni tâche, ni garant, ni charge.
+
+    ⚠️ UNE seule implémentation, et elle vit à côté de sa constante. La page
+    Activités, le socle et le tableau de bord de la page Temps la lisent tous
+    les trois : deux filtres finiraient par diverger, et deux écrans diraient
+    alors deux chiffres du même périmètre. C'est ce qui a fait extrapoler
+    3 760 h de trop sur la page Temps (recette du 30/11), là où la page
+    Activités avait déjà la bonne liste.
+    """
+    from Code.models.models import Activities
+    return q.filter(db.or_(Activities.shape_subtype.is_(None),
+                           Activities.shape_subtype.notin_(HORS_CARTO)))
+
+
 # ── Le périmètre et le palier ─────────────────────────────────────────────
 
 def _perimetre(entity):
@@ -92,12 +111,10 @@ def _perimetre(entity):
     from Code.models.models import Activities
     if entity is None:
         return []
-    q = (Activities.query
+    q = (de_la_carto(Activities.query)
          .filter(Activities.entity_id == entity.id,
                  db.or_(Activities.is_result.is_(False),
-                        Activities.is_result.is_(None)),
-                 db.or_(Activities.shape_subtype.is_(None),
-                        Activities.shape_subtype.notin_(HORS_CARTO)))
+                        Activities.is_result.is_(None)))
          .order_by(Activities.name.asc(), Activities.id.asc()))
     return [(a.id, a.name) for a in q.all()]
 

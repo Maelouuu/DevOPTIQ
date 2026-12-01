@@ -13956,6 +13956,262 @@ premier lot, après « charger plus », et par la recherche ; le geste exact du
 signalement rejoué — rôle ajouté, page rechargée, activité retrouvée par la
 recherche, badge là — en français et en anglais, zéro erreur console.
 
+### LA RECETTE DU 30/11 : treize réparations, et une cause commune (2026-12-01)
+
+Rapport de recette fonctionnelle conduit sur DEMO avec le profil
+Coordinateur — le plus rigoureux reçu à ce jour : chaque constat porte sa
+manipulation, l'observé et l'attendu, et ses **contre-essais** valent une
+vraie bissection. Ce sont eux qui ont désigné la cause du défaut principal.
+
+Six points y sont **vérifiés corrigés en service** sur 62 activités métier
+(A04, A07, A08, A09, A11, A12), et **Q02 n'est pas un défaut** : « l'ajout
+d'une activité crée une fiche sans garant » est la décision du 30/11.
+
+#### ⚠️⚠️ La cause commune : `/api/save` annonçait « Enregistré » sur une dérivation ÉCHOUÉE
+
+`api_save` écrit `optiqcarto_data` et commite, puis appelle
+`_sync_carto_to_db` **dans un `try/except` qui avale tout** — et répondait
+`ok: true` quand la dérivation tombait, avec l'exception en `sync_warning`.
+L'éditeur affichait la pastille de succès et ne montrait l'erreur qu'en
+**toast 1,6 s plus tard**.
+
+Conséquence : **toute défaillance de dérivation devenait une divergence
+silencieuse entre le dessin et les données** — et c'est exactement ce que la
+recette a décrit sous deux noms. « Le renommage ne prend qu'à la seconde
+sauvegarde » (A13) et « la fiche d'une activité supprimée reste
+consultable » sont le MÊME défaut vu de deux côtés.
+
+L'échec retire donc la pastille et le message est **persistant** (clic pour
+fermer) : 2,2 secondes suffisent pour « carto enregistrée », pas pour « vos
+fiches n'ont pas suivi ». Le détail technique part en console.
+- ⚠️ **`showToast` n'accepte qu'une durée NUMÉRIQUE** : un appel historique
+  passait `'warn'` en second argument, que la fonction ignorait. Pris pour une
+  durée, `setTimeout(…, 'warn')` vaut zéro et le message disparaîtrait
+  aussitôt.
+- ⚠️ **Et on ne propose plus le report dans les calques** sur un échec : il y
+  a d'abord un problème à regarder, et une modale par-dessus l'alerte la
+  masquerait.
+
+#### ⚠️⚠️ HUIT clés étrangères n'étaient pas nettoyées — invisible sur SQLite
+
+Ce qui faisait tomber la dérivation. Le bloc de suppression de `_do_sync`
+nettoyait dix tables à la main, et il en manquait huit :
+
+| non couverte | ce qu'elle porte |
+|---|---|
+| `task_roles.task_id` | **le réalisateur, l'approbateur** d'une tâche |
+| `data.producer_activity_id` | les sorties matérialisées |
+| `notes_evaluation.activity_id` | le registre des notes |
+| `paliers_performance.activity_id` | les marches de performance |
+| `result_capability_links.activity_id` | les capacités liées aux résultats |
+| `result_diagnostics.activity_id` | les diagnostics d'écart |
+| `activity_technical_domains.activity_id` | la technicité |
+| `role_activity_domain_requirements.activity_id` | les exigences de domaine |
+
+⚠️ **`task_roles` n'est déclarée par AUCUNE relation** : SQLAlchemy ne sait
+pas que ces lignes existent (`Task.tools` déclare `secondary=task_tools`, donc
+les outils, lui, sont emportés). Les **sept autres ont été ajoutées au modèle
+APRÈS** l'écriture de ce bloc — toute la chaîne V1.1 — et la liste est tenue à
+la main.
+
+Sur PostgreSQL chacune est une violation de clé étrangère qui **avorte TOUTE
+la dérivation** ; sur SQLite rien ne lève, donc **aucun des 5 664 tests ne
+pouvait le voir**. Famille connue : « ce que SQLite accepte et que PostgreSQL
+refuse », après `BOOLEAN DEFAULT 0` et `softskills.niveau`.
+
+Et cela colle aux contre-essais du rapport ligne pour ligne : le témoin avec
+un **approbateur** survit entier, celui qui n'en a pas se supprime très bien,
+et une seconde sauvegarde ne change rien. Le rapport écrit « L'influence de
+chacun de ces facteurs reste à isoler » : ni l'entité commune, ni le
+renommage — **l'approbateur**.
+
+- ⚠️ **ORDRE** : quatre de ces tables portent un `data_id` **NOT NULL**, donc
+  elles partent AVANT toute action sur `data`.
+- ⚠️ **La sortie matérialisée se DÉTACHE, elle ne s'efface pas** : la colonne
+  est nullable, et effacer la ligne demanderait de traiter tout ce qui porte
+  un `data_id`. Une sortie sans producteur est hors de portée
+  d'`output_ids_en_bloc`.
+- ⚠️ `activities_map.delete_entity` portait **déjà** la liste de référence
+  complète (`_adel(task_roles, …)`) : le modèle du correctif était dans le
+  dépôt.
+- ⚠️ **Le cliquet porte sur ce qui se voit des DEUX côtés** — les lignes
+  orphelines SURVIVENT, et ça, SQLite le montre — **plus un inventaire sur
+  `db.metadata`** qui attrape la NEUVIÈME table ajoutée demain. Ni l'un ni
+  l'autre ne lit de source : les deux tournent dans l'arbre d'image.
+
+#### Le diagnostic carto connaît les groupes — le jumeau d'A09
+
+« Deux activités reliées au travers d'un groupe sont signalées sans
+connexion », alors que leurs fiches portent bien la donnée entrante.
+`runCartoCheck` ne retenait que `c.fromId` / `c.toId`, qui peuvent être l'id
+d'un **GROUPE** — son cadre expose quatre poignées de connexion. C'est
+l'angle mort exact que le correctif A09 a fermé **côté serveur** le 30/11 :
+le serveur savait, l'éditeur non.
+⚠️ Même règle que `_bouts`, **piles comprises** : `_do_sync` lit
+`diagram.groups` sans filtrer `isPile`, et deux règles finiraient par dire
+deux choses de la même flèche.
+
+#### ⚠️⚠️ L'export PDF était mort : l'iframe était insérée AVANT `srcdoc`
+
+« Deux essais affichent Erreur de rendu SVG. Aucun fichier PDF et aucun
+dialogue d'impression. L'export SVG de la même carte aboutit. » Les deux
+fonctions construisent le **MÊME document** (mêmes bornes, mêmes `defs`, même
+légende) : le défaut était dans le canal.
+
+Insérer une iframe sans `src` crée un `about:blank` qui **ÉMET un événement
+`load`** : avec `{ once: true }`, c'est lui qui consommait l'écouteur. Il n'y
+avait alors aucun `<img>` dans ce document vide, le message partait, et le
+vrai document se chargeait sans que personne n'écoute.
+`srcdoc` se pose donc **avant** l'insertion ; l'écouteur n'est plus à usage
+unique (un document sans `img` est l'`about:blank` initial, **pas une
+erreur**) ; et un filet de 8 s dit le silence, parce qu'un bouton muet est
+pire qu'un message.
+
+#### Page Temps : trois chiffres faux, trois causes distinctes
+
+**TEM-03 — le tableau ADDITIONNAIT deux mesures annuelles de mois
+différents.** Reproduit au chiffre près : 1 h/an en octobre + 2 h/an en
+novembre donnaient **3 h, « 1 sur 6 », 15 h extrapolées, 18 h au total**.
+Deux analyses de la même activité sur deux mois sont deux **TENTATIVES**, pas
+deux charges — c'est la règle que `charge_travail._mesures` applique déjà aux
+rôles, et elle manquait aux activités.
+⚠️ La plus récente l'emporte : la **PÉRIODE** d'abord, l'identifiant ensuite.
+Une période NULLE (les lignes d'avant la colonne, que `reprendre_periodes` ne
+peut pas dater faute de `created_at`) est donc la plus ancienne — c'est juste,
+on ne sait pas de quel mois elle parle.
+⚠️ **La LISTE les montre toutes** (il faut pouvoir rouvrir une analyse) avec
+une pastille « remplacée » : deux lignes de 1 h et 2 h sous un total de 2 h se
+lisent comme une erreur de calcul.
+ℹ️ Le commentaire du code, trois lignes plus bas, disait déjà « une même
+activité peut en porter plusieurs » : le cas était connu **pour la moyenne**
+et pas pour la somme.
+
+**TEM-02 — les activités HACHURÉES entraient dans l'extrapolation.** +3 760 h
+(+40 %), 29 activités comptées contre 21 dans la liste. Le filtre existait
+déjà (page Activités, 30/11) ; il vit maintenant **à côté de sa constante**
+(`socle_activites.de_la_carto`) et ses trois lecteurs s'y réfèrent — la page
+Activités, le socle et le tableau de bord Temps. Deux filtres finiraient par
+donner deux chiffres du même périmètre.
+
+**TEM-01 — « Par occurrence » affichait la charge de la PÉRIODE.** 30 min à
+deux faisait lire 2 h à fréquence 2 et 1 h à fréquence 1, pour une occurrence
+qui vaut 1 h dans les deux cas. Le total annuel était juste, et le reste.
+ℹ️ `par_periode_min`, côté serveur, n'est lu par AUCUN client : seul le KPI
+vivant était concerné.
+
+**Et l'aide ne parle plus d'un bouton RETIRÉ** : « lancez Calculer » datait
+d'avant le 13/10, l'écran recalcule pendant la saisie. Dérive de
+documentation laissée par notre propre changement.
+
+#### Compétences
+
+**COM-01 — « null % »** était **UNE** expression non gardée
+(`competences_v2.js`), quand ses trois voisines l'étaient.
+⚠️ L'autre moitié du constat — « 3 activités, 0 sorties, 3 sans sortie » — est
+**structurelle et NON corrigée** : `get_activity_outputs` ÉCRIT (il
+matérialise les connexions sortantes), donc les écrans de lecture ne
+l'appellent jamais et les sorties n'existent pas avant qu'on ait ouvert une
+activité. C'est un arbitrage, rendu à part.
+
+**COM-02 — l'état vide du plan ne rendait pas son pied**, donc pas
+« Enregistrer » : un plan vidé de sa dernière étape ne pouvait **JAMAIS** être
+enregistré, et l'étape revenait à la réouverture. Le pied reste dès qu'il y a
+un écart à combler ; sur un rôle **sans** écart il n'y a rien à proposer, il
+reste seul.
+⚠️ Et **enregistrer un plan vide le SUPPRIME** : un plan sans étape n'est pas
+un plan, l'écran dit déjà « Pas encore de plan », et la route `DELETE`
+existait. Son libellé le dit (« Enregistrer le retrait »).
+⚠️ `state.plan.stocke` vient de `d.updated_at` : c'est ce qui distingue
+« aucun plan n'a jamais existé » de « je viens d'en retirer la dernière
+étape » — deux états que l'écran vide affichait de la même façon.
+
+#### Les libellés qui mentaient
+
+⚠️⚠️ **A02 n'était PAS un défaut, et il ne faut pas le « corriger ».**
+« Ouverte à tous » dit VRAI : `can_read` rend la main dès qu'aucun rôle n'est
+coché (`if not autorises: return True`), **quels que soient les paliers** — les
+statuts n'OUVRENT qu'en plus, ils ne restreignent jamais. La règle n'a donc pas
+bougé ; ce qui manquait, c'est le POURQUOI, et il est maintenant dans
+l'info-bulle du drapeau. Faire restreindre les statuts est un changement de
+sémantique d'accès, pas une réparation.
+
+⚠️ **RH-01 — l'annulation ENREGISTRAIT.** `Escape` appelle `finir(false)`, qui
+termine par `rendreBandeau()`, ce qui reconstruit la barre et **DÉTACHE le
+champ** — donc déclenche un `blur`, donc `finir(true)`. Et `Entrée` envoyait
+la requête **deux fois** par le même chemin. Un drapeau, et `finir` ne tourne
+qu'une fois.
+
+**A05** — le sous-titre de la page Outils **NOMME l'entité active** : les
+outils sont par entité (`Tool.for_active_entity`) et rien à l'écran ne disait
+laquelle. Aucune autre page ne le fait, donc on ajoute l'information au
+sous-titre existant plutôt qu'une convention nouvelle.
+
+**A06/A10 — la page Outils était ENTIÈREMENT en anglais** (834 lignes, aucun
+catalogue) : **44 clés × 2 langues** sous le préfixe `tools.js_*`, injectées
+par le gabarit en `window.GO_I18N`, et un accesseur `GO_T` qui rend la **CLÉ**
+quand elle manque — jamais un repli en dur, c'est exactement ce qui a laissé
+cette page en anglais.
+⚠️ Déclaré avec `function`, jamais `const` : `file-picker.js` partage cette
+portée globale, et un `const` répété lèverait une SyntaxError qui couperait
+tout le script.
+⚠️ Au passage, ce JS **ÉCRASAIT `tools.count_label`**, pourtant traduit par le
+gabarit, avec un « tool/tools » en dur.
+ℹ️ « Choose File » n'en fait pas partie : c'est le libellé **natif du
+navigateur**, qui suit la locale du navigateur et non celle de l'app.
+
+**La pièce jointe porte son NOM** : la fiche n'affichait que le chemin
+(« Ouvrir : /utils/file/1 »), qui ne dit rien de ce qu'on va ouvrir — le nom
+d'origine vit dans `FileBlob.filename`. `file_name` est résolu en **UNE
+requête** pour tous les outils, jamais une par fiche.
+
+**Proposer Compétences** — la route porte **déjà** son motif (« Clé IA non
+renseignée. », reconnu par `optiqAiCheck`) mais en **500**, et le client jetait
+sur `!response.ok` avant de l'avoir lu : l'utilisateur récoltait « voir
+console », là où les trois autres assistants disent clairement que la clé
+manque. Un utilisateur métier n'a pas de console. On lit donc le corps même
+sur un refus — sans toucher au contrat de la route, que `test_30` épingle.
+
+#### ⚠️ Deux cliquets EXISTANTS réécrits, pas supprimés
+
+Un cas qui affirme une règle remplacée ne garde plus rien ; le supprimer ne
+garde rien non plus.
+- `test_171::test_une_seule_porte…` affirmait « le pied n'est pas rendu dans
+  l'état vide » — c'est ce qui rendait COM-02 insoluble. Il garde désormais la
+  CONDITION : le pied reste s'il y a un écart, et disparaît sinon.
+- `test_177::test_la_regle_est_celle_du_socle…` cherchait `HORS_CARTO` dans
+  `activities_view.py` ; le filtre a déménagé. Il compare maintenant le SQL
+  des deux chemins.
+  ⚠️⚠️ **Et il est resté VERT à la première vérification** : `str(query)`
+  laisse la liste `IN` sous forme de **paramètre**, si bien que
+  `('external',)` et `('external', 'extco')` rendent EXACTEMENT la même
+  chaîne. Il faut `compile(compile_kwargs={"literal_binds": True})` — sinon
+  une seconde liste incomplète passe. *Une assertion sur le SQL d'une requête
+  doit rendre les valeurs littérales.*
+
+#### Mesures
+
+`tests/test_179_recette_2026_11_30.py` (**48 cas**) ; **28 défauts remis un
+par un, 28 cliquets tombés**. `editor.js` resynchronisé dans le dépôt
+OptiqCarto (écart 0). Page Outils rendue dans les DEUX langues, 44 clés, zéro
+clé brute, entité et pièce jointe nommées.
+
+⚠️ **Trois pièges rencontrés, tous déjà connus :**
+- une substitution en bloc sur une ligne qui porte la CLÉ **et** sa valeur
+  atteint les deux : mon helper d'accents a accentué un nom de clé
+  (`time.tm_remplacee` → `tm_remplacée`). *Une table de substitution se
+  restreint aux valeurs.*
+- lire `.id` sur une instance **détachée** lève : un teardown capture les
+  identifiants DANS le contexte ;
+- un paragraphe ajouté après le `"""` de fermeture sort de la docstring :
+  `SyntaxError: invalid character '⚠'`.
+
+**Reste à décider** — dix points, chacun avec sa recommandation, dans la note
+de session `recette_2026-11-30_decisions.md` : la matérialisation des sorties
+(COM-01a), l'import de paquet `.optiqcarto` orphelin, le repli HSC pré-coché,
+l'export depuis un calque actif, les activités « Résultat » dans le périmètre
+Temps, le réordonnancement des tâches (cassé de deux façons), et
+`PRAGMA foreign_keys = ON` sur la base de test.
+
 ---
 
 ## Notes importantes (suite)

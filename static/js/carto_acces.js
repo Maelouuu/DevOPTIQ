@@ -65,9 +65,18 @@
      aussi le « tout cocher » de chaque colonne. */
   function enTete() {
     const cols = D.cartos.map(c => {
+      // ⚠️ « Ouverte à tous » dit VRAI — `can_read` rend la main dès qu'aucun
+      // rôle n'est coché — mais pas POURQUOI, et c'est ce qui a fait croire en
+      // recette que décocher un palier restreignait la carto. Les paliers
+      // n'OUVRENT qu'en plus : les décocher ne ferme rien tant que la liste
+      // des rôles est vide. L'info-bulle le dit (c'est la convention de ce
+      // fichier, qui s'en sert déjà pour les compteurs de bande).
       const etat = !c.commune
         ? `<em class="est-privee">${esc(L('privee'))}</em>`
-        : (c.ouverte_a_tous ? `<em class="est-ouverte">${esc(L('ouverte'))}</em>` : '');
+        : (c.ouverte_a_tous
+           ? `<em class="est-ouverte" title="${esc(L('ouverte_pourquoi'))}">${
+                esc(L('ouverte'))}</em>`
+           : '');
       return `<th scope="col"><span>${esc(c.name)}</span>${etat}</th>`;
     }).join('');
     return `<thead><tr><td class="cacc-coin">${esc(L('qui'))}</td>${cols}</tr></thead>`;

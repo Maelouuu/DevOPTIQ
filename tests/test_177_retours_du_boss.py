@@ -199,10 +199,31 @@ class TestUneActiviteHachureeNEstPasDeCetteCarto:
 
     def test_la_regle_est_celle_du_socle_et_pas_une_seconde_liste(self):
         """⚠️ Deux listes de sous-types finiraient par diverger, et l'écran
-        dirait alors autre chose que le palier."""
-        vue = _lire(RACINE, "Code", "routes", "activities_view.py")
-        assert "HORS_CARTO" in vue, (
-            "les sous-types sont réécrits au lieu d'être repris du socle")
+        dirait alors autre chose que le palier — ou que la page Temps, qui s'y
+        réfère depuis la recette du 30/11.
+
+        Le filtre a quitté la page Activités pour vivre à côté de sa constante
+        (`socle_activites.de_la_carto`) : on vérifie donc l'INVARIANT — les
+        deux chemins produisent le même SQL — au lieu d'un nom de constante
+        dans un fichier. C'est un contrôle plus fort, et il ne lit aucune
+        source, donc il tourne aussi dans l'arbre d'image.
+
+        ⚠️ Avec `literal_binds` : `str(query)` laisse la liste `IN` sous forme
+        de paramètre, si bien que `('external',)` et `('external', 'extco')`
+        rendent EXACTEMENT la même chaîne — le contrôle restait vert sur une
+        seconde liste incomplète (vérifié)."""
+        from Code.models.models import Activities
+        from Code.routes.activities_view import _de_la_carto
+        from Code.socle_activites import de_la_carto
+
+        def sql(q):
+            return str(q.statement.compile(compile_kwargs={"literal_binds": True}))
+
+        a, b = sql(_de_la_carto(Activities.query)), sql(de_la_carto(Activities.query))
+        assert a == b, (
+            "les sous-types sont réécrits au lieu d'être repris du socle\n%s\n%s" % (a, b))
+        for sous_type in ("external", "extco"):
+            assert "'%s'" % sous_type in a, "%s manque au filtre" % sous_type
 
 
 # ─────────────────────────────────────────────────────────────────────────────

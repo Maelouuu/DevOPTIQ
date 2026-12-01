@@ -865,12 +865,17 @@
   function majApercuActivite() { majResultatActivite(); }
 
   /* Le total par occurrence ne dit pas grand-chose seul : une demi-heure
-     par jour et une demi-heure par an s'affichaient pareil. */
+     par jour et une demi-heure par an s'affichaient pareil.
+     ⚠️⚠️ UNE OCCURRENCE NE COMPTE PAS LA FRÉQUENCE. Le chiffre affiché sous
+     « Par occurrence » valait durée × fréquence × personnes, donc la charge de
+     la PÉRIODE : 30 min à deux faisait lire 2 h à fréquence 2 et 1 h à
+     fréquence 1, pour une occurrence qui vaut 1 h dans les deux cas. La
+     fréquence a sa place dans l'annuel, qui était déjà juste — et le reste. */
   function majResultatActivite() {
     const parOcc = toMinutes(n('#act-duration'), v('#act-duration-unit'))
-                 * parseInt(v('#act-frequency') || '1', 10)
                  * parseInt(v('#act-people') || '1', 10);
-    const an = annuelMinutes(parOcc, v('#act-recurrence'));
+    const parPeriode = parOcc * parseInt(v('#act-frequency') || '1', 10);
+    const an = annuelMinutes(parPeriode, v('#act-recurrence'));
     updateKpi('act-total', fmtH(parOcc));
     updateKpi('tm-act-an', fmtH(an));
     updateKpi('tm-act-mois', fmtH(an / 12));
@@ -1642,9 +1647,14 @@
       projet: (d.projets || []).map(p => ({
         id: p.id, nom: p.nom || tl('tab_project', 'Projet'),
         chips: [moisCourt(p.periode), acts(p.n_activites)], val: fmtH(p.charge_min) })),
+      // ⚠️ Deux analyses de la même activité sur deux mois sont deux
+      // TENTATIVES : seule la plus récente pèse dans la charge. La pastille le
+      // DIT, sinon deux lignes de 1 h et 2 h sous un total de 2 h se lisent
+      // comme une erreur de calcul.
       activite: (d.par_activite || []).map(a => ({
         id: a.id, nom: a.activite,
-        chips: [moisCourt(a.periode), a.recurrence, '× ' + a.frequence],
+        chips: [moisCourt(a.periode), a.recurrence, '× ' + a.frequence,
+                a.comptee === false ? tl('tm_remplacee', '') : ''],
         val: fmtH(a.annuel_min) })),
       // ⚠️ Une analyse générique n'a pas de mois : sa pastille le DIT, au
       // lieu de laisser un trou là où les autres portent « nov. ».

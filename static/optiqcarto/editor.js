@@ -4671,9 +4671,15 @@ function exportPDF() {
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
 
+  // ⚠️ Pas de `{ once: true }` : un document SANS `<img>` est le `about:blank`
+  // initial de l'iframe, pas une erreur — on l'ignore et on attend le vrai.
+  // Un écouteur à usage unique s'y laissait consommer.
+  let imprime = false;
   frame.addEventListener('load', () => {
+    if (imprime) return;
     const img = frame.contentDocument && frame.contentDocument.querySelector('img');
-    if (!img) { showToast(_L('editor.print_error')); return; }
+    if (!img) return;
+    imprime = true;
     const launch = () => {
       frame.contentWindow.focus();
       frame.contentWindow.print();
@@ -4682,9 +4688,19 @@ function exportPDF() {
     if (img.complete) { launch(); return; }
     img.onload  = launch;
     img.onerror = () => showToast(_L('editor.print_error'));
-  }, { once: true });
+  });
+  // ⚠️ Et un filet : si rien n'est venu, on le DIT. Se taire laisserait
+  // l'utilisateur devant un bouton qui ne fait rien.
+  setTimeout(() => { if (!imprime) showToast(_L('editor.print_error')); }, 8000);
 
-  document.body.appendChild(frame);
+  // ⚠️⚠️ `srcdoc` SE POSE AVANT L'INSERTION. Insérer une iframe sans `src` crée
+  // un document `about:blank` qui ÉMET un événement `load` : avec
+  // `{ once: true }`, c'est lui qui consommait l'écouteur ci-dessus. Il n'y
+  // avait alors aucun `<img>` dans ce document vide, le message « Erreur de
+  // rendu SVG » partait, et le vrai document se chargeait sans que personne
+  // n'écoute — d'où un export PDF qui échouait toujours, sans jamais ouvrir
+  // le dialogue d'impression. Le document, lui, est bon : l'export SVG
+  // construit exactement le même et aboutit.
   frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Optiq Map — Export PDF</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -4698,6 +4714,7 @@ function exportPDF() {
 </style></head><body>
 <img src="data:image/svg+xml;charset=utf-8,${encoded}">
 </body></html>`;
+  document.body.appendChild(frame);
 }
 
 /* ══════════════════════════════════════════════════
@@ -4836,8 +4853,23 @@ async function saveJSON() {
     if (data.ok) {
       isDirty = false;
       clearTimeout(_autoSaveTimerId);
+      // ⚠️⚠️ UNE DÉRIVATION ÉCHOUÉE NE S'ANNONCE PAS « Enregistré ». Le serveur
+      // écrit le diagramme puis dérive les fiches dans un second temps : quand
+      // la dérivation tombe, le dessin est bien sauvé mais les activités, les
+      // garants et les liens ne suivent pas. On affichait pourtant la pastille
+      // de succès, et le message n'arrivait qu'en toast 1,6 s plus tard — donc
+      // la divergence entre la carte et les données passait inaperçue. C'est
+      // ce qui a fait croire, en recette, qu'un renommage « ne prenait qu'à la
+      // seconde sauvegarde » et qu'une activité supprimée « restait ».
+      // ⚠️ Et on ne propose PAS le report dans les calques : il y a d'abord un
+      // problème à regarder, et une modale par-dessus l'alerte la masquerait.
+      if (data.sync_warning) {
+        _hideSavePopup();
+        showToast(_L('editor.sync_echec'), 0);
+        console.error('[carto] dérivation échouée :', data.sync_warning);
+        return true;
+      }
       _showSavePopup('done');
-      if (data.sync_warning) setTimeout(() => showToast(_L('editor.toast.sync_error') + data.sync_warning, 'warn'), 1600);
       // After saving Master, offer to propagate to other calques
       _offerMasterPropagation(apiBase);
       return true;
@@ -6058,12 +6090,24 @@ function renderBandsList() {
    TOAST
    ══════════════════════════════════════════════════ */
 
-function showToast(msg) {
+function showToast(msg, duree) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(t._tid);
-  t._tid = setTimeout(() => t.classList.remove('show'), 2200);
+  // ⚠️ `duree === 0` tient le message jusqu'au clic : 2,2 secondes suffisent
+  // pour « carto enregistrée », pas pour « vos fiches n'ont pas suivi ».
+  // ⚠️ Et on n'accepte que des NOMBRES : un appel historique passait `'warn'`
+  // en second argument, que cette fonction ignorait. Pris pour une durée,
+  // `setTimeout(…, 'warn')` vaut zéro et le message disparaîtrait aussitôt.
+  const ms = (typeof duree === 'number' && duree >= 0) ? duree : 2200;
+  if (ms === 0) {
+    t.style.cursor = 'pointer';
+    t.onclick = () => { t.classList.remove('show'); t.onclick = null; };
+    return;
+  }
+  t.onclick = null;
+  t._tid = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 /* ══════════════════════════════════════════════════
@@ -6469,8 +6513,26 @@ function runCartoCheck() {
 
   const issues = [];
 
+  // ⚠️⚠️ Un bout de flèche peut viser un GROUPE, pas une forme : le cadre d'un
+  // groupe expose quatre poignées de connexion. Une activité atteinte
+  // seulement par ce cadre n'était dans aucun `connectedIds` et sortait donc
+  // « sans connexion » — alors que sa fiche porte bien la donnée entrante.
+  // C'est l'angle mort exact que le correctif A09 a fermé côté serveur
+  // (`_bouts` dans `_do_sync`) : le serveur sait, l'éditeur ne savait pas.
+  // ⚠️ Les piles sont des groupes comme les autres ici : `_do_sync` lit
+  // `diagram.groups` sans filtrer `isPile`, et deux règles finiraient par
+  // dire deux choses de la même flèche.
+  const membresDuGroupe = new Map();
+  for (const g of (state.groups || [])) {
+    if (g && g.id != null) membresDuGroupe.set(g.id, g.shapeIds || []);
+  }
   const connectedIds = new Set();
-  state.connections.forEach(c => { connectedIds.add(c.fromId); connectedIds.add(c.toId); });
+  const brancher = (sid) => {
+    if (sid == null) return;
+    connectedIds.add(sid);
+    for (const membre of (membresDuGroupe.get(sid) || [])) connectedIds.add(membre);
+  };
+  state.connections.forEach(c => { brancher(c.fromId); brancher(c.toId); });
 
   const activityShapes = state.shapes.filter(s => s.type === 'process' || s.type === 'special');
   const activityLabelsLower = new Set(

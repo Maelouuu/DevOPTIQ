@@ -439,6 +439,7 @@
       plan_gen_l: "L'IA lit les écarts de ce rôle et bâtit un parcours…",
       plan_propose: 'Proposer un plan', plan_repropose: 'Proposer à nouveau',
       plan_save: 'Enregistrer le plan', plan_saved: 'Plan enregistré',
+      plan_vider: 'Enregistrer le retrait', plan_vide_ok: 'Plan retiré',
       plan_hours_week: 'Heures par semaine', plan_weeks: 'Durée visée',
       plan_week_unit: 'sem.', plan_h: 'h',
       plan_ok: 'Le plan tient dans [[s]] semaines à [[h]] h par semaine.',
@@ -869,6 +870,7 @@
       plan_gen_l: 'AI is reading this role\u2019s gaps and building a path\u2026',
       plan_propose: 'Propose a plan', plan_repropose: 'Propose again',
       plan_save: 'Save plan', plan_saved: 'Plan saved',
+      plan_vider: 'Save the removal', plan_vide_ok: 'Plan removed',
       plan_hours_week: 'Hours per week', plan_weeks: 'Target duration',
       plan_week_unit: 'wk', plan_h: 'h',
       plan_ok: 'The plan fits in [[s]] weeks at [[h]] h per week.',
@@ -1355,7 +1357,13 @@
             <span class="chip"><b>${ap.n_roles}</b><span>${esc(nf('vo_roles', ap.n_roles))}</span></span>
             <span class="chip"><b>${ap.n_activities}</b><span>${esc(nf('vo_acts', ap.n_activities))}</span></span>
             <span class="chip"><b>${ap.n_sorties}</b><span>${esc(nf('vo_sorties', ap.n_sorties))}</span></span>
-            <span class="chip"><span>${esc(T('vo_couv'))}</span><b>${ap.couverture}&nbsp;%</b></span>
+            ${/* ⚠️ `couverture` est NULLE tant que rien n'est évalué (NULL ≠ 0 :
+                  « pas encore regardé » et « rien de démontré » ne se corrigent
+                  pas de la même façon). Sans cette garde, un dossier ouvert pour
+                  la première fois annonçait « null % » — ses trois voisines la
+                  portaient déjà, celle-ci non. */''}
+            <span class="chip"><span>${esc(T('vo_couv'))}</span><b>${
+              estNul(ap.couverture) ? '—' : ap.couverture + '&nbsp;%'}</b></span>
           </div>
         </div>
         <div class="vo-hbas">
@@ -3362,6 +3370,11 @@
       actions: (d.actions || []).map(a => Object.assign({}, a)),
       activites: d.activites || [], source: d.source, types: d.types || {},
       seance: d.seance || null,
+      // ⚠️ `updated_at` ne vaut quelque chose que si un plan est ENREGISTRÉ.
+      // C'est ce qui permet de distinguer « aucun plan n'a jamais existé » de
+      // « je viens d'en retirer la dernière étape » — deux états que l'écran
+      // vide affichait de la même façon, sans bouton pour garder le retrait.
+      stocke: !!d.updated_at,
     };
     state.plan.actions = ordonner(state.plan.actions);
     state.planActif = null;
@@ -3398,7 +3411,14 @@
     const brancherRetour = () => brancherRetourDuPlan(z);
 
     if (!p.activites.length || !p.actions.length) {
-      z.innerHTML = tete + '</div>' + blocVide();
+      // ⚠️⚠️ Le pied RESTE quand il y a un écart à combler : sans lui, retirer
+      // la dernière étape d'un plan faisait disparaître « Enregistrer », donc
+      // le retrait ne pouvait JAMAIS être gardé — le plan stocké conservait son
+      // étape, et elle revenait à la réouverture (recette du 30/11).
+      // ⚠️ Sur un rôle SANS écart, en revanche, il n'y a rien à proposer ni à
+      // enregistrer : l'état vide y reste seul.
+      z.innerHTML = tete + '</div>' + blocVide()
+                  + (p.activites.length ? pied() : '');
       brancherRetour();
       brancherPied(z);
       return;
@@ -3492,9 +3512,15 @@
         <span class="pl-pousse"></span>
         <button type="button" class="btn btn-quiet" data-pl-prop id="cv2-plan-prop">${
           esc(T(state.plan.actions.length ? 'plan_repropose' : 'plan_propose'))}</button>
+        ${/* ⚠️ Le bouton reste quand un plan est STOCKÉ et qu'on vient de le
+              vider : c'est le seul geste qui garde le retrait. Son libellé le
+              dit — « Enregistrer » sur un écran qui annonce « Pas encore de
+              plan » se lirait comme un bouton sans objet. */''}
         ${state.plan.actions.length
           ? `<button type="button" class="btn btn-primary" data-pl-save>${esc(T('plan_save'))}</button>`
-          : ''}
+          : (state.plan.stocke
+             ? `<button type="button" class="btn btn-primary" data-pl-save>${esc(T('plan_vider'))}</button>`
+             : '')}
       </div>`;
   }
   function brancherPied(z) {
@@ -3910,6 +3936,18 @@
   }
 
   async function enregistrerPlan() {
+    // ⚠️ Un plan SANS étape n'est pas un plan : on le supprime au lieu
+    // d'enregistrer une coquille vide — et l'écran dit déjà « Pas encore de
+    // plan », donc c'est cela qu'il faut rendre vrai. La route existait déjà.
+    if (!state.plan.actions.length) {
+      if (!state.plan.stocke) return;
+      const d = await api(`/plan/${state.cible}/${state.roleId}`, { method: 'DELETE' });
+      if (d.__error) return;
+      state.plan.stocke = false;
+      toast(T('plan_vide_ok'));
+      renderPlan();
+      return;
+    }
     const r = await api('/plan/enregistrer', {
       method: 'POST',
       body: JSON.stringify({
@@ -3917,7 +3955,7 @@
         parametres: state.plan.parametres, actions: state.plan.actions,
         source: state.plan.source }),
     });
-    if (!r.__error) toast(T('plan_saved'));
+    if (!r.__error) { state.plan.stocke = true; toast(T('plan_saved')); }
   }
 
   document.addEventListener('DOMContentLoaded', boot);

@@ -203,7 +203,17 @@
     champ.focus();
     champ.select();
 
+    // ⚠️⚠️ UNE SEULE FOIS. `finir` se termine par `rendreBandeau()`, qui
+    // reconstruit la barre et DÉTACHE ce champ — ce qui déclenche un `blur`,
+    // donc un second `finir(true)`. Deux conséquences, toutes deux relevées :
+    //   · Échap appelait `finir(false)` (annuler) puis le blur enregistrait,
+    //     si bien que l'annulation ENREGISTRAIT : l'écran reposait « — » et la
+    //     valeur revenait au rechargement (RH-01, recette du 30/11) ;
+    //   · Entrée envoyait la requête DEUX fois.
+    let fini = false;
     const finir = async (garder) => {
+      if (fini) return;
+      fini = true;
       const valeur = champ.value;
       if (!garder || valeur === String(avant == null ? '' : avant)) { rendreBandeau(); return; }
       try {

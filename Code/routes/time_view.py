@@ -1242,7 +1242,15 @@ def api_tableau_de_bord():
     params = get_calendar_params()
     plein_temps_min = heures_plein_temps(params) * 60.0
 
-    activites = Activities.for_active_entity().order_by(Activities.name.asc()).all()
+    # ⚠️⚠️ Les activités HACHURÉES n'entrent pas dans le périmètre : une forme
+    # `external` / `extco` appartient à une AUTRE carto et n'aura jamais de
+    # charge ici. Elles comptaient dans `len(ids)`, donc dans ce qu'il reste à
+    # chiffrer, donc dans l'extrapolation : 3 760 h de trop relevées en recette
+    # (29 activités comptées contre 21 dans la liste). Même filtre que la page
+    # Activités et que le socle — il n'en existe qu'un.
+    from Code.socle_activites import de_la_carto
+    activites = (de_la_carto(Activities.for_active_entity())
+                 .order_by(Activities.name.asc()).all())
     noms = {a.id: a.name for a in activites}
     ids = list(noms.keys())
 
@@ -1268,7 +1276,33 @@ def api_tableau_de_bord():
                 "annuel_min": annuel_minutes(par_periode, x.recurrence, params),
             })
 
-    charge_annuelle = sum(a["annuel_min"] for a in par_activite)
+    # ⚠️⚠️ UNE mesure par activité, JAMAIS la somme des périodes. Deux analyses
+    # de la même activité sur deux mois sont deux TENTATIVES, pas deux charges :
+    # 1 h/an mesurée en octobre puis 2 h/an en novembre donnaient 3 h, « 1 sur
+    # 6 », 15 h extrapolées et 18 h au total (recette du 30/11, au chiffre
+    # près). C'est la règle que `charge_travail._mesures` applique déjà aux
+    # rôles ; elle manquait aux activités.
+    #
+    # ⚠️ La plus récente l'emporte : la PÉRIODE d'abord, l'identifiant ensuite.
+    # Une période NULLE (les lignes d'avant la colonne, que `reprendre_periodes`
+    # ne peut pas dater faute de `created_at`) est donc la plus ancienne — c'est
+    # juste : on ne sait pas de quel mois elle parle.
+    #
+    # ⚠️ La LISTE, elle, les montre toutes : il faut pouvoir rouvrir une
+    # analyse. `comptee` dit laquelle pèse, pour que l'écran puisse le dire
+    # aussi — sinon deux lignes de 1 h et 2 h sous un total de 2 h se lisent
+    # comme une erreur de calcul.
+    retenues = {}
+    for a in par_activite:
+        rang = ((a["periode"] or ""), a["id"])
+        garde = retenues.get(a["activity_id"])
+        if garde is None or rang > garde[0]:
+            retenues[a["activity_id"]] = (rang, a)
+    comptees = {x[1]["id"] for x in retenues.values()}
+    for a in par_activite:
+        a["comptee"] = a["id"] in comptees
+
+    charge_annuelle = sum(x[1]["annuel_min"] for x in retenues.values())
 
     # — Par role : seules les analyses qui portent sur cette carto
     par_role = []

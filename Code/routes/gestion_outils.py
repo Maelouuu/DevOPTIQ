@@ -1,4 +1,7 @@
 # Code/routes/gestion_outils.py
+import os
+import re
+
 from flask import Blueprint, render_template, jsonify, request, abort, session
 from sqlalchemy import func
 from Code.extensions import db
@@ -18,7 +21,10 @@ def _require_auth():
 # -------------------------
 @bp_tools.route("/", methods=["GET"])
 def page():
-    return render_template("gestion_outils.html")
+    # ⚠️ Les outils sont PAR ENTITÉ (`Tool.for_active_entity`), et rien à
+    # l'écran ne disait laquelle : on ne pouvait pas vérifier le périmètre
+    # depuis cette page. Le sous-titre du bandeau le nomme.
+    return render_template("gestion_outils.html", entite_active=Entity.get_active())
 
 
 # -------------------------
@@ -56,6 +62,30 @@ def list_tools():
                 "activity_name": r.activity_name
             })
 
+    # ⚠️ Le NOM LISIBLE de la pièce jointe. La fiche n'affichait que le chemin
+    # (« Ouvrir : /utils/file/1 »), qui ne dit rien de ce qu'on va ouvrir : le
+    # contenu est en base, et seul `FileBlob.filename` porte le nom d'origine.
+    # ⚠️ Résolu en UNE requête pour tous les outils, jamais une par fiche.
+    noms_blobs = {}
+    ids_blobs = []
+    for t in tools:
+        m = re.match(r"^/utils/file/(\d+)$", (t.file_path or "").strip())
+        if m:
+            ids_blobs.append(int(m.group(1)))
+    if ids_blobs:
+        from Code.models.models import FileBlob
+        noms_blobs = {b.id: b.filename for b in
+                      FileBlob.query.filter(FileBlob.id.in_(ids_blobs)).all()}
+
+    def _nom_fichier(chemin):
+        chemin = (chemin or "").strip()
+        if not chemin:
+            return ""
+        m = re.match(r"^/utils/file/(\d+)$", chemin)
+        if m:
+            return noms_blobs.get(int(m.group(1))) or chemin
+        return os.path.basename(chemin) or chemin
+
     data = []
     for t in tools:
         data.append({
@@ -63,6 +93,7 @@ def list_tools():
             "name": t.name,
             "description": t.description or "",
             "file_path": t.file_path or "",
+            "file_name": _nom_fichier(t.file_path),
             "usages": usages_by_tool.get(t.id, [])
         })
     return jsonify(data)

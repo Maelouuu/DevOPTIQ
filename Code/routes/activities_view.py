@@ -47,13 +47,12 @@ def _de_la_carto(q):
     de deux activités supplémentaires dans la liste ??? ») et gonfler pour
     toujours le compteur « sans tâches », puisqu'elle n'en aura jamais ici.
 
-    ⚠️ C'est la MÊME constante que le socle (`socle_activites.HORS_CARTO`) :
+    ⚠️ C'est le MÊME filtre que le socle (`socle_activites.de_la_carto`) :
     deux listes de sous-types finiraient par diverger, et l'écran dirait
-    alors autre chose que le palier.
+    alors autre chose que le palier — ou que la page Temps.
     """
-    from Code.socle_activites import HORS_CARTO
-    return q.filter(db.or_(Activities.shape_subtype.is_(None),
-                           Activities.shape_subtype.notin_(HORS_CARTO)))
+    from Code.socle_activites import de_la_carto
+    return de_la_carto(q)
 
 
 def _cadrer(q, sans_taches):
