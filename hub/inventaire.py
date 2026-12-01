@@ -90,7 +90,7 @@ INSTANCES = [
         "cle": "kunz", "nom": "Démo Kunz", "variante": "Démonstration client",
         "service": "devoptiq-kunz", "url": _url("devoptiq-kunz"), "sonde": "/login",
         "accent": "kunz",
-        "pour": "Montrer le produit à Kunz — 3 comptes",
+        "pour": "Montrer le produit à Kunz — 2 comptes administrateurs",
         "branche": "kunz",
         "base": "Base Kunz (vide)",
         "resume": "Seconde démonstration, pour ne pas partager l'instance "
@@ -157,8 +157,8 @@ BASES_NEON = [
      "sert": "Démo Kunz",
      "endpoint": None,
      "secret": "KUNZ_DATABASE_URL",
-     "note": "Vide par construction : 3 comptes, rien d'autre. "
-             "Semée par tools/db/seed_kunz.sql."},
+     "note": "Vide par construction : les 2 comptes admin, rien d'autre. "
+             "Semée par tools/db/seed_kunz.sql, jumeau du semis de la démo."},
 ]
 
 

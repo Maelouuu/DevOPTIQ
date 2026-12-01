@@ -565,17 +565,58 @@ class TestLesDeuxDemonstrationsSeDeploient:
                     "%s ne lit pas %s : son garde-fou ne peut pas mordre"
                     % (fichier, table))
 
-    def test_le_semis_de_Kunz_REFUSE_son_placeholder(self):
-        """⚠️ Une adresse laissée sur sa valeur d'exemple créerait un compte
-        fantôme sur l'instance qu'on montre au client — et on ne s'en
-        apercevrait qu'en ouvrant la page Comptes devant lui."""
-        import os as _os
-        chemin = _os.path.join(RACINE, "tools", "db", "seed_kunz.sql")
-        if not _os.path.exists(chemin):
-            pytest.skip("tools/ absent (arbre d'image)")
+    @staticmethod
+    def _sql_nu(chemin):
+        """Le SQL d'un semis, commentaires `--` retirés."""
         texte = io.open(chemin, encoding="utf-8").read()
-        assert "ILIKE '%example%'" in texte, (
-            "le semis Kunz accepterait son adresse d'exemple")
+        return "\n".join(
+            l.rstrip() for l in texte.splitlines()
+            if l.strip() and not l.strip().startswith("--"))
+
+    def test_les_deux_semis_de_demonstration_ont_le_MEME_SQL(self):
+        """⚠️ `seed_kunz.sql` est le JUMEAU de `seed_demo_optiq.sql` : les deux
+        démonstrations posent les deux mêmes comptes sur une base vide, donc
+        leur SQL est identique et seuls leurs commentaires diffèrent.
+
+        Deux fichiers qu'on retape divergent — c'est ainsi qu'un
+        `ROW_COUNT_SAFE()` inventé se répare d'un côté et reste cassé de
+        l'autre. On garde donc l'ÉGALITÉ plutôt que d'espérer la discipline.
+
+        ⚠️ Ce cas mordra le jour où l'une des deux doit vraiment s'écarter
+        (un troisième compte, un autre garde-fou). C'est voulu : ce sera une
+        décision, pas une dérive — il faudra le retirer en connaissance de
+        cause. La première écriture du semis Kunz portait justement un compte
+        à renseigner à la main ; il a été abandonné le 01/12, le compte Kunz
+        se créant depuis la page Comptes.
+        """
+        import os as _os
+        chemins = [_os.path.join(RACINE, "tools", "db", f)
+                   for f in ("seed_demo_optiq.sql", "seed_kunz.sql")]
+        for c in chemins:
+            if not _os.path.exists(c):
+                pytest.skip("tools/ absent (arbre d'image)")
+        demo, kunz = (self._sql_nu(c) for c in chemins)
+        assert len(demo.splitlines()) >= 40, (
+            "garde-fou de volume : %d lignes de SQL lues, le découpage a "
+            "probablement change" % len(demo.splitlines()))
+        assert demo == kunz, (
+            "les deux semis de démonstration ont divergé : une correction "
+            "portée à l'un n'a pas été portée à l'autre")
+
+    def test_aucun_semis_ne_demande_une_identite_a_la_main(self):
+        """⚠️ Un semis qui porte une identité à remplir laisse, oubliée, un
+        compte fantôme sur l'instance qu'on montre au client — et on ne s'en
+        aperçoit qu'en ouvrant la page Comptes devant lui. Les comptes qui ne
+        sont pas les deux administrateurs se créent depuis l'application."""
+        import os as _os
+        for f in ("seed_demo_optiq.sql", "seed_kunz.sql"):
+            chemin = _os.path.join(RACINE, "tools", "db", f)
+            if not _os.path.exists(chemin):
+                pytest.skip("tools/ absent (arbre d'image)")
+            sql = self._sql_nu(chemin)
+            for marqueur in ("example", "RENSEIGNER", "À REMPLIR"):
+                assert marqueur not in sql, (
+                    "%s porte un placeholder (%s)" % (f, marqueur))
 
     def test_le_hub_porte_la_carte_de_Kunz_et_son_accent(self):
         """⚠️ Un accent employé mais JAMAIS DÉCLARÉ rend une carte sans

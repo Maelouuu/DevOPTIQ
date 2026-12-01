@@ -14274,28 +14274,41 @@ deux d'un coup — ce qui vaut pour l'une vaut pour l'autre.
   `TESTPANEL_ENABLED=0`, donc il n'y a rien à passer — **ne pas le remettre**.
 - ⚠️ **Pas d'`ADMIN_EMAIL` / `ADMIN_PASSWORD`.** Le bootstrap du démarrage n'en
   créerait qu'UN, nommé « Admin OptiqFluent ». Les comptes sont posés nommément
-  par le semis, ce qui permet d'en avoir trois.
+  par le semis, ce qui permet d'en avoir plusieurs.
 - `--memory 2Gi --timeout 120`, le profil de l'officielle : `--no-cpu-throttling`
   ne sert qu'à la suite de tests et facture le CPU tant qu'une instance vit.
 
 #### Le semis — `tools/db/seed_kunz.sql`
 
-Trois comptes : Maël, Hubert, **et un compte Kunz à renseigner**. Même forme que
-ses voisins — inventaire en lecture seule · un bloc atomique · relecture — avec
-deux garde-fous :
+**DEUX comptes** : Maël et Hubert, administrateurs. Même forme que ses voisins —
+inventaire en lecture seule · un bloc atomique · relecture.
 
-- ⚠️ **le placeholder**. Tant que `k_email` contient « example » ou que
-  `k_prenom` vaut « Prénom », le bloc REFUSE. Une adresse laissée telle quelle
-  créerait un compte fantôme sur l'instance qu'on montre au client, et on ne
-  s'en apercevrait qu'en ouvrant la page Comptes devant lui ;
-- ⚠️ **la base**. Les CINQ bases partagent le même endpoint Neon : le bloc
-  refuse sur toute base qui porte déjà une entité, une activité ou un rôle.
-  Le cliquet vise les trois LECTURES qui alimentent ce refus, pas un nom de
-  table — dans sa première écriture il cherchait « FROM entities » n'importe où
-  dans le fichier, et les requêtes d'inventaire et de relecture le contiennent
-  aussi : neutraliser le garde-fou le laissait **vert**.
+⚠️⚠️ **Première écriture : TROIS comptes, dont un « compte Kunz » à renseigner
+à la main** (quatre variables en tête du bloc, et un garde-fou qui refusait tant
+que l'adresse contenait « example »). Abandonné le 01/12, sur décision : le
+compte Kunz se créera **depuis la page Comptes**, une fois la démo en route. Un
+semis qui porte une identité à remplir laisse, oubliée, un compte fantôme sur
+l'instance qu'on montre au client — et on ne s'en aperçoit qu'en ouvrant cette
+page devant lui. `test_aucun_semis_ne_demande_une_identite_a_la_main` interdit
+désormais ce motif dans les DEUX semis.
 
-Mot de passe `testtest` pour les trois, trois empreintes DISTINCTES (chacune son
+⚠️⚠️ **Et le SQL des deux semis est alors IDENTIQUE** — seuls les commentaires
+diffèrent. Il n'a donc pas été retapé : `seed_kunz.sql` est **copié** de
+`seed_demo_optiq.sql`, et `test_les_deux_semis_de_demonstration_ont_le_MEME_SQL`
+tient cette égalité, commentaires retirés. Deux fichiers qu'on retape
+divergent — c'est ainsi qu'un `ROW_COUNT_SAFE()` inventé se répare d'un côté et
+reste cassé de l'autre. Le cliquet mordra le jour où l'une des deux doit
+vraiment s'écarter : ce sera une décision, pas une dérive.
+
+⚠️ **Le garde-fou de base** reste le seul : les CINQ bases partagent le même
+endpoint Neon, le bloc refuse sur toute base qui porte déjà une entité, une
+activité ou un rôle. Son cliquet vise les trois LECTURES qui alimentent ce
+refus, pas un nom de table — dans sa première écriture il cherchait
+« FROM entities » n'importe où dans le fichier, et les requêtes d'inventaire et
+de relecture le contiennent aussi : neutraliser le garde-fou le laissait
+**vert**.
+
+Mot de passe `testtest` pour les deux, deux empreintes DISTINCTES (chacune son
 sel) produites par `Code/security.py`. ⚠️ La démo étant montrée à quelqu'un
 d'EXTÉRIEUR à AFDEC, il se change depuis Paramètres dès la première connexion.
 ⚠️ Et il se vérifie hors ligne en passant une empreinte à `verify_password` :
@@ -14311,17 +14324,21 @@ commentaire YAML avant de chercher.
 
 #### Mesures
 
-`test_72` gagne **9 cas** (22 → 31 méthodes, 32 collectées : l'une est
-paramétrée) ; **12 défauts remis un par un, 12 cliquets tombés** — dont un qui
-ne gardait rien au premier essai (voir le semis ci-dessus). Suite complète :
-**5 745 passés**, 1 sauté.
+`test_72` gagne **10 cas** (22 → 32 méthodes, 33 collectées : l'une est
+paramétrée) ; **14 défauts remis un par un, 14 cliquets tombés** — dont un qui
+ne gardait rien au premier essai (voir le garde-fou de base ci-dessus). Suite
+complète : **5 746 passés**, 1 sauté.
 
 ⚠️ **Et le semis a été joué pour de vrai**, sur un PostgreSQL 16 jetable dont le
 schéma est monté par le DÉMARRAGE NORMAL de l'application (61 tables), requête
-par requête et non en bloc : inventaire à zéro · le placeholder REFUSE · 3
-comptes créés, empreintes de 102 signes · relecture · rejeu qui ne crée rien ·
-et, sur une base portant une entité, un refus avec **0 compte écrit**.
-⚠️ Au premier essai ce dernier pas passait à tort : mon insertion parasite avait
+par requête et non en bloc : inventaire à zéro · **2 comptes créés**, empreintes
+de 102 signes · relecture (0 entité, 0 activité, 0 rôle) · rejeu qui ne crée
+rien · et, sur une base portant une entité, un refus avec **0 compte écrit**.
+⚠️ **Rejoué APRÈS le passage à deux comptes** : la preuve de la veille portait
+sur une autre version du bloc, elle ne valait plus. Un semis dont le fichier
+change se re-prouve — c'est d'ailleurs ce qui a montré que
+`round(double precision, integer)` n'existe pas, un mois plus tôt.
+⚠️ Au premier essai le dernier pas passait à tort : mon insertion parasite avait
 échoué en silence, parce que `is_active`, `is_shared`, `statuts_regles` et
 `socle_etat` sont NOT NULL et que leur défaut vit dans le MODÈLE, pas dans le
 schéma. Un INSERT en SQL brut doit les écrire lui-même — la leçon est déjà
@@ -14333,9 +14350,9 @@ schéma. Un INSERT en SQL brut doit les écrire lui-même — la leçon est déj
 2. poser `KUNZ_DATABASE_URL` et `KUNZ_SECRET_KEY` en secrets GitHub
    (*Settings → Secrets and variables → Actions*) — sans eux le workflow refuse
    **avant** le build, bruyamment, et rien n'est déployé ;
-3. renseigner les quatre variables du compte Kunz en tête de `seed_kunz.sql`,
-   puis coller le fichier dans l'éditeur SQL de Neon — **après** le premier
-   démarrage du service, qui est ce qui crée les tables.
+3. coller `tools/db/seed_kunz.sql` dans l'éditeur SQL de Neon — **après** le
+   premier démarrage du service, qui est ce qui crée les tables. Rien à
+   renseigner : le compte Kunz se crée ensuite depuis la page Comptes.
 
 ℹ️ La démo Kunz n'apparaîtra dans **OptiqPulse** et dans la page **Courrier** du
 hub qu'à leur PROCHAIN déploiement : les deux composent leur liste de bases à
