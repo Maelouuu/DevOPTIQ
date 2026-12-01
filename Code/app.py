@@ -87,6 +87,34 @@ def config_mail(env):
     }
 
 
+def normaliser_url_db(url):
+    """L'URL de la base, avec son PILOTE NOMMÉ.
+
+        ⚠️⚠️ `postgresql://` seul désignait **psycopg2** en SQLAlchemy 2.0 ;
+    depuis la **2.1** il désigne **psycopg (v3)**, qui n'est pas installé — et
+    chaque lecture meurt sur « No module named 'psycopg' ». C'est l'incident du
+    29/10 qui a mis tout le hub à terre, sans qu'un seul commit ne change : la
+    fourchette avait pris la dernière version du jour. Le correctif n'avait été
+    porté que dans `hub/` et `pulse/`.
+        L'épinglage (`SQLAlchemy==2.0.52`) nous protège aujourd'hui, mais une
+    URL qui dit son pilote ne dépend plus du tout de ce que pip a installé — et
+    `distribution/docker-compose.yml` passe au client un `postgresql://` NU,
+    qu'une reconstruction d'image ferait exploser chez lui.
+        ⚠️ Une URL qui nomme DÉJÀ un pilote (`+psycopg`, `+asyncpg`…) n'est pas
+    réécrite : ce serait décider à la place de celui qui l'a posée.
+        ⚠️ Fonction de MODULE, pas un bloc dans `create_app` : elle s'importe,
+    donc son cliquet tourne aussi dans l'arbre d'image, où `Code/app.py` n'est
+    plus lisible en source. Même raison que `config_mail`.
+    """
+    if not url:
+        return url
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg2://" + url[len("postgresql://"):]
+    return url
+
+
 def create_app(test_config=None):
     static_folder = os.path.join(parent_dir, "static")
     app = Flask(__name__, static_folder=static_folder)
@@ -133,9 +161,7 @@ def create_app(test_config=None):
     db_url = os.getenv("DATABASE_URL")
 
     if db_url:
-        if db_url.startswith("postgres://"):
-            db_url = db_url.replace("postgres://", "postgresql://", 1)
-        app.config["SQLALCHEMY_DATABASE_URI"] = db_url
+        app.config["SQLALCHEMY_DATABASE_URI"] = normaliser_url_db(db_url)
         # Défauts calibrés Neon free tier (max ~20 connexions) ; un Postgres
         # local/dédié peut monter via DB_POOL_SIZE / DB_MAX_OVERFLOW.
         app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
@@ -207,7 +233,9 @@ def create_app(test_config=None):
     app.jinja_env.filters["escapejs"] = escapejs_filter
 
     # ── Contexte de traduction (injecte t() et lang dans tous les templates) ──
-    from Code.translations import t as _t, hsc_level_label as _hsc_label
+    from Code.translations import (t as _t, hsc_level_label as _hsc_label,
+                                   role_status_label as _role_st_label,
+                                   role_status_class as _role_st_class)
 
     # L'anglais est la langue par défaut : on renseigne session['lang'] dès la
     # première requête pour que les dizaines de session.get('lang', 'fr')
@@ -273,6 +301,8 @@ def create_app(test_config=None):
         from Code.models.models import DEFAULT_LANG
         lang = _sess.get('lang', DEFAULT_LANG) if _sess else DEFAULT_LANG
         return {'t': _t, 'lang': lang, 'hsc_level_label': _hsc_label,
+                'role_status_label': _role_st_label,
+                'role_status_class': _role_st_class,
                 'propose_activites': _propose_activites(),
                 'bienvenue': _etat_bienvenue(lang)}
 
@@ -298,12 +328,29 @@ def create_app(test_config=None):
         ⚠️ C'est le même verdict que celui de la porte d'écriture, pas une
         seconde règle : le bandeau ne doit jamais promettre un examen que la
         porte refuserait, ni se taire alors qu'elle détourne.
+
+        ⚠️ Donc `not can_fill` : pendant le PREMIER REMPLISSAGE d'une carto
+        commune, le champion écrit directement — il n'y a ni détour ni
+        brouillon, et un bandeau « 0 modification en attente » l'enverrait
+        chercher une file qui n'existe pas. C'est le panneau du socle qui
+        parle alors (voir `Code/socle_activites.py`). Les deux ne cohabitent
+        jamais, et c'est ICI que cela se décide.
         """
         try:
-            from Code.carto_access import can_propose
+            from Code.carto_access import can_fill, can_propose
             from Code.models.models import Entity
+            from Code.socle_activites import en_examen
             entite = Entity.get_active()
-            return bool(entite is not None and can_propose(entite))
+            if entite is None or can_fill(entite):
+                return False
+            # ⚠️ Ni pendant l'EXAMEN du socle : la porte refuse alors les
+            # écritures (`socle_en_examen`), donc rien ne s'accumule — un
+            # bandeau « vos modifications partent à l'examen » posé à côté du
+            # panneau du socle annoncerait une SECONDE file là où il n'y en a
+            # qu'une. Vu au banc, en basculant l'état à la main.
+            if en_examen(entite):
+                return False
+            return bool(can_propose(entite))
         except Exception:
             return False
 
@@ -388,17 +435,8 @@ def create_app(test_config=None):
     from Code.routes.gestion_outils import bp_tools
     app.register_blueprint(bp_tools)
 
-    from Code.routes.performance_personnalisee import performance_perso_bp
-    app.register_blueprint(performance_perso_bp)
-
-    from Code.routes.competences_plan import competences_plan_bp
-    app.register_blueprint(competences_plan_bp)
-
     from Code.routes.activity_items_api import activity_items_api_bp
     app.register_blueprint(activity_items_api_bp)
-
-    from Code.routes.plan_storage import plan_storage_bp
-    app.register_blueprint(plan_storage_bp)
 
     from Code.routes.activities_map import activities_map_bp
     app.register_blueprint(activities_map_bp)
@@ -589,10 +627,31 @@ def create_app(test_config=None):
         # La décision sur une proposition doit parvenir à son auteur : on
         # retient quand il l'a lue (NULL = à lui annoncer).
         _safe_add_column("carto_change_requests", "author_seen_at", "TIMESTAMP")
+        # LE SOCLE : où en est le premier remplissage d'une carto commune.
+        # ⚠️ `DEFAULT 'saisie'` — une chaîne, donc sans le piège du booléen
+        # ci-dessus ; mais la REPRISE qui suit (plus bas, après les modèles)
+        # est indispensable : sans elle, les cartos déjà en service
+        # repartiraient en « saisie », c'est-à-dire en écriture directe.
+        _safe_add_column("entities", "socle_etat", "VARCHAR(10) DEFAULT 'saisie'")
+        _safe_add_column("entities", "socle_par_id", "INTEGER")
+        _safe_add_column("entities", "socle_le", "TIMESTAMP")
+        _safe_add_column("entities", "socle_message", "TEXT")
+        _safe_add_column("entities", "socle_retour", "TEXT")
+        try:
+            with _init_conn() as _conn:
+                _conn.execute(_text(
+                    "UPDATE entities SET socle_etat = 'saisie' "
+                    "WHERE socle_etat IS NULL"))
+                _conn.commit()
+        except Exception:
+            pass
         # Une colonne que le modèle interroge et qui manque casse toute la page.
         # _safe_add_column est muet par construction (il ignore « déjà là ») :
         # on vérifie donc, et on le dit fort.
-        _verifier_colonnes({"entities": ["is_shared", "statuts_regles"],
+        _verifier_colonnes({"entities": ["is_shared", "statuts_regles",
+                                         "socle_etat", "socle_par_id",
+                                         "socle_le", "socle_message",
+                                         "socle_retour"],
                             "carto_change_requests": ["author_seen_at"]})
         # Statut Garant : l'import carto l'écrivait en minuscule, la page Rôles
         # cherchait 'Garant' — un rôle garant d'après la carte n'apparaissait
@@ -656,6 +715,38 @@ def create_app(test_config=None):
         # La probabilité d'une faiblesse, en pourcentage (« 1 sur N » restait
         # écrit dans prob_denom pour les lectures anciennes)
         _safe_add_column("time_weakness", "prob_percent", "FLOAT")
+        # Le MOIS que chaque analyse de temps décrit (Code/periode.py) : une
+        # charge fluctue, et sans lui un poids de rôle ne se situe nulle part.
+        # ⚠️⚠️ La variable de boucle ne doit porter AUCUN des noms que le
+        # processeur de contexte ferme (voir plus haut) : ce sont des CELLULES
+        # de `create_app`, partagées avec la fonction imbriquée. Une boucle
+        # nommée `_t` a réécrit la cellule de la fonction de traduction, et
+        # `{{ t('…') }}` a rendu « 'str' object is not callable » sur CHAQUE
+        # page — invisible pour la suite, qui n'atteint jamais ce bloc
+        # (`if test_config is not None: … return app`, bien plus haut).
+        for _table in ("time_project", "time_analysis", "time_role_analysis",
+                       "time_weakness"):
+            _safe_add_column(_table, "periode", "VARCHAR(7)")
+        # Le poids PAR DÉFAUT d'un rôle : une analyse qui ne décrit ni un mois
+        # ni une carto, et qui vaut pour toutes.
+        # ⚠️ `DEFAULT FALSE`, jamais `DEFAULT 0` : PostgreSQL refuse un entier
+        # comme défaut de booléen (« column is of type boolean but default
+        # expression is of type integer »), SQLite l'accepte — donc aucun test
+        # de la suite ne pourrait le voir, et `_safe_add_column` avale l'erreur.
+        # C'est exactement ce qui a mis staging à terre avec `is_shared`.
+        _safe_add_column("time_role_analysis", "generique", "BOOLEAN DEFAULT FALSE")
+        try:
+            with _init_conn() as _conn:
+                _conn.execute(_text("UPDATE time_role_analysis SET generique "
+                                    "= FALSE WHERE generique IS NULL"))
+                _conn.commit()
+        except Exception:
+            pass
+        # OÙ une personne tient son rôle : sans cette attache, le poids d'un
+        # titulaire somme TOUTES les cartos, donc il est le même pour tous les
+        # titulaires du rôle — deux personnes ne se comparent pas.
+        # ⚠️ NULL = « pas rattaché » = le comportement d'avant, à l'identique.
+        _safe_add_column("user_roles", "entity_id", "INTEGER")
 
         # users.password : les hashes modernes (~162 car. en scrypt) dépassaient
         # une colonne créée étroite avant l'élargissement du modèle → l'UPDATE
@@ -753,6 +844,21 @@ def create_app(test_config=None):
             db.session.rollback()
             print(f"[DB] numérotation des cartos homonymes: {e}")
 
+        # ⚠️⚠️ LE SOCLE des cartos DÉJÀ en base. Elles sont en service : leurs
+        # données sont officielles, et le défaut de la colonne ('saisie')
+        # ouvrirait l'écriture directe dessus à tout champion. Une seule fois
+        # — rejouée, elle validerait le socle de chaque carto qu'on est en
+        # train de remplir (le défaut de `migrer_anciens_champions`, qui
+        # promouvait tout champion créé APRÈS la reprise).
+        try:
+            from Code.socle_activites import reprendre_cartos_existantes
+            reprises = reprendre_cartos_existantes()
+            if reprises:
+                print(f"[DB] {reprises} carto(s) existante(s) : socle validé")
+        except Exception as e:
+            db.session.rollback()
+            print(f"[DB] reprise du socle des cartos: {e}")
+
         try:
             from Code.models.models import RecentEvent
             RecentEvent.__table__.create(db.engine, checkfirst=True)
@@ -799,6 +905,20 @@ def create_app(test_config=None):
             print("[DB] Table notes_evaluation prête")
         except Exception as e:
             print(f"[DB] notes_evaluation check: {e}")
+
+        # ⚠️ Les analyses d'AVANT la colonne : sans cette reprise, chacune
+        # sortirait de tous les tableaux par période, et le nouvel écran
+        # paraîtrait vide sur une instance en service — ce qui se lit comme
+        # une perte de données. `created_at` n'est pas une devinette : c'est
+        # le mois où l'analyse a été enregistrée.
+        try:
+            from Code.periode import reprendre_periodes
+            reprises = reprendre_periodes()
+            if reprises:
+                print(f"[DB] {reprises} analyse(s) de temps : période reprise")
+        except Exception as e:
+            db.session.rollback()
+            print(f"[DB] reprise des périodes: {e}")
 
         try:
             from Code.historique_notes import reprendre_notes_existantes

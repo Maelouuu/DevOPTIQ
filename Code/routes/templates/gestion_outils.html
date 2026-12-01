@@ -2,11 +2,66 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='gestion_outils.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/file-picker.css') }}">
 <script src="{{ url_for('static', filename='js/file-picker.js') }}"></script>
+<script>
+  // Le catalogue de la page, lu par gestion_outils.js. Injecte avec
+  // `| tojson` : un guillemet ecrit a la main laisserait des entites HTML
+  // dans le JS.
+  window.GO_I18N = {
+    js_load:         {{ t('tools.js_load') | tojson }},
+    js_load_err:     {{ t('tools.js_load_err') | tojson }},
+    js_vide:         {{ t('tools.js_vide') | tojson }},
+    js_n_1:          {{ t('tools.js_n_1') | tojson }},
+    js_n_n:          {{ t('tools.js_n_n') | tojson }},
+    js_use_1:        {{ t('tools.js_use_1') | tojson }},
+    js_use_n:        {{ t('tools.js_use_n') | tojson }},
+    js_ed_nom:       {{ t('tools.js_ed_nom') | tojson }},
+    js_ed_desc:      {{ t('tools.js_ed_desc') | tojson }},
+    js_ed_fic:       {{ t('tools.js_ed_fic') | tojson }},
+    js_joindre:      {{ t('tools.js_joindre') | tojson }},
+    js_sans_desc:    {{ t('tools.js_sans_desc') | tojson }},
+    js_voir_usages:  {{ t('tools.js_voir_usages') | tojson }},
+    js_sans_usage:   {{ t('tools.js_sans_usage') | tojson }},
+    js_ouvrir:       {{ t('tools.js_ouvrir') | tojson }},
+    js_lbl_nom:      {{ t('tools.js_lbl_nom') | tojson }},
+    js_lbl_fic:      {{ t('tools.js_lbl_fic') | tojson }},
+    js_lbl_desc:     {{ t('tools.js_lbl_desc') | tojson }},
+    js_nom_vide:     {{ t('tools.js_nom_vide') | tojson }},
+    js_maj_ko:       {{ t('tools.js_maj_ko') | tojson }},
+    js_maj_ok:       {{ t('tools.js_maj_ok') | tojson }},
+    js_reseau:       {{ t('tools.js_reseau') | tojson }},
+    js_nom_requis:   {{ t('tools.js_nom_requis') | tojson }},
+    js_crea_ko:      {{ t('tools.js_crea_ko') | tojson }},
+    js_aucun_usage:  {{ t('tools.js_aucun_usage') | tojson }},
+    js_charge_ko:    {{ t('tools.js_charge_ko') | tojson }},
+    js_usages_ko:    {{ t('tools.js_usages_ko') | tojson }},
+    js_tout:         {{ t('tools.js_tout') | tojson }},
+    js_rempl_aide:   {{ t('tools.js_rempl_aide') | tojson }},
+    js_ph_nom:       {{ t('tools.js_ph_nom') | tojson }},
+    js_ph_desc:      {{ t('tools.js_ph_desc') | tojson }},
+    js_cocher:       {{ t('tools.js_cocher') | tojson }},
+    js_suppr_titre:  {{ t('tools.js_suppr_titre') | tojson }},
+    js_danger:       {{ t('tools.js_danger') | tojson }},
+    js_suppr_d1:     {{ t('tools.js_suppr_d1') | tojson }},
+    js_suppr_d2:     {{ t('tools.js_suppr_d2') | tojson }},
+    js_suppr:        {{ t('tools.js_suppr') | tojson }},
+    js_suppr_sel:    {{ t('tools.js_suppr_sel') | tojson }},
+    js_rempl_requis: {{ t('tools.js_rempl_requis') | tojson }},
+    js_rempl_cocher: {{ t('tools.js_rempl_cocher') | tojson }},
+    js_rempl_ko:     {{ t('tools.js_rempl_ko') | tojson }},
+    js_detach_cocher: {{ t('tools.js_detach_cocher') | tojson }},
+    js_ko:           {{ t('tools.js_ko') | tojson }},
+    js_suppr_ko:     {{ t('tools.js_suppr_ko') | tojson }},
+  };
+</script>
 <script defer src="{{ url_for('static', filename='js/gestion_outils.js') }}"></script>
 
 <div class="tools-page pg-root page--tools">
 
-  {% with banner_page='tools', banner_icon='fa-solid fa-screwdriver-wrench', banner_title=t('page.tools'), banner_sub=t('tools.subtitle'), banner_stat_id='toolsCount', banner_stat_value='—', banner_stat_label=t('tools.count_label') %}{% include "page_banner.html" %}{% endwith %}
+  {# ⚠️ Le sous-titre NOMME l'entité active : les outils sont par entité, et
+     sans elle on ne peut pas vérifier le périmètre depuis cet écran. #}
+  {% set _sub = t('tools.subtitle') %}
+  {% if entite_active and entite_active.name %}{% set _sub = entite_active.name ~ ' · ' ~ _sub %}{% endif %}
+  {% with banner_page='tools', banner_icon='fa-solid fa-screwdriver-wrench', banner_title=t('page.tools'), banner_sub=_sub, banner_stat_id='toolsCount', banner_stat_value='—', banner_stat_label=t('tools.count_label') %}{% include "page_banner.html" %}{% endwith %}
 
   <!-- ── Section 1 : Créer un outil (toggle) ── -->
   <section class="section-card section-card--create" id="createSection" aria-labelledby="create-title">

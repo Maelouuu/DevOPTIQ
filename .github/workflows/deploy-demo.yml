@@ -1,0 +1,143 @@
+name: Deploy → DEMO OPTIQ
+
+# `demo-optiq` est une instance de DÉMONSTRATION : la même application que
+# staging, mais sur une base VIDE (deux comptes administrateurs, aucune carto,
+# aucune entité). On y montre le produit à quelqu'un qui le découvre, et il part
+# donc d'un écran d'accueil nu, pas des données de travail d'AFDEC.
+#
+# La branche suit staging : on la rafraîchit par
+#   git push origin staging:demo-optiq
+# et ce workflow redéploie le service. Elle ne porte aucun code propre — un
+# écart entre les deux ferait de la démo une troisième version à maintenir.
+#
+# ⚠️ Un seul chemin de déploiement par service (`devoptiq-demo`), comme pour les
+# trois autres : deux workflows sur un même service déploient dans l'ordre
+# d'arrivée des builds, pas dans celui des commits.
+
+on:
+  push:
+    branches: [demo-optiq]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  REGION: europe-west1
+  SERVICE: devoptiq-demo
+  IMAGE: europe-west1-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/cloud-run-source-deploy/devoptiq/devoptiq-demo
+
+jobs:
+  deploy:
+    name: Build & Deploy (DEMO OPTIQ)
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write   # requis pour Workload Identity Federation
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # ⚠️⚠️ UN DATABASE_URL VIDE NE FAIT PAS ÉCHOUER L'APPLICATION — elle
+      # retombe sur un SQLite ÉPHÉMÈRE dans le conteneur (`Code/app.py` :
+      # `if db_url:` … `else: sqlite:///…`). Sur Cloud Run l'instance démarre
+      # et paraît saine, mais chaque démarrage à froid efface tout et chaque
+      # instance a sa copie : une démo qui se remet à zéro sous les yeux de
+      # celui à qui on la montre. Et un secret INEXISTANT ne laisse pas la
+      # variable absente, il la crée VIDE. On refuse donc ici, bruyamment et
+      # AVANT le build, plutôt que de livrer une instance silencieusement
+      # fausse. Même forme que le contrôle de PROMPTS_KEY ci-dessous.
+      - name: Vérifier les secrets de la démo
+        env:
+          DEMO_DATABASE_URL: ${{ secrets.DEMO_DATABASE_URL }}
+          DEMO_SECRET_KEY: ${{ secrets.DEMO_SECRET_KEY }}
+        run: |
+          manque=""
+          test -n "$DEMO_DATABASE_URL" || manque="$manque DEMO_DATABASE_URL"
+          test -n "$DEMO_SECRET_KEY" || manque="$manque DEMO_SECRET_KEY"
+          if [ -n "$manque" ]; then
+            echo "::error::Secret(s) manquant(s) :$manque — Settings → Secrets and variables → Actions → New repository secret. Sans DEMO_DATABASE_URL l'application retomberait sur un SQLite éphémère : rien n'a été déployé."
+            exit 1
+          fi
+          echo "Secrets de la démo présents"
+
+      # Le Dockerfile (durci OptiqFluent) refuse de builder sans le bundle de
+      # prompts chiffré — le catalogue en clair est exclu de l'image. Même
+      # étape que deploy-staging.yml, même secret PROMPTS_KEY.
+      - name: Chiffrer les prompts IA (prompts.enc requis par le Dockerfile)
+        env:
+          PROMPTS_KEY: ${{ secrets.PROMPTS_KEY }}
+        run: |
+          test -n "$PROMPTS_KEY" || {
+            echo "::error::Secret PROMPTS_KEY manquant (Settings → Secrets → Actions)";
+            exit 1;
+          }
+          pip install --quiet cryptography
+          python tools/prompts/encrypt_prompts.py > /dev/null
+          echo "Bundle prompts.enc généré"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker europe-west1-docker.pkg.dev --quiet
+
+      # Pas de --build-arg WITH_TESTS=1 : `/testpanel` n'a AUCUNE
+      # authentification et chaque appel coûte deux minutes de CPU. C'est le
+      # rôle de staging, et une instance qu'on montre à quelqu'un ne doit
+      # surtout pas l'exposer. Le Dockerfile bake TESTPANEL_ENABLED=0, donc on
+      # n'a rien à passer : ne pas le remettre ici.
+      - name: Build Docker image
+        run: |
+          docker build -t ${{ env.IMAGE }}:${{ github.sha }} -t ${{ env.IMAGE }}:latest .
+
+      - name: Push Docker image
+        run: |
+          docker push ${{ env.IMAGE }}:${{ github.sha }}
+          docker push ${{ env.IMAGE }}:latest
+
+      # ⚠️ --set-env-vars REMPLACE tout le jeu de variables : une valeur posée à
+      # la main dans la console est effacée au déploiement suivant. Elle doit
+      # vivre ICI. Et une variable VIDE n'est pas une variable ABSENTE — un
+      # secret inexistant crée la clé avec une chaîne vide, que `getenv(c, d)`
+      # ne remplace jamais par son défaut (le port vide fait échouer le
+      # démarrage, l'expéditeur vide fait échouer tout envoi en silence).
+      # REQUIRE_LICENSE=0 : le Dockerfile bake 1, nos propres déploiements non.
+      # ADMIN_EMAIL / ADMIN_PASSWORD sont volontairement ABSENTS : les deux
+      # comptes administrateurs sont posés par tools/db/seed_demo_optiq.sql, et
+      # le bootstrap n'en créerait qu'un seul, nommé « Admin OptiqFluent ».
+      - name: Deploy to Cloud Run (DEMO OPTIQ)
+        run: |
+          gcloud run deploy ${{ env.SERVICE }} \
+            --image ${{ env.IMAGE }}:${{ github.sha }} \
+            --region ${{ env.REGION }} \
+            --platform managed \
+            --allow-unauthenticated \
+            --set-env-vars "DATABASE_URL=${{ secrets.DEMO_DATABASE_URL }}" \
+            --set-env-vars "SECRET_KEY=${{ secrets.DEMO_SECRET_KEY }}" \
+            --set-env-vars "FLASK_ENV=demo" \
+            --set-env-vars "GOOGLE_CLOUD_PROJECT=${{ secrets.GCP_PROJECT_ID }}" \
+            --set-env-vars "REQUIRE_LICENSE=0" \
+            --set-env-vars "PROMPTS_KEY=${{ secrets.PROMPTS_KEY }}" \
+            --set-env-vars "MAIL_USERNAME=${{ secrets.MAIL_USERNAME }}" \
+            --set-env-vars "MAIL_PASSWORD=${{ secrets.MAIL_PASSWORD }}" \
+            --set-env-vars "MAIL_DEFAULT_SENDER=${{ secrets.MAIL_DEFAULT_SENDER }}" \
+            --memory 2Gi \
+            --timeout 120 \
+            --quiet
+
+      - name: Print URL
+        run: |
+          URL=$(gcloud run services describe ${{ env.SERVICE }} \
+            --region ${{ env.REGION }} --format 'value(status.url)')
+          echo "✅ DEMO OPTIQ déployée : $URL"

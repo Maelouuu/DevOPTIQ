@@ -125,13 +125,33 @@
     if (type === 'faiblesse') { refreshWeaknessDefaults().then(() => calculFaiblesse()); }
   }
 
+  /* ══ CRÉER, c'est partir d'un formulaire VIDE ════════════════════════
+     `viderSaisie` existait, et seule la croix du bandeau de modification
+     l'appelait : les trois portes qui CRÉENT se contentaient de quitter
+     l'édition. On rouvrait donc « Rôle » sur le nom et les durées de
+     l'analyse qu'on venait de relire — et « Enregistrer » créait une
+     seconde analyse qui en était la copie.
+
+     ⚠️ Dans cet ORDRE, et pas l'inverse : `ouvrirAnalyse` pose l'activité
+     choisie (le chemin « à chiffrer ») et la liste déroulante du rôle, que
+     `viderSaisie` lit ensuite pour recharger les lignes.
+     ⚠️ Et SURTOUT pas dans `ouvrirAnalyse` : `ouvrirPourModifier` l'appelle
+     aussi, et `viderSaisie('role')` lance un `loadRoleActivities` ASYNCHRONE
+     dont les lignes atterriraient après celles que `chargerRole` vient de
+     poser — l'analyse rouverte s'afficherait en double. */
+  function ouvrirNeuve(type, activityId) {
+    sortirEdition();
+    ouvrirAnalyse(type, activityId);
+    viderSaisie(type);
+  }
+
   $('#tm-btn-nouvelle')?.addEventListener('click', () => ouvrirEcran('choix'));
   $$('.tm-retour').forEach(b => b.addEventListener('click', () => ouvrirAccueil()));
   /* ⚠️ Les portes, pas `[data-analyse]` tout court : `#tm-travail` porte cet
      attribut (c'est lui qui teinte l'icone de la barre), on lui poserait un
      ecouteur qui le rouvrirait sur lui-meme. */
   $$('.tm-porte').forEach(
-    b => b.addEventListener('click', () => { sortirEdition(); ouvrirAnalyse(b.dataset.analyse); }));
+    b => b.addEventListener('click', () => ouvrirNeuve(b.dataset.analyse)));
   /* ⚠️ Le rail de l'accueil MONTRE ce qui est enregistre ; il ouvrait un
      formulaire vierge — ce que fait deja « + Nouvelle analyse », a dix
      centimetres au-dessus. Et chaque tuile porte le NOMBRE d'analyses de son
@@ -142,7 +162,7 @@
   /* L'état vide d'une carte, lui, CRÉE : il n'y a rien à relire. Câblé par
      son id et non par `.tm-porte`, dont il n'a ni la place ni l'habillage. */
   $('#tm-role-vide .tm-vide-b')?.addEventListener('click',
-    () => { sortirEdition(); ouvrirAnalyse('role'); });
+    () => ouvrirNeuve('role'));
   /* ⚠️ Le repère MÈNE au champ, il ne porte pas une seconde saisie : le nom
      n'a qu'une source. C'est là que l'utilisateur vient le chercher — un
      crayon et un nom — et il n'y trouvait qu'une croix qui QUITTE. */
@@ -404,6 +424,18 @@
   async function sendWeakness(save=false, discret=false){
     const modeEl = $$('input[name="fw-mode"]:checked')[0];
     if (!modeEl) { if (!discret) showFwFeedback(false, tl('error', 'Erreur')); return; }
+    /* ⚠️ Sans activité choisie, il n'y a rien à calculer NI à enregistrer :
+       `discret` (le calcul en direct) sort en silence — on ne reproche pas
+       un choix qu'on n'a pas encore eu le temps de faire — tandis que
+       « Enregistrer » le dit. */
+    if (!$('#fw-activity')?.value) {
+      // Et le panneau revient à son état vide : un bilan laissé à l'écran
+      // décrirait l'analyse précédente, pas celle qu'on commence.
+      document.getElementById('fw-results-section')?.classList.add('hidden');
+      document.getElementById('fw-results-empty')?.classList.remove('hidden');
+      if (!discret && save) showFwFeedback(false, tl('err_sans_activite', ''));
+      return;
+    }
     const mode = modeEl.value;
 
     const payload = {
@@ -416,6 +448,7 @@
       M_wait_added: n('#fw-m'), M_unit: v('#fw-m-unit') || 'minutes',
       N_prob_pct: probaPct(),
       delay_std: n('#fw-del'), delay_unit: v('#fw-del-unit') || 'minutes',
+      periode: periodeLue(),
       save
     };
     if (mode === 'tasks') {
@@ -547,6 +580,9 @@
 
     async function prefillDefaults(){
       const id = act.value;
+      // ⚠️ Rien n'est choisi au départ : interroger `/activity_defaults/`
+      // sans identifiant rend une 404 que personne ne lit.
+      if (!id) { recalc(); return; }
       const r = await fetch(`/temps/api/activity_defaults/${id}`);
       const j = await r.json();
       const cDur = tr.querySelector('.cell-dur'), cDel = tr.querySelector('.cell-del');
@@ -766,6 +802,12 @@
 
   addLineBtn?.addEventListener('click', ()=> addProjectRow());
   saveProjBtn?.addEventListener('click', async ()=>{
+    // ⚠️ Une ligne de projet dont l'activité n'est pas choisie n'a pas de
+    // sujet : enregistrée, elle comptait pour la première activité de la
+    // carto. On NOMME la ligne fautive plutôt que de refuser en bloc.
+    if ($$('#project-rows tr').some(tr => !tr.querySelector('.cell-act select').value)) {
+      return flashFeedback('proj-feedback', false, tl('err_ligne_sans_activite', ''));
+    }
     const rows = $$('#project-rows tr').map(tr=>({
       activity_id: parseInt(tr.querySelector('.cell-act select').value, 10),
       duration: parseFloat(tr.querySelector('.cell-dur').value || '0'),
@@ -774,7 +816,8 @@
       delay_unit: tr.querySelector('.cell-deu select').value,
       nb_people: parseInt(tr.querySelector('.cell-nbp').value || '1', 10)
     }));
-    const payload = { name: $('#project-name').value || 'Projet', lines: rows };
+    const payload = { name: $('#project-name').value || 'Projet', lines: rows,
+                      periode: periodeLue() };
     const modif = edition && edition.type === 'projet';
     const r = await fetch(modif ? '/temps/api/project/' + edition.id : '/temps/api/project',
                           {method: modif ? 'PUT' : 'POST',
@@ -800,7 +843,9 @@
   // =====================================================
   async function refreshActivityDefaults() {
     const act = $('#act-activity')?.value;
-    if (!act) return;
+    // Aucune activité choisie : le total repart à zéro. Laissé tel quel, il
+    // affichait la charge de l'analyse précédente sous un formulaire vide.
+    if (!act) { $('#act-total').textContent = fmtH(0); return; }
     const r = await fetch(`/temps/api/activity_defaults/${act}`);
     const j = await r.json();
     if (intact($('#act-duration'))) {
@@ -820,12 +865,17 @@
   function majApercuActivite() { majResultatActivite(); }
 
   /* Le total par occurrence ne dit pas grand-chose seul : une demi-heure
-     par jour et une demi-heure par an s'affichaient pareil. */
+     par jour et une demi-heure par an s'affichaient pareil.
+     ⚠️⚠️ UNE OCCURRENCE NE COMPTE PAS LA FRÉQUENCE. Le chiffre affiché sous
+     « Par occurrence » valait durée × fréquence × personnes, donc la charge de
+     la PÉRIODE : 30 min à deux faisait lire 2 h à fréquence 2 et 1 h à
+     fréquence 1, pour une occurrence qui vaut 1 h dans les deux cas. La
+     fréquence a sa place dans l'annuel, qui était déjà juste — et le reste. */
   function majResultatActivite() {
     const parOcc = toMinutes(n('#act-duration'), v('#act-duration-unit'))
-                 * parseInt(v('#act-frequency') || '1', 10)
                  * parseInt(v('#act-people') || '1', 10);
-    const an = annuelMinutes(parOcc, v('#act-recurrence'));
+    const parPeriode = parOcc * parseInt(v('#act-frequency') || '1', 10);
+    const an = annuelMinutes(parPeriode, v('#act-recurrence'));
     updateKpi('act-total', fmtH(parOcc));
     updateKpi('tm-act-an', fmtH(an));
     updateKpi('tm-act-mois', fmtH(an / 12));
@@ -837,13 +887,22 @@
     });
 
   $('#btn-act-save')?.addEventListener('click', async ()=>{
+    /* ⚠️ Rien n'est choisi tant que rien n'est choisi. La liste s'ouvrait
+       sur la PREMIÈRE activité de la carto : on enregistrait une charge sur
+       une activité que personne n'avait désignée, et l'écran annonçait
+       « enregistré ». Le serveur refuse aussi — le masquage n'est pas une
+       garde. */
+    if (!v('#act-activity')) {
+      return flashFeedback('act-feedback', false, tl('err_sans_activite', ''));
+    }
     const payload = {
       activity_id: parseInt(v('#act-activity'),10),
       duration: n('#act-duration'),
       duration_unit: v('#act-duration-unit'),
       recurrence: v('#act-recurrence'),
       frequency: parseInt(v('#act-frequency')||'1',10),
-      nb_people: parseInt(v('#act-people')||'1',10)
+      nb_people: parseInt(v('#act-people')||'1',10),
+      periode: periodeLue()
     };
 
     let j;
@@ -880,7 +939,10 @@
      porter une activite que le role ne tient plus. */
   function nomActivite(id){
     const a = roleActivitiesOptions.find(x => String(x.id) === String(id));
-    if (a) return a.name;
+    // ⚠️ La carto accompagne le nom quand la liste les traverse : deux cartos
+    // portent souvent une activité du même nom, et une table de doublons
+    // muets ne se relit pas. Le serveur ne la renvoie QU'en générique.
+    if (a) return a.carto ? (a.name + ' · ' + a.carto) : a.name;
     const o = $$('#act-activity option').find(x => String(x.value) === String(id));
     return o ? o.textContent : '';
   }
@@ -893,16 +955,26 @@
      un LIBELLE, son identifiant vit sur la ligne, et il n'y a plus ni ajout
      ni retrait. Ce qui reste reglable : la duree, la recurrence, la
      frequence — ce qu'on vient vraiment estimer. */
-  function addRoleRow(activityId=null, duration=0, _unit='minutes', recurrence='journalier', frequency=1){
+  function addRoleRow(activityId=null, duration=0, unit='minutes', recurrence='journalier', frequency=1){
     const tr = document.createElement('tr');
     tr.dataset.activityId = activityId == null ? '' : String(activityId);
     tr.innerHTML = `
       <td class="r-act">${echap(nomActivite(activityId))}</td>
       <td><input type="number" min="0" step="0.1" class="input r-dur" /></td>
+      <td class="r-du"></td>
       <td class="r-rec"></td>
       <td><input type="number" min="1" step="1" class="input r-freq" value="1" /></td>
       <td class="r-weight">0</td>
     `;
+
+    /* L'unité se CHOISIT, comme pour le projet et l'activité : une tâche de
+       rôle se compte souvent en heures, et la saisir en minutes demandait de
+       multiplier de tête. ⚠️ La conversion est faite par le serveur — la
+       colonne s'appelle `duration_minutes` — et ici seulement pour la pesée
+       affichée. */
+    const du = unitSelect();
+    tr.querySelector('.r-du').appendChild(du);
+    du.value = unit || 'minutes';
 
     const recSel = document.createElement('select');
     recSel.className='input';
@@ -923,7 +995,9 @@
       const r = await fetch(`/temps/api/activity_defaults/${id}`);
       const j = await r.json();
       const champ = tr.querySelector('.r-dur');
-      if (intact(champ)) champ.value = parseFloat(j.duration_minutes) || 0;
+      // ⚠️ La fiche porte des MINUTES : poser la valeur sans ramener l'unité
+      // la lirait dans celle qui traîne (« 30 jours » pour 30 min).
+      if (intact(champ)) { champ.value = parseFloat(j.duration_minutes) || 0; du.value = 'minutes'; }
       recalc();
     }
 
@@ -932,7 +1006,7 @@
     if (duration) recalc(); else prefillDuration();
 
     function recalc(){
-      const durMin = parseFloat(tr.querySelector('.r-dur').value || '0');
+      const durMin = toMinutes(tr.querySelector('.r-dur').value, du.value);
       const freq = parseInt(tr.querySelector('.r-freq').value || '1', 10);
       const weight = durMin * Math.max(1, freq);
       const wCell = tr.querySelector('.r-weight');
@@ -972,11 +1046,27 @@
 
   /* Les OPTIONS du rôle, sans créer de ligne : rouvrir une analyse
      enregistrée doit garder SES lignes, pas une par activité du rôle. */
+  /* ── L'analyse GÉNÉRIQUE : le poids par défaut du rôle ─────────────────
+     Pas de mois, pas de carto — elle vaut partout. Le sélecteur de mois de
+     la barre n'a alors plus de sens : il s'en va plutôt que de se griser. */
+  function estGenerique(){ return !!$('#role-generique')?.checked; }
+
+  function majGenerique(){
+    const mois = document.querySelector('.tm-mois');
+    if (mois) mois.hidden = estGenerique();
+  }
+
   async function chargerOptionsRole(roleId){
     roleActivitiesOptions = [];
     if (!roleId) return false;
     try {
-      const j = await (await fetch(`/temps/api/role_activities/${roleId}`)).json();
+      // ⚠️ En générique, les activités de TOUTES les cartos que ce compte
+      // peut ouvrir : un rôle qui travaille dans deux cartos ne pourrait
+      // pas être pesé « tout court » si la liste restait cadrée sur la
+      // carto active — c'est exactement ce que cette analyse mesure.
+      const url = `/temps/api/role_activities/${roleId}`
+                + (estGenerique() ? '?generique=1' : '');
+      const j = await (await fetch(url)).json();
       if (!j.ok) return false;
       roleActivitiesOptions = j.activities || [];
       return true;
@@ -985,10 +1075,13 @@
 
   async function loadRoleActivities(roleId){
     roleBody.innerHTML = '';
+    // Aucun rôle choisi : la table reste vide, et c'est juste — il n'y a
+    // aucune activité à montrer tant qu'on n'a pas dit de qui on parle.
+    if (!roleId) { roleActivitiesOptions = []; return; }
     const ok = await chargerOptionsRole(roleId);
-    if (!ok) { roleBody.innerHTML = `<tr><td colspan="5" class="muted">${tl('load_error', 'Erreur de chargement')}</td></tr>`; return; }
+    if (!ok) { roleBody.innerHTML = `<tr><td colspan="6" class="muted">${tl('load_error', 'Erreur de chargement')}</td></tr>`; return; }
     if (!roleActivitiesOptions.length) {
-      roleBody.innerHTML = `<tr><td colspan="5" class="muted">${tl('role_no_activity', 'Aucune activité pour ce rôle.')}</td></tr>`;
+      roleBody.innerHTML = `<tr><td colspan="6" class="muted">${tl('role_no_activity', 'Aucune activité pour ce rôle.')}</td></tr>`;
       return;
     }
     // Pré-remplir une ligne par activité du rôle (comme avant)
@@ -1000,11 +1093,26 @@
 
   $('#role-select')?.addEventListener('change', (e)=> loadRoleActivities(e.target.value));
 
+  /* ⚠️ Basculer RECHARGE les activités : la liste n'est pas la même d'un
+     régime à l'autre (une carto / toutes). Sans ce rechargement on
+     enregistrait une analyse « générique » bâtie sur la seule carto active,
+     c'est-à-dire pas générique du tout. */
+  $('#role-generique')?.addEventListener('change', () => {
+    majGenerique();
+    loadRoleActivities($('#role-select')?.value || '');
+  });
+
   $('#btn-role-save')?.addEventListener('click', async ()=>{
+    if (!$('#role-select')?.value) {
+      flashFeedback('role-feedback', false, tl('err_sans_role', ''));
+      return;
+    }
     const lines = $$('#role-rows tr').filter(tr=>tr.querySelector('.r-rec select')).map(tr=>({
       activity_id: parseInt(tr.dataset.activityId || '0', 10),
       duration: parseFloat(tr.querySelector('.r-dur').value || '0'),
-      duration_unit: 'minutes',
+      // ⚠️ L'unité CHOISIE, plus un « minutes » écrit en dur : le serveur la
+      // lit (`_duree_ligne_role`) et convertit avant d'écrire.
+      duration_unit: (tr.querySelector('.r-du select') || {}).value || 'minutes',
       recurrence: tr.querySelector('.r-rec select').value,
       frequency: parseInt(tr.querySelector('.r-freq').value || '1',10)
     }));
@@ -1013,6 +1121,12 @@
       // ⚠️ Le nom par défaut est ENREGISTRÉ : écrit en dur, il nommait
       //    « Analyse rôle » une analyse créée depuis l'écran anglais.
       name: $('#role-name').value || tl('role_analysis_defaut', ''),
+      // ⚠️ La période part quand même : le serveur l'IGNORE en générique
+      // (`periode=None if generique`). Deux décisions au même endroit, et
+      // c'est lui qui tranche — le navigateur ne doit pas pouvoir enregistrer
+      // une analyse qui porte un mois ET le drapeau.
+      periode: periodeLue(),
+      generique: estGenerique(),
       lines
     };
     /* ⚠️ Une analyse sans ligne ne peut apparaître NULLE PART : le tableau de
@@ -1043,22 +1157,185 @@
   // =====================================================
   // =============== OUVRIR POUR MODIFIER ================
   // =====================================================
+  /* ══ LE MOIS ANALYSÉ — un mini calendrier ══════════════════════════════
+     ⚠️ Une analyse de temps n'est pas vraie pour l'éternité : une charge
+     fluctue, et un poids de rôle relevé en janvier ne dit rien de novembre.
+     Chaque analyse porte donc le mois qu'elle décrit.
+
+     ⚠️ Ni `<input type="month">` (Firefox ne sait pas le rendre et retombe
+     sur un champ texte où il faut taper « 2026-11 »), ni deux menus
+     déroulants : DOUZE MOIS dans une année qu'on fait défiler — le même
+     vocabulaire que le calendrier des séances de la page Compétences, en
+     miniature. Un mois se CHOISIT dans une année, il ne se compose pas en
+     deux temps.
+
+     ⚠️ Les noms de mois viennent d'`Intl`, dans la langue de la PAGE (jamais
+     celle du navigateur) : douze clés par langue dans le catalogue seraient
+     douze occasions de divergence pour ce qu'une bibliothèque standard fait
+     déjà.
+
+     ⚠️ Le panneau est posé en `position: absolute` DANS son champ, pas sur
+     le body en `fixed` : `body.pg` porte `zoom: .8`, et tout élément posé sur
+     le body doit alors convertir ses coordonnées (sept fois que ce piège se
+     présente dans cette application). Ici le repère est le champ lui-même —
+     il n'y a rien à convertir. */
+  const LOC = () => (L.lang === 'en' ? 'en-GB' : 'fr-FR');
+  const capi = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  //: « 2026-11 » — le mois en cours de saisie. La SEULE source.
+  let moisChoisi = null;
+  let anneeVue = new Date().getFullYear();
+
+  function moisDAujourdhui(){
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+
+  function periodeLue(){ return moisChoisi; }
+
+  function posePeriode(p){
+    const d = /^(\d{4})-(\d{1,2})/.exec(String(p || ''));
+    moisChoisi = d ? (d[1] + '-' + String(parseInt(d[2], 10)).padStart(2, '0'))
+                   : moisDAujourdhui();
+    anneeVue = parseInt(moisChoisi.slice(0, 4), 10);
+    majBoutonMois();
+    if (!$('#tm-mois-p').hidden) rendreMois();
+  }
+
+  function majBoutonMois(){
+    const t = $('#tm-mois-t');
+    if (t) t.textContent = capi(moisLong(moisChoisi));
+  }
+
+  /* « Novembre 2026 ». */
+  function moisLong(p){
+    const d = /^(\d{4})-(\d{1,2})/.exec(String(p || ''));
+    if (!d) return '';
+    return new Intl.DateTimeFormat(LOC(), { month: 'long', year: 'numeric' })
+      .format(new Date(parseInt(d[1], 10), parseInt(d[2], 10) - 1, 1));
+  }
+
+  function rendreMois(){
+    const z = $('#tm-mois-p');
+    if (!z) return;
+    const courts = new Intl.DateTimeFormat(LOC(), { month: 'short' });
+    const auj = moisDAujourdhui();
+    const cases = Array.from({ length: 12 }, (_, i) => {
+      const cle = anneeVue + '-' + String(i + 1).padStart(2, '0');
+      const cls = ['tm-m-c'];
+      /* ⚠️ Le mois COURANT se marque même quand il n'est pas choisi : c'est
+         le repère du calendrier des séances (`est-auj`), et sans lui une
+         année qu'on fait défiler n'a plus aucun point fixe. */
+      if (cle === auj) cls.push('est-auj');
+      if (cle === moisChoisi) cls.push('est-pris');
+      return `<button type="button" class="${cls.join(' ')}" data-mois="${cle}"
+                ${cle === moisChoisi ? 'aria-current="true"' : ''}
+                >${echap(capi(courts.format(new Date(anneeVue, i, 1))))}</button>`;
+    }).join('');
+    z.innerHTML = `
+      <div class="tm-m-h">
+        <button type="button" class="tm-m-nav" data-an="-1"
+                aria-label="${echap(tl('periode_an_prec', 'Année précédente'))}">‹</button>
+        <b>${anneeVue}</b>
+        <button type="button" class="tm-m-nav" data-an="1"
+                aria-label="${echap(tl('periode_an_suiv', 'Année suivante'))}">›</button>
+      </div>
+      <div class="tm-m-g">${cases}</div>
+      <button type="button" class="tm-m-auj" data-mois="${auj}"
+        >${echap(tl('periode_ce_mois', 'Ce mois-ci'))}</button>`;
+    z.querySelectorAll('[data-an]').forEach((b) => {
+      b.onclick = () => { anneeVue += parseInt(b.dataset.an, 10); rendreMois(); };
+    });
+    z.querySelectorAll('[data-mois]').forEach((b) => {
+      b.onclick = () => { posePeriode(b.dataset.mois); fermerMois(); };
+    });
+  }
+
+  function ouvrirMois(){
+    const z = $('#tm-mois-p'), b = $('#tm-mois-b');
+    if (!z || !b) return;
+    anneeVue = parseInt((moisChoisi || moisDAujourdhui()).slice(0, 4), 10);
+    rendreMois();
+    z.classList.remove('est-haut');
+    z.hidden = false;
+    b.setAttribute('aria-expanded', 'true');
+    /* ⚠️ Vers le HAUT quand il n'y a pas la place dessous — mesuré APRÈS
+       l'affichage, sinon le panneau n'a pas de hauteur. Et c'est une CLASSE,
+       pas un pixel calculé : écrire une coordonnée dans un repère que
+       `body.pg` zoome à .8 demanderait une conversion, et la feuille sait
+       faire la bascule toute seule (`bottom` au lieu de `top`). */
+    if (z.getBoundingClientRect().bottom > window.innerHeight - 8) {
+      z.classList.add('est-haut');
+    }
+  }
+
+  function fermerMois(){
+    const z = $('#tm-mois-p'), b = $('#tm-mois-b');
+    if (!z || !b) return;
+    z.hidden = true;
+    b.setAttribute('aria-expanded', 'false');
+    b.focus();
+  }
+
+  function brancherMois(){
+    const b = $('#tm-mois-b'), z = $('#tm-mois-p');
+    if (!b || !z) return;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (z.hidden) ouvrirMois(); else fermerMois();
+    });
+    /* ⚠️ Un clic DANS le panneau ne le ferme pas — et la cible d'un clic sur
+       une case est DÉTACHÉE quand l'événement remonte (`rendreMois` réécrit
+       la grille) : `closest()` ne trouverait plus rien. On arrête donc la
+       remontée au panneau plutôt que de tester la cible depuis le document.
+       Même piège que le panneau du développeur de compétences. */
+    z.addEventListener('click', (e) => e.stopPropagation());
+    document.addEventListener('click', () => { if (!z.hidden) fermerMois(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !z.hidden) { e.stopPropagation(); fermerMois(); }
+    });
+  }
+
+  /* Le mois affiché dans les listes de l'accueil : « nov. 2026 ». */
+  function moisCourt(p){
+    const d = /^(\d{4})-(\d{1,2})/.exec(String(p || ''));
+    if (!d) return '';
+    return new Intl.DateTimeFormat(LOC(), { month: 'short', year: 'numeric' })
+      .format(new Date(parseInt(d[1], 10), parseInt(d[2], 10) - 1, 1));
+  }
+
   function viderSaisie(type){
+    // Une analyse neuve décrit le mois COURANT : c'est la date d'aujourd'hui
+    // qu'on pré-remplit, pas un sujet qu'on choisirait à la place de
+    // quelqu'un.
+    posePeriode(null);
     if (type === 'projet') {
       $('#project-name').value = '';
       if (projectBody) projectBody.innerHTML = '';
       addProjectRow(); recalcProjectTotals();
     }
+    /* ⚠️ Le SÉLECTEUR aussi : c'est lui qu'on oubliait. Un `<select>` sans
+       option vide s'ouvre sur sa première ligne, et le navigateur garde en
+       plus le choix précédent d'une page à l'autre — on repartait donc d'une
+       activité qui n'avait rien à voir avec ce qu'on venait créer. */
     if (type === 'activite') {
       ['#act-duration'].forEach(x => { const c = $(x); if (c) delete c.dataset.saisi; });
+      $('#act-activity').value = '';
+      $('#act-duration').value = '';
       $('#act-frequency').value = 1; $('#act-people').value = 1;
       refreshActivityDefaults();
     }
     if (type === 'role') {
       $('#role-name').value = '';
-      if ($('#role-select')?.value) loadRoleActivities($('#role-select').value);
+      if ($('#role-select')) $('#role-select').value = '';
+      // ⚠️ Le régime aussi : laissé coché, une analyse neuve naîtrait
+      // générique sans que personne ne l'ait demandé.
+      if ($('#role-generique')) $('#role-generique').checked = false;
+      majGenerique();
+      loadRoleActivities('');
     }
     if (type === 'faiblesse') {
+      if ($('#fw-activity')) $('#fw-activity').value = '';
       $('#fw-k').value = '';
       ['#fw-l', '#fw-m'].forEach(x => { const c = $(x); if (c) c.value = ''; });
       $('#fw-n').value = 1; $('#fw-freq').value = 1;
@@ -1071,6 +1348,7 @@
     const j = await (await fetch('/temps/api/project/' + id)).json();
     if (!j.ok) return false;
     $('#project-name').value = (j.project || {}).name || '';
+    posePeriode((j.project || {}).periode);
     if (projectBody) projectBody.innerHTML = '';
     (j.lines || []).forEach(l => addProjectRow(l));
     recalcProjectTotals();
@@ -1089,6 +1367,7 @@
     $('#act-recurrence').value = it.recurrence;
     $('#act-frequency').value = it.frequency;
     $('#act-people').value = it.nb_people;
+    posePeriode(it.periode);
     currentActivityEditId = id;
     $('#act-editing')?.classList.remove('hidden');
     majResultatActivite();
@@ -1101,6 +1380,13 @@
     const r = j.role || {};
     if ($('#role-select') && r.role_id) $('#role-select').value = String(r.role_id);
     $('#role-name').value = r.name || '';
+    // ⚠️ Le régime AVANT les options : `chargerOptionsRole` lit la case pour
+    // savoir s'il doit traverser les cartos. Posée après, une analyse
+    // générique rouvrait sur les seules activités de la carto active, et les
+    // lignes enregistrées ailleurs n'avaient plus de nom.
+    if ($('#role-generique')) $('#role-generique').checked = !!r.generique;
+    majGenerique();
+    posePeriode(r.periode);
     // ⚠️ Les OPTIONS du rôle seulement : `loadRoleActivities` crée aussi une
     // ligne par activité, ce qui écraserait les lignes enregistrées.
     await chargerOptionsRole(r.role_id);
@@ -1131,6 +1417,7 @@
     $('#fw-n').value = it.N_prob_pct;
     $('#fw-l').value = it.L_work_added; $('#fw-l-unit').value = 'minutes';
     $('#fw-m').value = it.M_wait_added; $('#fw-m-unit').value = 'minutes';
+    posePeriode(it.periode);
     (it.tasks || []).forEach(t => {
       const tr = $('#fw-task-rows tr[data-task="' + t.task_id + '"]');
       if (!tr) return;
@@ -1354,18 +1641,31 @@
   function lignesDepuis(d){
     const acts = (n) => fmtPhrase('tm_acts', '{n} act.', { n: n });
     return {
+      // ⚠️ Le MOIS en tête des pastilles : c'est ce qui distingue deux
+      // analyses du même rôle, et sans lui la liste en montre deux
+      // identiques sans dire laquelle est la plus récente.
       projet: (d.projets || []).map(p => ({
         id: p.id, nom: p.nom || tl('tab_project', 'Projet'),
-        chips: [acts(p.n_activites)], val: fmtH(p.charge_min) })),
+        chips: [moisCourt(p.periode), acts(p.n_activites)], val: fmtH(p.charge_min) })),
+      // ⚠️ Deux analyses de la même activité sur deux mois sont deux
+      // TENTATIVES : seule la plus récente pèse dans la charge. La pastille le
+      // DIT, sinon deux lignes de 1 h et 2 h sous un total de 2 h se lisent
+      // comme une erreur de calcul.
       activite: (d.par_activite || []).map(a => ({
         id: a.id, nom: a.activite,
-        chips: [a.recurrence, '× ' + a.frequence], val: fmtH(a.annuel_min) })),
+        chips: [moisCourt(a.periode), a.recurrence, '× ' + a.frequence,
+                a.comptee === false ? tl('tm_remplacee', '') : ''],
+        val: fmtH(a.annuel_min) })),
+      // ⚠️ Une analyse générique n'a pas de mois : sa pastille le DIT, au
+      // lieu de laisser un trou là où les autres portent « nov. ».
       role: (d.par_role || []).map(r => ({
         id: r.id, nom: r.nom || r.role,
-        chips: [r.role, acts(r.n_activites)], val: fmtH(r.annuel_min) })),
+        chips: [r.generique ? tl('tm_generique', '') : moisCourt(r.periode),
+                r.role, acts(r.n_activites)],
+        val: fmtH(r.annuel_min) })),
       faiblesse: ((d.faiblesses || {}).items || []).map(f => ({
         id: f.id, nom: f.nom || f.activite,
-        chips: [f.activite], val: fmtH(f.travail_annuel_min) }))
+        chips: [moisCourt(f.periode), f.activite], val: fmtH(f.travail_annuel_min) }))
     };
   }
 
@@ -1539,7 +1839,7 @@
       // lesquelles, ni ou on atterrissait.
       updateKpi('tm-btn-couv-txt',
                 fmtPhrase('tm_couv_btn_nom', '{nom}', { nom: manquent[0].nom }));
-      bouton.onclick = () => ouvrirAnalyse('activite', manquent[0].id);
+      bouton.onclick = () => ouvrirNeuve('activite', manquent[0].id);
     }
 
     // — Ce que chaque analyse contient deja
@@ -1549,7 +1849,12 @@
     updateKpi('tm-n-faiblesse', ((d.faiblesses || {}).items || []).length);
 
     // — Carte 4 · LA PHRASE, puis les roles pour la verifier
-    const roles = (d.par_role || []).map(r2 => ({
+    // ⚠️ Les analyses GÉNÉRIQUES sont ÉCARTÉES ici, et seulement ici : cette
+    // carte compare des poids entre eux (« le rôle le plus chargé »), et un
+    // poids générique n'est pas de la même grandeur qu'un poids mensuel.
+    // La liste « Vos analyses », elle, les montre — on doit pouvoir les
+    // rouvrir.
+    const roles = (d.par_role || []).filter(r2 => !r2.generique).map(r2 => ({
       nom: r2.role || r2.nom, annuel_min: r2.annuel_min }));
     const plein = d.plein_temps_min || 0;
     const phr = $('#tm-role-phrase');
@@ -1649,8 +1954,42 @@
 
   // ---------------------- INIT ------------------------  }
 
+  /* ══ ARRIVER DE LA PAGE RH POUR PESER UN RÔLE ════════════════════════
+     La zone « sans mesure » du damier y mène. Un rôle qu'on y clique est un
+     rôle à peser : il arrive ici DÉJÀ choisi, ses activités chargées. Sans
+     cela on retombait sur l'accueil, devant une liste déroulante qui porte
+     tous les rôles de la carto et rien pour dire lequel on venait mesurer.
+
+     ⚠️ L'écran s'ouvre DANS TOUS LES CAS, même quand le rôle n'est pas de
+     cette carto : le message qui l'explique vit dans ce panneau, et laissé
+     sur l'accueil il ne se verrait nulle part.
+     ⚠️ Le rôle se pose APRÈS `ouvrirNeuve`, jamais avant : `viderSaisie`
+     remet `#role-select` à vide et l'écraserait.
+     ⚠️ Et l'adresse se nettoie : sinon un rafraîchissement rouvre la saisie
+     par-dessus ce qu'on est en train d'écrire. */
+  async function arriveeParURL() {
+    const q = new URLSearchParams(location.search);
+    if (q.get('analyse') !== 'role') return;
+    const rid = q.get('role');
+    history.replaceState(null, '', location.pathname);
+    if (!rid) return;
+    ouvrirNeuve('role');
+    const sel = $('#role-select');
+    if (!sel || !$$('#role-select option').some(o => o.value === String(rid))) {
+      flashFeedback('role-feedback', false, tl('role_hors_carto', ''));
+      return;
+    }
+    sel.value = String(rid);
+    await loadRoleActivities(rid);
+    recalcRoleTotals();
+  }
+
   // ---------------------- INIT ------------------------
   (async () => {
+    // ⚠️ Le mois d'abord : le bouton naît VIDE dans le gabarit (son libellé
+    // vient d'`Intl`), et une analyse neuve décrit le mois COURANT.
+    posePeriode(null);
+    brancherMois();
     await loadCalendarParams();
 
     // Weakness: si la sous-page existe dans le DOM, init
@@ -1686,6 +2025,8 @@
       await loadRoleActivities($('#role-select').value);
       setTimeout(recalcRoleTotals, 0);
     }
+
+    await arriveeParURL();
   })();
 
 })();

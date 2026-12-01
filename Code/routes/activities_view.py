@@ -4,7 +4,8 @@ from flask import render_template, request, jsonify
 from sqlalchemy import or_, desc, text
 from .activities_bp import activities_bp
 from Code.extensions import db
-from Code.models.models import Activities, Task, Link, Data, Performance, Role, activity_roles
+from Code.models.models import (Activities, Task, Link, Data, Performance, Role,
+                                activity_roles, task_roles)
 
 PAGE_SIZE    = 20
 SPECIAL_SIZE = 10
@@ -14,10 +15,51 @@ def _sans_taches_demande():
     return (request.args.get('sans_taches') or '').strip() in ('1', 'true', 'on')
 
 
+def _socle():
+    """L'état du PREMIER REMPLISSAGE, pour le panneau en tête de page.
+
+    ⚠️ Calculé par la ROUTE, pas par le processeur de contexte : le palier
+    coûte quatre requêtes, et le processeur de contexte tourne au rendu de
+    CHAQUE page — nav comprise, sur les quatorze écrans. Ce panneau ne vit
+    que sur celui-ci.
+
+    ⚠️ Et il ne coûte rien dans le cas normal : `etat` s'arrête avant le
+    palier dès que le socle est validé, ou que la carto est privée.
+    """
+    try:
+        from Code.models.models import Entity
+        from Code.permissions import current_user
+        from Code.socle_activites import etat as socle_etat
+        return socle_etat(Entity.get_active(), current_user())
+    except Exception as exc:
+        # Un panneau qui tombe ne doit jamais emporter la page.
+        print(f"[SOCLE] état illisible : {exc}")
+        return None
+
+
+def _de_la_carto(q):
+    """Les activités que cette carto TIENT vraiment.
+
+    ⚠️ Une activité `external` / `extco` — la forme HACHURÉE — appartient à
+    une AUTRE carto : elle n'est posée ici que pour montrer d'où vient, ou où
+    va, une donnée. Elle n'a dans cette entité ni tâche, ni garant, ni
+    compétence. La lister, c'était montrer des coquilles vides (« l'apparition
+    de deux activités supplémentaires dans la liste ??? ») et gonfler pour
+    toujours le compteur « sans tâches », puisqu'elle n'en aura jamais ici.
+
+    ⚠️ C'est le MÊME filtre que le socle (`socle_activites.de_la_carto`) :
+    deux listes de sous-types finiraient par diverger, et l'écran dirait
+    alors autre chose que le palier — ou que la page Temps.
+    """
+    from Code.socle_activites import de_la_carto
+    return de_la_carto(q)
+
+
 def _cadrer(q, sans_taches):
     """⚠️ Le filtre ne peut PAS se faire en JS : la liste arrive par lots de
     20 et la recherche passe déjà par le serveur — on ne masquerait que ce qui
     est déjà à l'écran, et le compte serait faux."""
+    q = _de_la_carto(q)
     if not sans_taches:
         return q
     sans = ~db.session.query(Task.id).filter(
@@ -65,7 +107,8 @@ def view_activities():
         return render_template('display_list.html', activity_data=[],
                                has_more=False, next_offset=0, total=0,
                                pinned_activity_id=None, pinned_label=pinned_label,
-                               sans_taches=sans_taches, n_sans_taches=n_sans_taches)
+                               sans_taches=sans_taches, n_sans_taches=n_sans_taches,
+                               socle=_socle())
 
     if activity_id:
         target = Activities.for_active_entity().filter(Activities.id == activity_id).first()
@@ -90,7 +133,20 @@ def view_activities():
                            pinned_activity_id=activity_id,
                            pinned_label=pinned_label,
                            sans_taches=sans_taches,
-                           n_sans_taches=n_sans_taches)
+                           n_sans_taches=n_sans_taches,
+                           socle=_socle())
+
+
+@activities_bp.route('/view/sans-taches/compte', methods=['GET'])
+def compte_sans_taches():
+    """Le compteur du bouton « Activités sans tâches », relu après coup.
+
+    ⚠️ Il est rendu par le serveur dans le gabarit, donc il ne bougeait plus
+    une fois la page affichée : on ajoutait une tâche et le compte restait
+    celui de l'arrivée — « il faut rafraîchir la page ». C'est pendant le
+    PREMIER remplissage d'une entité qu'on le regarde le plus.
+    """
+    return jsonify({"n": _compte_sans_taches()})
 
 
 @activities_bp.route('/view/more', methods=['GET'])
@@ -136,6 +192,44 @@ def search_activities():
 
 # ─── Batch loader ─────────────────────────────────────────────────────────────
 
+def roles_par_tache(activity_ids):
+    """Les rôles de chaque tâche des activités données, en UNE requête.
+
+    Rend `{str(task_id): [{'id','name','status'}, …]}`.
+
+    ⚠️⚠️ Ces badges étaient remplis par un `<script>` inline posé PAR TÂCHE
+    dans `tasks_partial.html`, sur `DOMContentLoaded`. Or la liste des
+    activités arrive par lots de 20, et « charger plus » comme la recherche
+    injectent leur HTML par `insertAdjacentHTML` / `innerHTML` : un `<script>`
+    inséré ainsi n'est JAMAIS exécuté — et l'événement a de toute façon déjà
+    eu lieu. Toute activité au-delà de la vingtième, ou atteinte par la
+    recherche, n'affichait donc AUCUN badge de rôle, alors que la ligne est
+    bien en base. D'où le symptôme rapporté : on ajoute un rôle, il paraît
+    (le JS, lui, relit le serveur), on recharge, il a disparu.
+
+    ⚠️ Cadrée par un JOIN sur l'ACTIVITÉ, jamais par un `IN (…)` d'ids de
+    TÂCHES : vingt activités en portent des centaines, et SQLite borne le
+    nombre de paramètres.
+
+    ⚠️ Une SEULE lecture pour les deux rendus — la liste complète et le
+    partial que `/tasks/<id>/render` renvoie après un ajout : deux requêtes
+    finiraient par ne plus dire la même chose du même badge.
+    """
+    if not activity_ids:
+        return {}
+    par_tache = {}
+    for row in db.session.execute(
+        db.select(task_roles.c.task_id, Role.id, Role.name, task_roles.c.status)
+        .join(Role, Role.id == task_roles.c.role_id)
+        .join(Task, Task.id == task_roles.c.task_id)
+        .where(Task.activity_id.in_(activity_ids))
+        .order_by(Role.name)
+    ).fetchall():
+        par_tache.setdefault(str(row[0]), []).append(
+            {'id': row[1], 'name': row[2], 'status': row[3]})
+    return par_tache
+
+
 def _build_activity_data(activities):
     """Batch-load tasks, links and metadata for the given Activity objects."""
     if not activities:
@@ -154,6 +248,8 @@ def _build_activity_data(activities):
     tasks_by_act = {}
     for t in all_tasks:
         tasks_by_act.setdefault(t.activity_id, []).append(t)
+
+    roles_by_task = roles_par_tache(activity_ids)
 
     # Liens entrants
     all_incoming = db.session.query(Link).filter(
@@ -321,6 +417,10 @@ def _build_activity_data(activities):
             'savoir_faires': activity.savoir_faires,
             'aptitudes':     activity.aptitudes,
             'task_conn_map': task_conn_map,
+            # ⚠️ Clé = `str(task.id)`, comme `task_conn_map` : le gabarit
+            # compare à `task.id`, que Jinja rend en texte.
+            'task_roles_map': {str(t.id): roles_by_task.get(str(t.id), [])
+                               for t in tasks},
         })
 
     return activity_data

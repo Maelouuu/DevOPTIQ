@@ -66,6 +66,18 @@ def view_roles():
     from Code.role_i18n import display_names
     role_names_i18n = display_names(roles)
 
+    # ⚠️ Le poids des rôles est lu UNE fois, en bloc, hors de la boucle : par
+    # rôle, c'eût été une requête de plus par carte — le défaut qui mettait
+    # le tableau des compétences à deux minutes et demie.
+    # ⚠️ Et il ne doit JAMAIS faire tomber la page : la charge est un confort
+    # sur cet écran, pas son sujet. Une instance sans analyse de temps, ou
+    # dont le calendrier manque, doit continuer d'afficher ses rôles.
+    try:
+        from Code.charge_travail import poids_des_roles
+        poids = poids_des_roles()
+    except Exception:
+        poids = {}
+
     roles_data = []
     for role in roles:
         # Bloc 1 : Activités où le rôle est Garant
@@ -228,7 +240,10 @@ def view_roles():
             "block2": block2,
             "block3": block3,
             "block4": block4,
-            "holders": holders
+            "holders": holders,
+            # Le poids PAR DÉFAUT du rôle, et son détail par activité. NUL
+            # quand personne ne l'a pesé — pas zéro.
+            "poids": poids.get(role.id),
         })
 
     active_entity = Entity.get_active()

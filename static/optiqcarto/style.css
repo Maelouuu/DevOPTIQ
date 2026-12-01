@@ -665,9 +665,13 @@ html, body {
 .bands-tb-del:hover {
   background: #ef4444; border-color: #ef4444; color: #fff;
 }
-.bands-tb-row.deleted { opacity: 0.45; }
+/* ⚠️ Une bande masquée reste À LIRE : c'est son nom qui permet de choisir
+   laquelle rendre. L'opacité de 0.45 se CUMULAIT à une encre déjà sombre
+   (#567460 sur #111814) — mesuré 1,67:1, sous le plancher AA de 4,5:1, donc
+   illisible, et le pilote l'a signalé. L'état se dit par le texte barré, la
+   pastille grisée et le bouton de restauration ; l'encre, elle, se lit. */
 .bands-tb-row.deleted .bands-tb-swatch { filter: grayscale(1); }
-.bands-tb-row.deleted .bands-tb-row-label { color: #567460; text-decoration: line-through; }
+.bands-tb-row.deleted .bands-tb-row-label { color: #8aa894; text-decoration: line-through; }
 .bands-tb-restore {
   background: rgba(77,184,104,0.18);
   border: 1px solid #4DB868;

@@ -328,6 +328,14 @@ def delete_user(user_id):
 
         # 1. Détacher les entités dont cet user est owner
         Entity.query.filter_by(owner_id=user_id).update({'owner_id': None})
+        # ⚠️ Et celles dont il a soumis le PREMIER REMPLISSAGE : `socle_par_id`
+        # est une clé étrangère vers `users`, et PostgreSQL les applique quand
+        # SQLite les ignore — oubliée, la suppression d'un compte tomberait en
+        # 500 en production sans qu'aucun test de la suite puisse le voir.
+        # C'est la même famille que `password_resets.user_id`, qui a choisi
+        # l'autre bord (pas de FK du tout) pour la même raison.
+        Entity.query.filter_by(socle_par_id=user_id).update(
+            {'socle_par_id': None})
 
         # 2. Retirer ce user comme manager d'autres users
         User.query.filter_by(manager_id=user_id).update({'manager_id': None})
@@ -466,6 +474,12 @@ def get_managers():
 
 @gestion_compte_bp.route('/assign_manager', methods=['POST'])
 def assign_manager():
+    # ⚠️ Rattacher, c'est désigner le développeur de compétences — qui écrit
+    # ensuite le plan et les évaluations de la personne (`/plan`, `/mastery`).
+    # Cette route n'avait AUCUN contrôle : un compte `user` se rattachait qui il
+    # voulait (mesuré le 25/11/2026). Même règle que les rôles : la page RH.
+    if not _peut_gerer_roles(current_user()):
+        return _forbidden('error_forbidden_edit')
     manager_id = int(request.form['manager_id'])
     multi = request.form.get('multi_select', '0') == '1'
 
@@ -499,6 +513,8 @@ def assign_manager():
 
 @gestion_compte_bp.route('/remove_collaborator/<int:user_id>', methods=['POST'])
 def remove_collaborator(user_id):
+    if not _peut_gerer_roles(current_user()):
+        return _forbidden('error_forbidden_edit')
     user = User.query.get(user_id)
     if user:
         user.manager_id = None

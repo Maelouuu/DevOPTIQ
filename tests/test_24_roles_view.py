@@ -389,5 +389,27 @@ def test_la_carto_ecrit_le_statut_garant_capitalise(app, auth_client, ids):
             "SELECT ar.status FROM activity_roles ar "
             "JOIN activities a ON a.id = ar.activity_id "
             "WHERE a.name = :n"), {"n": "Activite bande garante"}).fetchall()}
-        assert statuts, "la carto doit poser un garant sur l'activite de sa bande"
+        # ⚠️ RENVERSÉ le 30/11/2026 (Q02) : la carte ne désigne plus le
+        # garant, c'est au champion de le faire. La LEÇON de ce cas reste
+        # entière et c'est elle qui compte — le statut s'écrit « Garant »
+        # capitalisé, sinon la fiche du rôle reste vide alors que la fiche de
+        # l'activité est juste (le symptôme trompeur du 2026-08).
+        assert statuts == set(), (
+            "la carto a posé un garant toute seule : %r" % (statuts,))
+
+    with app.app_context():
+        aid = db.session.execute(text(
+            "SELECT id FROM activities WHERE name = :n"),
+            {"n": "Activite bande garante"}).scalar()
+    assert aid, "l'activité de la carto n'a pas été créée"
+
+    r = auth_client.post(f"/roles/garant/activity/{aid}",
+                         json={"role_name": "Bande garante"})
+    assert r.status_code == 200, r.get_data(as_text=True)[:200]
+
+    with app.app_context():
+        statuts = {r[0] for r in db.session.execute(text(
+            "SELECT ar.status FROM activity_roles ar "
+            "JOIN activities a ON a.id = ar.activity_id "
+            "WHERE a.name = :n"), {"n": "Activite bande garante"}).fetchall()}
         assert statuts == {"Garant"}, f"statut attendu 'Garant', obtenu {statuts}"

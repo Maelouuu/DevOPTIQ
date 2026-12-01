@@ -601,8 +601,23 @@ def post_role_holders(entity_id, role_id):
     for uid in a_ajouter:
         if db.session.get(User, uid) is None:
             continue
-        if not UserRole.query.filter_by(user_id=uid, role_id=role.id).first():
-            db.session.add(UserRole(user_id=uid, role_id=role.id))
+        lien = UserRole.query.filter_by(user_id=uid, role_id=role.id).first()
+        if not lien:
+            # ⚠️ On attache à CETTE carto : le geste la nomme, et sans attache
+            # le poids du titulaire sommerait toutes les cartos du rôle — donc
+            # le même chiffre pour tous ses titulaires.
+            db.session.add(UserRole(user_id=uid, role_id=role.id,
+                                    entity_id=entity.id))
+        elif lien.entity_id is None:
+            # ⚠️ On REMPLIT une attache vide, on n'en DÉPLACE jamais une
+            # posée : ce clic dit « cette personne tient ce rôle », et
+            # l'attache est un second fait, plus lourd (il décide de sa charge
+            # mesurée). Un second fait ne s'écrit pas par un geste qui visait
+            # le premier — surtout depuis la page RH, où la carto du bandeau
+            # peut n'être que celle qu'on regardait. Le déplacement se fait
+            # explicitement (`POST /gestion_rh/role_carto`), et l'écran montre
+            # l'attache pour que rien ne soit invisible.
+            lien.entity_id = entity.id
     if a_retirer:
         UserRole.query.filter(UserRole.role_id == role.id,
                               UserRole.user_id.in_(a_retirer)).delete(
@@ -963,6 +978,11 @@ def approve_change(req_id):
     if diagram is None:
         return jsonify({"error": "Diagramme illisible"}), 400
 
+    # ⚠️ L'état PRÉCÉDENT se capture avant de l'écraser : c'est lui qui dit
+    # quelles activités ont changé de bande, donc quels garants se réécrivent.
+    # Sans lui, appliquer une proposition redistribuait TOUS les garants de la
+    # carto commune — y compris ceux posés à la main.
+    ancien = entity.optiqcarto_data
     entity.optiqcarto_data = cr.diagram
     cr.status = "approved"
     cr.reviewer_id = user.id
@@ -973,7 +993,7 @@ def approve_change(req_id):
 
     avertissement = None
     try:
-        _sync_carto_to_db(entity, diagram)
+        _sync_carto_to_db(entity, diagram, ancien=ancien)
     except Exception as exc:            # la carto est enregistrée, la dérivation non
         import traceback
         traceback.print_exc()

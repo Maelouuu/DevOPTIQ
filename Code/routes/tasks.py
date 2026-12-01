@@ -105,7 +105,12 @@ def add_roles_to_task(task_id):
                 continue
             existing_role = Role.query.filter_by(name=role_name).first()
             if not existing_role:
-                new_role = Role(name=role_name)
+                # Un rôle créé depuis une TÂCHE n'est pas une bande :
+                # sans la marque, la sauvegarde de la carto le prend pour
+                # le résidu d'une bande disparue, le détache de ses tâches
+                # et le supprime. `/roles/garant/activity/` pose déjà cette
+                # marque — cette route-ci l'avait oubliée.
+                new_role = Role(name=role_name, hors_carte=True)
                 db.session.add(new_role)
                 db.session.flush()  # pour obtenir l'id
                 rid = new_role.id
@@ -271,10 +276,18 @@ def render_tasks(activity_id):
     except Exception:
         db.session.rollback()
 
+    # ⚠️ Les badges de rôle sont rendus par le SERVEUR : sans eux dans le
+    # contexte, ce partial — renvoyé après chaque ajout ou retrait de tâche —
+    # effacerait tous les badges de l'activité jusqu'au rechargement suivant.
+    # ⚠️ Et c'est la MÊME lecture que la liste complète : deux requêtes
+    # finiraient par ne plus dire la même chose du même badge.
+    from .activities_view import roles_par_tache
+
     return render_template('tasks_partial.html',
                            activity=activity,
                            tasks=sorted_tasks,
-                           item={'task_conn_map': task_conn_map})
+                           item={'task_conn_map': task_conn_map,
+                                 'task_roles_map': roles_par_tache([activity_id])})
 
 
 # -----------------------------------------------

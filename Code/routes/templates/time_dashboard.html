@@ -31,6 +31,10 @@
                        load_error:    {{ t('time.load_error')|tojson }},
                        role_no_activity: {{ t('time.role_no_activity')|tojson }},
                        role_sans_ligne: {{ t('time.role_sans_ligne')|tojson }},
+                       role_hors_carto: {{ t('time.role_hors_carto')|tojson }},
+                       err_sans_activite: {{ t('time.err_sans_activite')|tojson }},
+                       err_sans_role:     {{ t('time.err_sans_role')|tojson }},
+                       err_ligne_sans_activite: {{ t('time.err_ligne_sans_activite')|tojson }},
                        role_saved:    {{ t('time.role_saved')|tojson }},
                        role_analysis_defaut: {{ t('time.role_analysis_defaut')|tojson }},
                        saved_project: {{ t('time.saved_project')|tojson }},
@@ -55,6 +59,10 @@
                        tab_project:   {{ t('time.tab_project')|tojson }},
                        tab_activity:  {{ t('time.tab_activity')|tojson }},
                        tab_role:      {{ t('time.tab_role')|tojson }},
+                       periode_col:   {{ t('time.periode_col')|tojson }},
+                       periode_ce_mois: {{ t('time.periode_ce_mois')|tojson }},
+                       periode_an_prec: {{ t('time.periode_an_prec')|tojson }},
+                       periode_an_suiv: {{ t('time.periode_an_suiv')|tojson }},
                        tab_weakness:  {{ t('time.tab_weakness')|tojson }},
                        tm_faib_aucune: {{ t('time.tm_faib_aucune')|tojson }},
                        tm_par_jour:   {{ t('time.tm_par_jour')|tojson }},
@@ -89,6 +97,8 @@
                        tm_role_ph:    {{ t('time.tm_role_ph')|tojson }},
                        tm_role_ph_1:  {{ t('time.tm_role_ph_1')|tojson }},
                        tm_role_ph_sur: {{ t('time.tm_role_ph_sur')|tojson }},
+                       tm_generique:  {{ t('time.tm_generique')|tojson }},
+                       tm_remplacee:  {{ t('time.tm_remplacee')|tojson }},
                        tm_couv_tout:  {{ t('time.tm_couv_tout')|tojson }},
                        tm_couv_aucune: {{ t('time.tm_couv_aucune')|tojson }},
                        tm_couv_btn_nom: {{ t('time.tm_couv_btn_nom')|tojson }},
@@ -429,6 +439,33 @@
     <div class="tm-cols">
       <div class="tm-saisie">
 
+        <!-- ⚠️ LE MOIS ANALYSÉ vit DANS LE FORMULAIRE, et plus dans la bande.
+             Il y était posé parce que c'est une propriété de l'analyse
+             ENTIÈRE, comme son nom, et que la bande est le seul endroit
+             commun aux quatre types. Mais la bande est un BANDEAU de titre :
+             le champ s'y lisait comme un réglage d'écran, isolé de ce qu'on
+             remplit. Il est donc ici, premier bloc de la colonne de saisie —
+             écrit UNE fois, au-dessus des quatre panneaux, donc toujours une
+             seule implémentation.
+             ⚠️ Ni `<input type="month">` (Firefox ne sait pas le rendre et
+             retombe sur un champ texte où il faut taper « 2026-11 »), ni deux
+             menus déroulants : un MINI CALENDRIER, douze mois dans une année
+             qu'on fait défiler — le même vocabulaire que le calendrier des
+             séances, en miniature. -->
+        <div class="tm-mois">
+          <span class="tm-mois-l" id="tm-mois-l">{{ t('time.periode_label') }}{{ aide('time.periode_aide') }}</span>
+          <div class="tm-mois-w">
+            <button type="button" id="tm-mois-b" class="tm-mois-b"
+                    aria-haspopup="dialog" aria-expanded="false">
+              <i class="fa-solid fa-calendar-days"></i>
+              <span id="tm-mois-t"></span>
+              <i class="fa-solid fa-chevron-down tm-mois-c"></i>
+            </button>
+            <div id="tm-mois-p" class="tm-mois-p" role="dialog"
+                 aria-labelledby="tm-mois-l" hidden></div>
+          </div>
+        </div>
+
         <!-- ─────────────────────────── PROJET ─────────────────────────── -->
         <div id="subtab-projet" class="subtab-panel">
           <div class="card">
@@ -490,7 +527,14 @@
 
             <div class="form-grid">
               <label>{{ t('time.form_activity') }}</label>
+              {# ⚠️ Une option VIDE en tête, et sélectionnée au départ. Sans
+                 elle le navigateur retient la PREMIÈRE activité de la liste :
+                 on enregistrait une analyse sur une activité que personne
+                 n'avait choisie, et rien à l'écran ne le disait. Le bouton
+                 reste éteint tant qu'on n'a pas tranché, et le serveur refuse
+                 de son côté — le masquage n'est pas une garde. #}
               <select id="act-activity" class="input">
+                <option value="">{{ t('time.choisir_activite') }}</option>
                 {% for a in activities %}
                   <option value="{{ a.id }}">{{ a.name }}</option>
                 {% endfor %}
@@ -538,6 +582,7 @@
               <div class="sc-field">
                 <label for="role-select">{{ t('time.role_label') }}</label>
                 <select id="role-select" class="input w-320">
+                  <option value="">{{ t('time.choisir_role') }}</option>
                   {% for r in roles %}
                     <option value="{{ r.id }}">{{ r.name }}</option>
                   {% endfor %}
@@ -547,6 +592,24 @@
                 <label for="role-name">{{ t('time.role_analysis_label') }}</label>
                 <input id="role-name" class="input w-260" placeholder="{{ t('time.role_analysis_ph') }}" />
               </div>
+              {# ── Le poids PAR DÉFAUT du rôle ──────────────────────────────
+                 Une analyse ordinaire répond à « que pèse ce rôle en novembre,
+                 sur cette carto » ; une analyse GÉNÉRIQUE répond à « que pèse
+                 ce rôle, tout court ».
+                 ⚠️ Un interrupteur DANS le formulaire, et non un cinquième
+                 type sur l'écran de choix : c'est la même analyse, avec ou
+                 sans mois. Un type de plus aurait doublé le formulaire.
+                 ⚠️ Coché, il MASQUE le sélecteur de mois de la barre : un
+                 champ qui ne s'applique pas ne se grise pas, il s'en va — et
+                 l'explication voyage avec l'interrupteur qui le décide. #}
+              <div class="sc-field tm-gen-f">
+                <label for="role-generique">{{ t('time.role_generique_label') }}</label>
+                <label class="tm-gen">
+                  <input type="checkbox" id="role-generique">
+                  <span>{{ t('time.role_generique') }}</span>
+                </label>
+                <span class="field-hint">{{ t('time.role_generique_aide') }}</span>
+              </div>
             </div>
 
             <div class="table-wrap">
@@ -555,7 +618,7 @@
                    role, on n'en ajoute ni n'en retire (voir addRoleRow). #}
                 <colgroup>
                   <col class="col-activity">
-                  <col class="col-num">
+                  <col class="col-num"><col class="col-unit">
                   <col class="col-rec">
                   <col class="col-num-xs">
                   <col class="col-num">
@@ -563,10 +626,17 @@
                 <thead>
                   <tr>
                     <th>{{ t('time.col_activity') }}</th>
-                    <!-- ⚠️ MINUTES, pas heures : `addRoleRow` lit ce champ tel
-                         quel. L'en-tête disait « (h) » et faisait saisir une
-                         charge soixante fois autre que celle qu'on croyait. -->
-                    <th>{{ t('time.col_duration_min') }}</th>
+                    <!-- ⚠️ L'en-tête ne porte PLUS son unité : elle se choisit
+                         dans la colonne d'à côté, comme pour le projet et
+                         l'activité. Il disait « (min) » parce que la saisie
+                         n'en acceptait pas d'autre ; un en-tête qui annonce
+                         une unité au-dessus d'un sélecteur qui en propose
+                         trois ment une fois sur trois.
+                         ⚠️ Et la conversion est faite par le SERVEUR
+                         (`_duree_ligne_role`) : la colonne s'appelle
+                         `duration_minutes`. -->
+                    <th>{{ t('time.col_duration') }}</th>
+                    <th>{{ t('time.col_unit') }}</th>
                     <th>{{ t('time.col_recurrence') }}</th>
                     <th>{{ t('time.col_freq') }}</th>
                     <th>{{ t('time.col_weight') }}</th>
@@ -603,6 +673,7 @@
             <div class="tm-fw-tete">
               <label for="fw-activity">{{ t('time.fw_activity_label') }}</label>
               <select id="fw-activity" class="input">
+                <option value="">{{ t('time.choisir_activite') }}</option>
                 {% for a in activities %}
                   <option value="{{ a.id }}">{{ a.name }}</option>
                 {% endfor %}

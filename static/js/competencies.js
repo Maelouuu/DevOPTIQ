@@ -34,13 +34,19 @@ function proposeSkills(activityData) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(activityData)
   })
-  .then(response => {
-    if (!response.ok) {
-      return response.text().then(text => {
-         throw new Error(`Réponse invalide de /skills/propose: ${text}`);
-      });
+  // ⚠️⚠️ Un refus de la route porte DÉJÀ son motif (« Clé IA non renseignée. »,
+  // que `optiqAiCheck` reconnaît) — mais en 500, et on jetait avant de l'avoir
+  // lu : l'utilisateur récoltait « Impossible d'obtenir des propositions (voir
+  // console) », là où les trois autres assistants disent clairement que la clé
+  // manque. Un utilisateur métier n'a pas de console. On lit donc le corps,
+  // même sur un refus, et on le fait passer par la voie commune.
+  .then(async response => {
+    const texte = await response.text();
+    try {
+      return JSON.parse(texte);
+    } catch (_) {
+      throw new Error(`Réponse invalide de /skills/propose: ${texte}`);
     }
-    return response.json();
   })
   .then(data => {
     hideSpinner();

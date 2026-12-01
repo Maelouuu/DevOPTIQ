@@ -420,3 +420,38 @@ class TestLeLienDuMailPartEnHttps:
         texte = io.open(chemin, encoding="utf-8").read()
         assert "forwarded_allow_ips" in texte, (
             "sans forwarded_allow_ips, le lien de réinitialisation part en http")
+
+
+@sans_source
+class TestLaCISurveilleAussiLeJavaScript:
+    """⚠️⚠️ `tests.yml` ne se déclenchait que sur `Code/**` et `tests/**`.
+
+    Un push qui ne touche QUE `static/**` — c'est-à-dire tout le JavaScript et
+    toutes les feuilles de style de l'application, 39 000 lignes — ne lançait
+    donc AUCUN contrôle. Les trois défauts signalés par le pilote le
+    29/11/2026 vivaient tous les trois là, et sont passés par cette porte.
+
+    Et le navigateur qui exécute ce JavaScript (tests/test_173_*) doit être
+    installé en CI, sinon ces cas sautent silencieusement et rien n'est lu.
+    """
+
+    def test_un_push_sur_static_declenche_la_suite(self):
+        texte = _lire("tests.yml")
+        chemins = texte.split("paths:", 1)[1].split("jobs:", 1)[0]
+        assert "'static/**'" in chemins or '"static/**"' in chemins, (
+            "tests.yml ignore static/** : un correctif JavaScript ne serait "
+            "vérifié par rien")
+
+    def test_le_navigateur_est_installe_en_CI(self):
+        texte = _lire("tests.yml")
+        assert "playwright install" in texte, (
+            "sans Chromium, les contrôles qui EXÉCUTENT l'éditeur sautent")
+        assert re.search(r"playwright==\d+\.\d+", texte), (
+            "la version de playwright s'épingle comme toute dépendance")
+
+    def test_le_navigateur_ne_part_PAS_dans_l_image(self):
+        """Chromium pèse ~400 Mo : il n'a rien à faire dans l'image client."""
+        req = io.open(os.path.join(RACINE, "requirements.txt"),
+                      encoding="utf-8").read().lower()
+        assert "playwright" not in req, (
+            "playwright dans requirements.txt → +400 Mo dans l'image Docker")

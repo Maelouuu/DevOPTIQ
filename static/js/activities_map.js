@@ -1290,6 +1290,16 @@ function initCrossCartoMode() {
         }
         return;
       }
+      // ⚠️ Une forme HACHURÉE appartient à une AUTRE carto. Elle porte bien
+      // une ligne du même nom ici — la carte en crée une pour tenir la
+      // liaison — mais c'est une coquille : ni tâche, ni garant. Y naviguer
+      // « ouvrait une activité vierge dans l'entité en cours ». On montre
+      // plutôt OÙ elle vit vraiment.
+      const sousType = (e.data.subtype || 'normal');
+      if (sousType === 'extco' || sousType === 'external') {
+        _handleHachuredClick((e.data.label || '').trim());
+        return;
+      }
       const label = (e.data.label || '').toLowerCase().trim();
       if (!label) return;
       const items = document.querySelectorAll('#activities-list .activity-item');

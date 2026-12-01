@@ -20,6 +20,12 @@ on:
     paths:
       - 'Code/**'
       - 'tests/**'
+      # ⚠️⚠️ `static/**` manquait, et c'est par là que les trois défauts
+      # signalés par le pilote le 29/11/2026 sont passés : ils vivaient dans
+      # `static/optiqcarto/editor.js` et `style.css`. Un push qui ne touche
+      # QUE le JavaScript ou les feuilles de style ne déclenchait AUCUN
+      # contrôle — ni la suite, ni rien d'autre.
+      - 'static/**'
       - '.github/workflows/tests.yml'
 
 jobs:
@@ -44,6 +50,15 @@ jobs:
           pip install -r requirements.txt
           pip install pytest pytest-html
 
+      # Le navigateur qui exécute le JavaScript de l'éditeur carto
+      # (tests/test_173_*). ⚠️ Volontairement HORS de requirements.txt :
+      # celui-ci est installé dans l'image Docker, et Chromium y pèserait
+      # ~400 Mo pour rien. Version épinglée comme toute dépendance du dépôt.
+      - name: Chromium pour les contrôles qui exécutent le JavaScript
+        run: |
+          pip install playwright==1.62.0
+          python -m playwright install --with-deps chromium
+
       - name: Exécuter la suite
         id: run
         env:
@@ -61,6 +76,30 @@ jobs:
           # que le hub affiche.
           echo "resume=$(tail -3 sortie.txt | grep -E 'passed|failed|error' | tail -1)" >> "$GITHUB_OUTPUT"
           exit $CODE
+
+      # ══════════════════════════════════════════════════════════════════
+      # Les photos de l'application
+      # ══════════════════════════════════════════════════════════════════
+      # La machine ouvre l'app, fait les gestes et photographie avant/après.
+      # Le hub les montre : « 5 176 vérifications passées » ne se vérifie
+      # pas, une photo se regarde.
+      #
+      # ⚠️ `if: always()` : c'est quand les tests CASSENT qu'on veut le plus
+      # voir à quoi l'écran ressemble.
+      # ⚠️ `continue-on-error` : des photos manquantes ne font pas échouer une
+      # livraison dont le code est bon. L'écran dira qu'il n'en a pas.
+      - name: Photographier l'application
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python tools/photos/prendre.py photos || true
+
+      - name: Envoyer les photos au hub
+        if: always()
+        continue-on-error: true
+        env:
+          HUB_PHOTOS_TOKEN: ${{ secrets.HUB_PHOTOS_TOKEN }}
+        run: python tools/photos/envoyer.py photos "${{ github.ref_name }}"
 
       - name: Résumé
         if: always()

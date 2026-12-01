@@ -1,5 +1,19 @@
 // static/js/gestion_outils.js
 
+/* ── Libellés ──────────────────────────────────────────────────
+   ⚠️ Le catalogue est injecté par le gabarit (`window.GO_I18N`). `GO_T` rend
+   la CLÉ quand elle manque, jamais un repli en dur : un repli ne se voit pas,
+   et c'est exactement ce qui a laissé cette page entière en anglais — relevé
+   en recette (« Loading tools… », « No tools yet… » en interface française).
+   ⚠️ Déclaré avec `function`, jamais `const` : `file-picker.js` partage cette
+   portée globale, et un `const` répété lèverait une SyntaxError qui couperait
+   tout le script. */
+function GO_T(cle) {
+  const c = window.GO_I18N || {};
+  return (cle in c) ? c[cle] : cle;
+}
+function GO_N(cle, n) { return GO_T(cle + (n === 1 ? '_1' : '_n')); }
+
 /* ── Références DOM ────────────────────────────────────────── */
 const toolsContainer = document.getElementById("toolsContainer");
 const toast          = document.getElementById("toast");
@@ -137,7 +151,7 @@ async function loadTools() {
   toolsContainer.innerHTML = `
     <div class="tools-loading">
       <i class="fa-solid fa-spinner fa-spin"></i>
-      <p>Loading tools…</p>
+      <p>${GO_T("js_load")}</p>
     </div>`;
   try {
     const res = await fetch("/gestion_outils/api/tools");
@@ -148,7 +162,7 @@ async function loadTools() {
     toolsContainer.innerHTML = `
       <div class="tools-error">
         <i class="fa-solid fa-triangle-exclamation"></i>
-        <p>Could not load the tool list.</p>
+        <p>${GO_T("js_load_err")}</p>
       </div>`;
   }
 }
@@ -156,14 +170,14 @@ async function loadTools() {
 /* ── Rendu cartes ────────────────────────────────────────────  */
 function renderTools() {
   if (toolsCount) {
-    toolsCount.innerHTML = `<span class="stat-val">${toolsCache.length}</span><span class="stat-lbl">tool${toolsCache.length !== 1 ? "s" : ""}</span>`;
+    toolsCount.innerHTML = `<span class="stat-val">${toolsCache.length}</span><span class="stat-lbl">${GO_N("js_n", toolsCache.length)}</span>`;
   }
 
   if (!toolsCache.length) {
     toolsContainer.innerHTML = `
       <div class="tools-empty">
         <i class="fa-solid fa-box-open"></i>
-        <p>No tools yet. Create your first tool above.</p>
+        <p>${GO_T("js_vide")}</p>
       </div>`;
     return;
   }
@@ -180,45 +194,46 @@ function renderTools() {
     const count    = tool.usages.length;
     const desc     = (tool.description || "").trim();
     const filePath = (tool.file_path || "").trim();
+    const fileName = (tool.file_name || "").trim() || filePath;
 
     const fileLink = filePath
-      ? `<a class="tool-card__file-link" href="/utils/serve-file?path=${encodeURIComponent(filePath)}" target="_blank" title="Ouvrir : ${escapeHTML(filePath)}">
-           <i class="fa-solid fa-paperclip"></i>
+      ? `<a class="tool-card__file-link" href="/utils/serve-file?path=${encodeURIComponent(filePath)}" target="_blank" title="${escapeHTML(GO_T("js_ouvrir") + " : " + fileName)}">
+           <i class="fa-solid fa-paperclip"></i><span class="tool-card__file-name">${escapeHTML(fileName)}</span>
          </a>`
       : "";
 
     card.innerHTML = `
       <div class="tool-card__header">
         <span class="tool-card__name" title="${escapeHTML(tool.name)}">${escapeHTML(tool.name)}</span>
-        <button class="icon-btn" data-edit="name" title="Edit name">
+        <button class="icon-btn" data-edit="name" title="${GO_T("js_ed_nom")}">
           <i class="fa-solid fa-pencil"></i>
         </button>
       </div>
 
       <div class="tool-card__desc">
-        <span class="${desc ? "" : "placeholder"}">${desc ? escapeHTML(desc) : "No description"}</span>
-        <button class="icon-btn" data-edit="description" title="Edit description">
+        <span class="${desc ? "" : "placeholder"}">${desc ? escapeHTML(desc) : GO_T("js_sans_desc")}</span>
+        <button class="icon-btn" data-edit="description" title="${GO_T("js_ed_desc")}">
           <i class="fa-solid fa-pencil"></i>
         </button>
       </div>
 
       ${filePath ? `<div class="tool-card__file">
         ${fileLink}
-        <button class="icon-btn" data-edit="file_path" title="Edit linked file">
+        <button class="icon-btn" data-edit="file_path" title="${GO_T("js_ed_fic")}">
           <i class="fa-solid fa-pencil"></i>
         </button>
       </div>` : `<div class="tool-card__file tool-card__file--empty">
-        <button class="icon-btn tool-add-file-btn" data-edit="file_path" title="Link a file">
-          <i class="fa-solid fa-paperclip"></i> <span style="font-size:.75rem;">Link a file</span>
+        <button class="icon-btn tool-add-file-btn" data-edit="file_path" title="${GO_T("js_joindre")}">
+          <i class="fa-solid fa-paperclip"></i> <span style="font-size:.75rem;">${GO_T("js_joindre")}</span>
         </button>
       </div>`}
 
       <div class="tool-card__meta">
         <button class="badge ${count ? "badge-brown" : "badge-gray"} badge-clickable"
                 data-action="see-usage"
-                title="${count ? "View activities using this tool" : "No usage"}">
+                title="${count ? GO_T("js_voir_usages") : GO_T("js_sans_usage")}">
           <i class="fa-solid fa-link" style="font-size:.7rem;"></i>
-          ${count} use${count !== 1 ? "s" : ""}
+          ${count} ${GO_N("js_use", count)}
         </button>
       </div>
 
@@ -271,8 +286,10 @@ function openEditModal(tool, field) {
   editContext = { toolId: tool.id, field };
   const isName     = field === "name";
   const isFilePath = field === "file_path";
-  const label      = isName ? "Tool name" : isFilePath ? "Linked file" : "Description";
-  const title      = isName ? "Edit name" : isFilePath ? "Edit linked file" : "Edit description";
+  const label      = isName ? GO_T("js_lbl_nom")
+                 : isFilePath ? GO_T("js_lbl_fic") : GO_T("js_lbl_desc");
+  const title      = isName ? GO_T("js_ed_nom")
+                 : isFilePath ? GO_T("js_ed_fic") : GO_T("js_ed_desc");
 
   editModalTitle.innerHTML = `<i class="fa-solid fa-pencil"></i> ${title}`;
   editLabel.textContent    = label;
@@ -310,7 +327,7 @@ async function saveEdit() {
 
   const isFilePath = field === "file_path";
   const newVal = isFilePath ? "" : editInput.value.trim();
-  if (field === "name" && !newVal) return showToast("Name cannot be empty.", "warn");
+  if (field === "name" && !newVal) return showToast(GO_T("js_nom_vide"), "warn");
 
   // Build payload
   const payload = {};
@@ -343,14 +360,14 @@ async function updateToolPayload(id, payload) {
       body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) { showToast(data.error || "Update failed.", "error"); return false; }
+    if (!res.ok) { showToast(data.error || GO_T("js_maj_ko"), "error"); return false; }
     // Sync file_path from server response if available
     const tool = toolsCache.find(t => t.id === id);
     if (tool && data.file_path !== undefined) tool.file_path = data.file_path || "";
-    showToast("Updated successfully.");
+    showToast(GO_T("js_maj_ok"));
     return true;
   } catch {
-    showToast("Network error.", "error");
+    showToast(GO_T("js_reseau"), "error");
     return false;
   }
 }
@@ -360,7 +377,7 @@ async function createTool() {
   const name     = newToolName.value.trim();
   const desc     = newToolDesc.value.trim();
   const filePath = newToolPicker ? fpGetPath(newToolPicker) : "";
-  if (!name) { showToast("Please enter a tool name.", "warn"); newToolName.focus(); return; }
+  if (!name) { showToast(GO_T("js_nom_requis"), "warn"); newToolName.focus(); return; }
 
   createToolBtn.disabled  = true;
   createToolBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Adding…';
@@ -371,7 +388,7 @@ async function createTool() {
       body: JSON.stringify({ name, description: desc, file_path: filePath || null }),
     });
     const data = await res.json();
-    if (!res.ok) { showToast(data.error || "Creation failed.", "error"); return; }
+    if (!res.ok) { showToast(data.error || GO_T("js_crea_ko"), "error"); return; }
     newToolName.value = "";
     newToolDesc.value = "";
     if (newToolPicker) fpReset(newToolPicker);
@@ -379,7 +396,7 @@ async function createTool() {
     showToast(`Tool « ${name} » added.`);
     await loadTools();
   } catch {
-    showToast("Network error.", "error");
+    showToast(GO_T("js_reseau"), "error");
   } finally {
     createToolBtn.disabled  = false;
     createToolBtn.innerHTML = '<i class="fa-solid fa-plus"></i> Add';
@@ -393,7 +410,7 @@ async function createToolInModal() {
   const btn       = document.getElementById("modalCreateToolBtn");
   const name = (nameInput?.value || "").trim();
   const desc = (descInput?.value || "").trim();
-  if (!name) { showToast("Please enter a tool name.", "warn"); nameInput?.focus(); return; }
+  if (!name) { showToast(GO_T("js_nom_requis"), "warn"); nameInput?.focus(); return; }
 
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>'; }
   try {
@@ -403,7 +420,7 @@ async function createToolInModal() {
       body: JSON.stringify({ name, description: desc }),
     });
     const data = await res.json();
-    if (!res.ok) { showToast(data.error || "Creation failed.", "error"); return; }
+    if (!res.ok) { showToast(data.error || GO_T("js_crea_ko"), "error"); return; }
 
     const newTool = { id: data.id ?? data.tool_id, name, description: desc, usages: [] };
     if (newTool.id) toolsCache.push(newTool);
@@ -421,7 +438,7 @@ async function createToolInModal() {
     if (descInput) descInput.value = "";
     showToast(`Tool « ${name} » created.`);
   } catch {
-    showToast("Network error.", "error");
+    showToast(GO_T("js_reseau"), "error");
   } finally {
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-plus"></i> Create'; }
   }
@@ -438,7 +455,7 @@ function openUsage(tool) {
     .then(data => {
       const usages = data.usages || [];
       if (!usages.length) {
-        usageModalBody.innerHTML = `<div class="empty-soft">No usage for this tool.</div>`;
+        usageModalBody.innerHTML = `<div class="empty-soft">${GO_T("js_aucun_usage")}</div>`;
       } else {
         usageModalBody.innerHTML = `<ul class="usage-ul">${
           usages.map(u => `<li><strong>${escapeHTML(u.activity_name)}</strong> → ${escapeHTML(u.task_name)}</li>`).join("")
@@ -446,7 +463,7 @@ function openUsage(tool) {
       }
     })
     .catch(() => {
-      usageModalBody.innerHTML = `<div class="error-soft">Load error.</div>`;
+      usageModalBody.innerHTML = `<div class="error-soft">${GO_T("js_charge_ko")}</div>`;
     });
 }
 
@@ -466,7 +483,7 @@ async function openManage(tool) {
     manageUsages = data.usages || [];
     renderManageStep1();
   } catch {
-    manageModalBody.innerHTML = `<div class="error-soft">Could not load usages.</div>`;
+    manageModalBody.innerHTML = `<div class="error-soft">${GO_T("js_usages_ko")}</div>`;
   }
 }
 
@@ -504,7 +521,7 @@ function renderManageStep1() {
       <div class="usage-select-bar">
         <label class="usage-select-all">
           <input type="checkbox" id="selectAllTasks">
-          <span>Select all</span>
+          <span>${GO_T("js_tout")}</span>
         </label>
         <span id="usageSelCount" class="usage-sel-count">0 selected</span>
       </div>
@@ -517,7 +534,7 @@ function renderManageStep1() {
       <div class="modal-divider"></div>
       <div class="modal-section-title">
         <i class="fa-solid fa-arrows-rotate"></i> Replace with
-        <span class="modal-section-hint">Select usages then choose the replacement tool</span>
+        <span class="modal-section-hint">${GO_T("js_rempl_aide")}</span>
       </div>
       <div class="replace-select-wrap">
         <i class="fa-solid fa-screwdriver-wrench replace-sel-icon"></i>
@@ -540,11 +557,11 @@ function renderManageStep1() {
         <div class="modal-create-row">
           <div class="search-style-wrap">
             <i class="fa-solid fa-tag search-style-icon"></i>
-            <input type="text" id="modalNewToolName" class="search-style-input" placeholder="Tool name *" />
+            <input type="text" id="modalNewToolName" class="search-style-input" placeholder="${GO_T("js_ph_nom")}" />
           </div>
           <div class="search-style-wrap">
             <i class="fa-solid fa-align-left search-style-icon"></i>
-            <input type="text" id="modalNewToolDesc" class="search-style-input" placeholder="Description (optional)" />
+            <input type="text" id="modalNewToolDesc" class="search-style-input" placeholder="${GO_T("js_ph_desc")}" />
           </div>
           <button class="btn btn-brown btn-small" id="modalCreateToolBtn">
             <i class="fa-solid fa-plus"></i> Create
@@ -557,7 +574,7 @@ function renderManageStep1() {
     <div class="manage-section">
       <div class="modal-section-title">
         <i class="fa-solid fa-list-check"></i> Usages (${usages.length})
-        ${noUsages ? "" : `<span class="modal-section-hint">Check the usages to process</span>`}
+        ${noUsages ? "" : `<span class="modal-section-hint">${GO_T("js_cocher")}</span>`}
       </div>
       ${usageSection}
     </div>
@@ -568,12 +585,12 @@ function renderManageStep1() {
       ${!noUsages ? '<div class="modal-divider"></div>' : ""}
       <div class="modal-section-title modal-section-title--danger">
         <i class="fa-solid fa-trash"></i>
-        ${noUsages ? "Delete tool" : "Danger zone"}
+        ${noUsages ? GO_T("js_suppr_titre") : GO_T("js_danger")}
       </div>
       <p class="modal-hint">
         ${noUsages
-          ? "No usages: the tool will be deleted immediately."
-          : "Detaches the tool from selected usages, then deletes the tool if no usages remain."}
+          ? GO_T("js_suppr_d1")
+          : GO_T("js_suppr_d2")}
       </p>
     </div>
 
@@ -585,7 +602,7 @@ function renderManageStep1() {
     <button class="btn btn-ghost" id="cancelManageBtn"><i class="fa-solid fa-xmark"></i> Cancel</button>
     ${noUsages ? "" : `<button class="btn btn-brown btn-small" id="previewReplaceBtn" disabled><i class="fa-solid fa-arrows-rotate"></i> Replace</button>`}
     <button class="btn btn-danger btn-small" id="deleteSelBtn" ${noUsages ? "" : "disabled"}>
-      <i class="fa-solid fa-trash"></i> ${noUsages ? "Delete" : "Delete selection"}
+      <i class="fa-solid fa-trash"></i> ${noUsages ? GO_T("js_suppr") : GO_T("js_suppr_sel")}
     </button>
   `;
 
@@ -697,10 +714,10 @@ function getTargetTaskIds() {
 /* ── Step 2 : Confirmation remplacement ─────────────────── */
 function showReplaceConfirmation() {
   const replacementId = parseInt(document.getElementById("replacementSelectNew")?.value || "0", 10);
-  if (!replacementId) return showToast("Please choose a replacement tool.", "warn");
+  if (!replacementId) return showToast(GO_T("js_rempl_requis"), "warn");
 
   const targetIds = getTargetTaskIds();
-  if (targetIds.length === 0) return showToast("Check at least one usage to replace.", "warn");
+  if (targetIds.length === 0) return showToast(GO_T("js_rempl_cocher"), "warn");
 
   const replacementTool = toolsCache.find(t => t.id === replacementId);
   const selectedUsages  = manageUsages.filter(u => targetIds.includes(u.task_id));
@@ -753,12 +770,12 @@ async function doReplace(srcId, dstId, taskIds) {
       body: JSON.stringify({ replacement_id: dstId, task_ids: taskIds }),
     });
     const data = await res.json();
-    if (!res.ok) { showToast(data.error || "Replacement failed.", "error"); return; }
+    if (!res.ok) { showToast(data.error || GO_T("js_rempl_ko"), "error"); return; }
     showToast(`Replacement done (${data.replaced_count || taskIds.length} usage(s)).`);
     toggleModal(manageModal, false);
     await loadTools();
   } catch {
-    showToast("Network error.", "error");
+    showToast(GO_T("js_reseau"), "error");
   }
 }
 
@@ -772,7 +789,7 @@ async function doDeleteSelection(noUsages) {
   }
 
   const targetIds = getTargetTaskIds();
-  if (targetIds.length === 0) return showToast("Check at least one usage to detach.", "warn");
+  if (targetIds.length === 0) return showToast(GO_T("js_detach_cocher"), "warn");
 
   const isAll = targetIds.length === manageUsages.length;
 
@@ -786,7 +803,7 @@ async function doDeleteSelection(noUsages) {
         body: JSON.stringify({ task_ids: targetIds }),
       });
       const data = await res.json();
-      if (!res.ok) { showToast(data.error || "Failed.", "error"); return; }
+      if (!res.ok) { showToast(data.error || GO_T("js_ko"), "error"); return; }
       if (data.deleted) {
         showToast(`Tool « ${tool.name} » detached and deleted.`);
       } else {
@@ -796,7 +813,7 @@ async function doDeleteSelection(noUsages) {
       await loadTools();
     }
   } catch {
-    showToast("Network error.", "error");
+    showToast(GO_T("js_reseau"), "error");
   }
 }
 
@@ -804,12 +821,12 @@ async function doFullDelete(tool) {
   try {
     const res  = await fetch(`/gestion_outils/api/tools/${tool.id}?force_detach=true`, { method: "DELETE" });
     const data = await res.json();
-    if (!res.ok) { showToast(data.error || "Deletion failed.", "error"); return; }
+    if (!res.ok) { showToast(data.error || GO_T("js_suppr_ko"), "error"); return; }
     showToast(`Tool « ${tool.name} » deleted.`);
     toggleModal(manageModal, false);
     await loadTools();
   } catch {
-    showToast("Network error.", "error");
+    showToast(GO_T("js_reseau"), "error");
   }
 }
 

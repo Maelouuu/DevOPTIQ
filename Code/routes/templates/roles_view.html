@@ -218,6 +218,48 @@
       margin: 0;
     }
 
+    /* ── Le POIDS du rôle ─────────────────────────────────────────────────
+       Une pastille à droite du nom (le chiffre), et un volet qui dit d'où il
+       vient (les lignes). Les deux lisent la même source.
+       ⚠️ `margin-left: auto` POUSSE la pastille à droite et laisse `.actions`
+       à sa suite : sans lui elle se collait au nom, et on la lisait comme
+       une partie du libellé du rôle. */
+    .role-poids {
+      margin-left: auto; display: inline-flex; align-items: center; gap: 7px;
+      padding: 3px 11px; border-radius: 999px; font-size: 12.5px;
+      background: var(--pg-accent-soft, #ecfdf5);
+      border: 1px solid var(--pg-accent-border, #a7f3d0);
+      color: var(--pg-accent-deep, #047857); white-space: nowrap;
+    }
+    .role-poids i { font-size: 11px; opacity: .75; }
+    .role-poids b { font-weight: 700; }
+    .role-poids em { font-style: normal; opacity: .75; font-size: 11.5px; }
+
+    .rp-tot { margin: 0 0 10px; display: flex; align-items: baseline; gap: 7px; }
+    .rp-tot b { font-family: var(--pg-font-display, inherit); font-size: 22px;
+                color: var(--pg-accent-deep, #047857); }
+    .rp-tot span { font-size: 13px; color: var(--muted); }
+    .rp-tot em { font-style: normal; font-size: 12.5px; color: var(--faint);
+                 margin-left: 4px; }
+
+    .rp-t { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .rp-t th {
+      text-align: left; font-size: 12px; text-transform: uppercase;
+      letter-spacing: .04em; color: var(--muted); font-weight: 700;
+      padding: 5px 8px; background: var(--card-2); border-radius: 6px;
+    }
+    .rp-t td { padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    .rp-t tr:last-child td { border-bottom: 0; }
+    .rp-n { text-align: right; white-space: nowrap; }
+    .rp-r { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+    /* La carto d'où vient l'activité : une analyse générique les traverse,
+       et deux cartos portent souvent une activité du même nom. */
+    .rp-c {
+      display: inline-block; margin-left: 7px; padding: 1px 7px;
+      border-radius: 999px; background: var(--card-2); color: var(--muted);
+      font-size: 11.5px;
+    }
+
     /* ── Boutons ── */
     .btn-primary {
       display: inline-flex; align-items: center; gap: 7px;
@@ -525,6 +567,23 @@
         <div class="role-header" onclick="toggleRoleContainer('role-body-{{ item.role.id }}', event)">
           <span class="toggle-icon" id="role-icon-{{ item.role.id }}">▶</span>
           {{ t('roles.role_prefix') }} <span id="role-name-{{ item.role.id }}">{{ item.role.display_name }}</span>
+          {# ── Le POIDS du rôle, à droite de son nom ─────────────────────────
+             C'est le poids GÉNÉRIQUE : « que pèse ce rôle, tout court ». Un
+             rôle que personne n'a pesé ne porte RIEN — pas « 0 h », qui se
+             lirait « il n'y a rien à faire » alors que la vérité est « on ne
+             l'a pas encore regardé ». #}
+          {% if item.poids %}
+            {# ⚠️ `heures` et `part_txt` sont mis en forme par
+               `charge_travail` : l'arrondi (au plus proche, comme la page RH)
+               et l'espace avant le « % » (une convention FRANÇAISE) sont des
+               RÈGLES. Écrites ici, elles divergeaient — relevé au banc,
+               211 h sur cette page contre 212 h sur la page RH. #}
+            <span class="role-poids" title="{{ t('roles.poids_titre') }}">
+              <i class="fa-solid fa-scale-balanced"></i>
+              <b>{{ item.poids.heures }} h</b>
+              {% if item.poids.part_txt %}<em>{{ item.poids.part_txt }}</em>{% endif %}
+            </span>
+          {% endif %}
           <div class="actions">
             <i class="fas fa-pencil-alt" title="{{ t('roles.rename_title') }}" onclick="editRole(event, {{ item.role.id }})"></i>
             {# Supprimer un rôle emporte ses titulaires et ses liens dans TOUTES
@@ -551,6 +610,62 @@
               </div>
             </div>
           </div>
+
+          {# ── Le POIDS du rôle, activité par activité ──────────────────────
+             D'où vient le chiffre de l'en-tête. ⚠️ Par ACTIVITÉ et non par
+             tâche : c'est ce que porte une analyse de rôle, et c'est la
+             décomposition EXACTE du total — la somme des lignes vaut
+             l'indicateur. Les tâches d'un rôle sont une autre grandeur, sans
+             récurrence : leur somme ne vaudrait pas le poids annuel.
+             ⚠️ Le volet n'existe que si le rôle a été pesé : un volet vide
+             qui se déplie sur « aucune donnée » occupe une ligne pour rien.
+             Qui n'a pas d'analyse générique le lit dans la page Temps. #}
+          {% if item.poids %}
+          <div class="role-block">
+            <div class="block-header" onclick="toggleBlock('poids-{{ item.role.id }}', event)">
+              <span class="toggle-icon" id="poids-icon-{{ item.role.id }}">▶</span>
+              {{ t('roles.block_poids') }}
+            </div>
+            <div id="poids-{{ item.role.id }}" class="block-content">
+              <p class="rp-tot">
+                <b>{{ item.poids.heures }} h</b>
+                <span>{{ t('roles.poids_par_an') }}</span>
+                {% if item.poids.part_txt %}
+                  <em>{{ t('roles.poids_part') }} {{ item.poids.part_txt }}</em>
+                {% endif %}
+              </p>
+              <table class="rp-t">
+                <thead>
+                  <tr>
+                    <th>{{ t('roles.poids_activite') }}</th>
+                    <th>{{ t('roles.poids_rythme') }}</th>
+                    <th class="rp-n">{{ t('roles.poids_an') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for l in item.poids.lignes %}
+                  <tr>
+                    <td>
+                      {{ l.activite }}
+                      {% if l.carto %}<span class="rp-c">{{ l.carto }}</span>{% endif %}
+                    </td>
+                    {# ⚠️ `l.rythme` est DÉJÀ traduit (charge_travail.CLE_RYTHME).
+                       Une clé assemblée ici — `t('…' ~ suffixe)` — échapperait
+                       au contrôle de couverture, et c'est la faute que ce
+                       dépôt a déjà payée deux fois. #}
+                    <td class="rp-r">
+                      {{ '%d' % l.duree_min }} min
+                      &times; {{ l.rythme }}
+                      {% if l.frequence > 1 %}&times; {{ l.frequence }}{% endif %}
+                    </td>
+                    <td class="rp-n"><b>{{ l.heures }} h</b></td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {% endif %}
 
           <!-- Bloc 1 : Activités où ce rôle est Garant -->
           <div class="role-block">

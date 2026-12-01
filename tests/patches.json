@@ -715,5 +715,246 @@
     ],
     "author": "routine",
     "fixed_at": "2026-11-14T03:23:17"
+  },
+  {
+    "patch_uid": "2026-11-17-t95-entite-orpheline",
+    "title": "test_95 laissait une entité sans propriétaire qui ouvrait l écriture aux comptes user",
+    "node_ids": [
+      "tests/test_102_porte_ecriture.py::TestCeQueLaPorteRefuse::test_un_compte_user_n_ecrit_pas"
+    ],
+    "page_slug": "porte_ecriture",
+    "failure_reason": "Lancés dans l ordre test_95 puis test_102 (sous-ensemble temps + porte), 10 cas paramétrés de test_un_compte_user_n_ecrit_pas échouaient : porte() rendait None au lieu de lecture_seule pour un compte user. Invisible dans la suite complète, où test_102 passe avant test_95 (ordre lexical).",
+    "was_real_bug": false,
+    "root_cause": "test_isolation",
+    "error": "TestSuppressionRoleNeLaisseAucuneLigneOrpheline crée une Entity sans owner_id et ne la supprime jamais. Une entité sans propriétaire est lisible ET éditable par tout compte (carto_access.can_read/can_edit) ; un compte user sans carto à lui y retombe via le repli de Entity.get_active, donc _peut_ecrire() devient vrai et la porte laisse passer. Comportement applicatif voulu (entités héritées sans propriétaire) : seul le test fuyait.",
+    "fix_description": "Ajout du helper _purger_entite() dans test_95 et suppression de l entité (cascade ORM : activités, rôles, liens) dans un finally à la fin du test. test_95 + test_102 ensemble : 73/73 verts.",
+    "files_changed": [
+      "tests/test_95_temps_calculs.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-17T03:16:48"
+  },
+  {
+    "patch_uid": "2026-11-18-clone-entity-any-sqlite",
+    "title": "Copie d'entité : '= ANY(:ids)' remplacé par un IN portable",
+    "node_ids": [
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityCopie::test_copie_complete_renvoie_les_compteurs",
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityCopie::test_copie_reprend_le_contenu_de_l_activite",
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityCopie::test_copie_reprend_les_roles_communs_sans_en_creer",
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityCopie::test_copie_rattache_role_et_outil_a_la_nouvelle_tache",
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityCopie::test_copie_rebranche_le_lien_et_sa_performance"
+    ],
+    "page_slug": "panel_admin_residuel",
+    "failure_reason": "POST /testpanel/admin/clone_entity sur une source ayant au moins une activité répondait 500 avec 'no such function: ANY'.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Les trois relectures des tables d'association (activity_roles, task_roles, task_tools) utilisaient la syntaxe PostgreSQL 'col = ANY(:ids)', inconnue de SQLite : la copie était impossible sur la base locale, et la transaction entière était annulée.",
+    "fix_description": "Les requêtes passent par text(...).bindparams(bindparam('ids', expanding=True)) avec 'IN :ids', rendu correctement par PostgreSQL et SQLite.",
+    "files_changed": [
+      "Code/routes/test_panel.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-18T03:24:32"
+  },
+  {
+    "patch_uid": "2026-11-18-clone-entity-404-avale",
+    "title": "Copie d'entité : une entité inconnue répond 404, plus 500",
+    "node_ids": [
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityValidation::test_source_inconnue_renvoie_404",
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityValidation::test_cible_inconnue_renvoie_404"
+    ],
+    "page_slug": "panel_admin_residuel",
+    "failure_reason": "Une source ou une cible inexistante renvoyait 500 {ok: false, error: '404 Not Found…'}.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Entity.query.get_or_404 lève NotFound à l'intérieur du try, et le 'except Exception' générique l'avalait pour la transformer en erreur 500.",
+    "fix_description": "Un 'except HTTPException' placé avant le générique annule la transaction et relève l'exception : le 404 remonte tel quel.",
+    "files_changed": [
+      "Code/routes/test_panel.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-18T03:24:32"
+  },
+  {
+    "patch_uid": "2026-11-18-clone-entity-cible-400",
+    "title": "Copie d'entité : cible absente ou non entière → 400",
+    "node_ids": [
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityValidation::test_cible_absente_renvoie_400",
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityValidation::test_cible_non_entiere_renvoie_400",
+      "tests/test_152_panel_admin_residuel.py::TestCloneEntityValidation::test_corps_absent_renvoie_400"
+    ],
+    "page_slug": "panel_admin_residuel",
+    "failure_reason": "Sans target_id (ou avec une valeur non numérique), la route renvoyait une page HTML 500.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "int(None) / int('abc') levait TypeError/ValueError AVANT le try : exception non rattrapée, 500 HTML.",
+    "fix_description": "La conversion de source_id/target_id est validée et renvoie 400 JSON {ok: false, error} si elle échoue.",
+    "files_changed": [
+      "Code/routes/test_panel.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-18T03:24:32"
+  },
+  {
+    "patch_uid": "2026-11-18-serve-file-lecture-arbitraire",
+    "title": "serve-file : fin de la lecture de fichier arbitraire sans connexion",
+    "node_ids": [
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_fichier_systeme_refuse_sans_connexion",
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_fichier_systeme_refuse_meme_connecte",
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_fichier_non_joint_refuse_meme_connecte",
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_fichier_joint_refuse_sans_connexion",
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_fichier_joint_refuse_sur_cloud_run",
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_pseudo_fichier_proc_refuse_meme_joint",
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_dossier_joint_refuse",
+      "tests/test_154_export_fichiers_locaux.py::TestServeFileLocal::test_lien_symbolique_vers_proc_refuse"
+    ],
+    "page_slug": "export_fichiers_locaux",
+    "failure_reason": "GET /utils/serve-file?path=/etc/passwd répondait 200 avec le contenu du fichier, y compris sans session ; un dossier joint faisait planter la route.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Faille de sécurité : la branche « fichier local » servait tout chemin pour lequel os.path.exists() était vrai, sans contrôle de connexion ni de provenance. Sur Cloud Run, /proc/self/environ aurait exposé les variables d'environnement (URL de base, clés IA).",
+    "fix_description": "Nouveau garde _chemin_local_autorise : session ouverte, pas sur Cloud Run (K_SERVICE), chemin réel hors /proc /sys /dev et fichier ordinaire, et chemin exactement égal au file_path d'une tâche, d'un outil ou d'une contrainte. Les liens fabriqués par l'application continuent de fonctionner en local.",
+    "files_changed": [
+      "Code/routes/export.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-18T03:28:04"
+  },
+  {
+    "patch_uid": "2026-11-18-t42-clone-assertions-du-defaut",
+    "title": "test_42 : les tests de copie d'entité figeaient le 404 avalé en 500",
+    "node_ids": [
+      "tests/test_42_activities_search_admin.py::TestAdminCloneEntity::test_clone_empty_body_returns_400",
+      "tests/test_42_activities_search_admin.py::TestAdminCloneEntity::test_clone_missing_target_id_returns_400",
+      "tests/test_42_activities_search_admin.py::TestAdminCloneEntity::test_clone_source_not_found_returns_404",
+      "tests/test_42_activities_search_admin.py::TestAdminCloneEntity::test_clone_target_not_found_returns_404",
+      "tests/test_42_activities_search_admin.py::TestAdminCloneEntity::test_clone_error_response_has_trace"
+    ],
+    "page_slug": "activities_search_admin",
+    "failure_reason": "Après correction de clone_entity (400/404), cinq tests de test_42 exigeaient encore 500 pour un corps vide, une cible absente ou une entité inconnue.",
+    "was_real_bug": false,
+    "root_cause": "test_quality",
+    "error": "Ces tests avaient été écrits pour décrire le comportement observé (TypeError non rattrapé, NotFound avalé dans le except générique) et non le comportement voulu : ils verrouillaient le défaut.",
+    "fix_description": "Assertions alignées : 400 pour une cible absente/vide, 404 pour une entité inconnue ; le test du champ 'trace' provoque désormais une vraie panne (Tool.query simulé) pour obtenir le 500.",
+    "files_changed": [
+      "tests/test_42_activities_search_admin.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-18T03:34:57"
+  },
+  {
+    "patch_uid": "2026-11-19-extract-visio-perimetre-entite",
+    "title": "Import Visio historique : vidait les liens et activités de TOUTES les entités",
+    "node_ids": [
+      "tests/test_155_extract_visio.py::TestPerimetreEntite::test_import_d_une_entite_epargne_la_voisine",
+      "tests/test_155_extract_visio.py::TestPerimetreEntite::test_meme_shape_id_dans_deux_entites_reste_distinct",
+      "tests/test_155_extract_visio.py::TestPerimetreEntite::test_les_objets_crees_portent_l_entite",
+      "tests/test_155_extract_visio.py::TestPerimetreEntite::test_purge_des_liens_de_l_entite_y_compris_sans_entity_id",
+      "tests/test_155_extract_visio.py::TestPerimetreEntite::test_retour_homonyme_resolu_dans_l_entite_seulement",
+      "tests/test_155_extract_visio.py::TestRouteUpdateCartography::test_lecteur_seul_recoit_403_et_l_import_ne_tourne_pas",
+      "tests/test_155_extract_visio.py::TestRouteUpdateCartography::test_proprietaire_lance_l_import_borne_a_son_entite",
+      "tests/test_63_cartography_translate_advanced.py::TestUpdateCartographySuccessAndError::test_success_returns_200_with_summary",
+      "tests/test_63_cartography_translate_advanced.py::TestUpdateCartographySuccessAndError::test_processing_exception_returns_500"
+    ],
+    "page_slug": "extract_visio",
+    "failure_reason": "Les nouveaux tests de périmètre échouaient : process_visio_file n'acceptait aucune entité ; un import sur l'entité A effaçait les liens et les activités Visio de l'entité B. La route acceptait aussi un compte en simple lecture.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "GET /activities/update-cartography (accessible à tout compte connecté ayant une entité active, y compris un 'user' lecteur d'une carto commune, et hors porte d'écriture car en GET) appelait process_visio_file sans périmètre : Link.query.delete() vidait la table links de toute l'instance, remove_activities_not_in_new_mapping supprimait les activités à shape_id des autres entités, et les objets créés n'avaient pas d'entity_id. Le même shape_id dans deux entités était confondu.",
+    "fix_description": "process_visio_file(vsdx_path, entity_id=None) : toutes les requêtes (activités, données, retours, fusion, résolution par nom, suppression) sont bornées à l'entité ; la purge des liens ne vise que ceux de l'entité (entity_id ou accrochés à ses activités) ; les Activities/Data/Link créés portent entity_id. Mode autonome (entity_id=None) inchangé. La route passe l'entité active et renvoie 403 si can_edit est faux. Mocks de test_63 réalignés sur la nouvelle signature.",
+    "files_changed": [
+      "Code/scripts/extract_visio.py",
+      "Code/routes/activities_cartography.py",
+      "tests/test_63_cartography_translate_advanced.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-19T03:27:23"
+  },
+  {
+    "patch_uid": "2026-11-19-extract-visio-retour-sans-texte",
+    "title": "Import Visio : un retour ou connecteur sans texte faisait planter l'import",
+    "node_ids": [
+      "tests/test_155_extract_visio.py::TestRetoursEtConnecteurs::test_retour_sans_texte_ne_plante_pas",
+      "tests/test_155_extract_visio.py::TestRetoursEtConnecteurs::test_connecteur_nourrissant_sans_texte"
+    ],
+    "page_slug": "extract_visio",
+    "failure_reason": "AttributeError: 'NoneType' object has no attribute 'strip' sur une forme Retour/connecteur sans texte.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "add_or_update_return et store_connector_info appelaient shape.text.strip() sans garde (contrairement à add_or_update_activity) : le libellé par défaut ('Retour sans nom', 'Donnée sans nom') n'était jamais atteint et l'import entier tombait en 500.",
+    "fix_description": "(shape.text or '').strip() avant le repli sur le libellé par défaut.",
+    "files_changed": [
+      "Code/scripts/extract_visio.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-19T03:27:23"
+  },
+  {
+    "patch_uid": "2026-11-25-gestion-rh-ecritures-sans-garde",
+    "title": "Page RH : dix routes d'écriture n'avaient aucun contrôle d'accès",
+    "node_ids": [
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[0]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[1]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[2]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[3]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[4]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[5]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[6]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[7]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_compte_user_est_refuse_et_rien_ne_bouge[8]",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_un_champion_est_refuse_aussi",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_sans_compte_401_et_le_role_survit",
+      "tests/test_166_ecritures_exemptees.py::TestGestionRhEcritureReservee::test_import_roles_refuse_avant_de_lire_le_fichier",
+      "tests/test_166_ecritures_exemptees.py::TestBalayageCompteUser::test_un_user_n_ecrit_que_ce_qui_est_permis"
+    ],
+    "page_slug": "ecritures_exemptees",
+    "failure_reason": "Un compte user (et un champion) recevait 200/302 et la base changeait : rôle supprimé, paramètres de temps réécrits, rôles et manager d'un collègue réaffectés, nom d'un collègue changé.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Code/ecriture.py exempte /gestion_rh de la porte centrale au motif que la page porte can_access_rh — mais seules role_cartos, role_dev et dev_scope le vérifiaient. delete_role, role, update_settings, update_single_setting, assign_roles, import_roles, collaborateur_roles, update_collaborator_name, assign_manager et assign_manager_simple écrivaient pour n'importe qui ; l'exemption tombant avant le contrôle du compte, l'anonyme passait aussi en production.",
+    "fix_description": "before_request sur le blueprint gestion_rh : toute méthode d'écriture exige un compte (401 sinon) et can_access_rh (403 code lecture_seule sinon). Les GET gardent leur règle. Balayage de toutes les routes exemptées par un compte user ajouté en cliquet (test_166).",
+    "files_changed": [
+      "Code/routes/gestion_rh.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-25T03:14:41"
+  },
+  {
+    "patch_uid": "2026-11-25-comptes-rattachement-sans-garde",
+    "title": "Comptes : un user se rattachait n'importe quel collègue (assign_manager, remove_collaborator)",
+    "node_ids": [
+      "tests/test_166_ecritures_exemptees.py::TestComptesRattachementReserve::test_un_user_ne_se_rattache_personne",
+      "tests/test_166_ecritures_exemptees.py::TestComptesRattachementReserve::test_un_user_ne_detache_personne",
+      "tests/test_166_ecritures_exemptees.py::TestComptesRattachementReserve::test_refus_en_json_pour_un_fetch"
+    ],
+    "page_slug": "ecritures_exemptees",
+    "failure_reason": "POST /comptes/assign_manager par un compte user posait users.manager_id de la victime sur lui-même ; remove_collaborator détachait n'importe qui.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Les deux routes, sous le préfixe exempté /comptes, n'avaient aucun contrôle. Or le rattachement désigne le développeur de compétences, qui écrit ensuite le plan et les évaluations de la personne (/plan, /mastery) : élévation de droits.",
+    "fix_description": "Même règle que la gestion des rôles (_peut_gerer_roles : admin ou can_access_rh) ; refus par _forbidden (403 JSON pour un fetch, retour à la liste avec message sinon).",
+    "files_changed": [
+      "Code/routes/gestion_compte.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-25T03:14:41"
+  },
+  {
+    "patch_uid": "2026-11-30-brouillon-visible-identite-recyclee",
+    "title": "test_162 : purge de la carte d identite avant de ranger des gestes",
+    "node_ids": [
+      "tests/test_162_brouillon_visible.py::TestLesReferencesLocales::test_retirer_une_tache_emporte_ce_qui_la_visait"
+    ],
+    "page_slug": "brouillon_visible",
+    "failure_reason": "Sous coverage, avec un fichier de tests de plus collecte, test_162 tombait sur AttributeError: NoneType object has no attribute __dict__ au commit d ajouter_geste, puis 458 tests suivants echouaient en cascade (session SQLAlchemy cassee). Passait seul et sans coverage.",
+    "was_real_bug": false,
+    "root_cause": "test_isolation",
+    "error": "_ranger_gestes travaille dans test_request_context(), qui reutilise le contexte d app permanent de la fixture app, donc la session SQLAlchemy de toute la suite. Cette session gardait l etat expire du brouillon du test precedent, supprime en masse par _ranger dans une autre session. SQLite recycle l id ; au flush, _register_persistent recalcule la cle de cet ancien etat dont l objet a ete ramasse par le GC -> crash. Dependant du rythme du GC (d ou l apparition sous coverage seulement).",
+    "fix_description": "db.session.expunge_all() au debut de _ranger_gestes, avant de charger le compte et l entite : la session partagee repart sans identites perimees. Aucun changement applicatif.",
+    "files_changed": [
+      "tests/test_162_brouillon_visible.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-11-30T04:21:11"
   }
 ]

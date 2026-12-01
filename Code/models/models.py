@@ -79,7 +79,45 @@ class Entity(db.Model):
     # paliers par défaut qui l'ouvrent (coordinateur et administrateur).
     statuts_regles = db.Column(db.Boolean, default=False, nullable=False,
                                server_default=_sa.false())
-    
+
+    # ── LE SOCLE : où en est le PREMIER remplissage de cette carto ────────
+    #
+    # Une carto neuve arrive vide de tout ce qui n'est pas le diagramme : ni
+    # garant, ni tâche, ni outil. Le remplir, c'est des centaines d'écritures
+    # — et sur une carto commune chacune partirait en demande au coordinateur.
+    # D'où deux régimes, et c'est CETTE colonne qui dit lequel s'applique :
+    #
+    #   'saisie'  le remplissage est ouvert. Qui peut PROPOSER écrit
+    #             directement (`carto_access.can_fill`), sans demande. Rien
+    #             n'est officiel : la page le dit.
+    #   'soumis'  un champion a déclaré le remplissage fini. Plus personne ne
+    #             le touche : le coordinateur examine un état FIXE.
+    #   'valide'  le coordinateur a validé. On repasse au régime normal —
+    #             une modification, une demande.
+    #
+    # ⚠️ C'est l'ENTITÉ qui porte l'état, pas une demande. La porte d'écriture
+    # le lit à chaque écriture : un `before_request` ne va pas joindre une
+    # table de demandes pour savoir s'il laisse passer.
+    #
+    # ⚠️ Et il ne veut dire quelque chose que sur une carto COMMUNE. Sur une
+    # carto privée, son propriétaire écrit de toute façon (`can_edit`) et
+    # personne n'a rien à valider : la colonne y dort.
+    #
+    # ⚠️⚠️ Le défaut est 'saisie' pour une carto NEUVE — et les cartos DÉJÀ
+    # en base sont en service : `socle_activites.reprendre_cartos_existantes`
+    # les passe à 'valide' une fois pour toutes, au démarrage. Sans elle,
+    # cette livraison ouvrirait l'écriture directe sur des données déjà
+    # officielles — c'est-à-dire un recul du contrôle d'accès.
+    socle_etat = db.Column(db.String(10), default='saisie', nullable=False,
+                           server_default='saisie')
+    # Qui a soumis le socle (et à qui la décision s'annonce).
+    socle_par_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    # La dernière transition — pour dire « soumis le… », « validé le… ».
+    socle_le = db.Column(db.DateTime, nullable=True)
+    # Le mot du champion à l'envoi, et celui du coordinateur en retour.
+    socle_message = db.Column(db.Text, nullable=True)
+    socle_retour = db.Column(db.Text, nullable=True)
+
     # Timestamps
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -558,6 +596,23 @@ class UserRole(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'), primary_key=True)
     role_id = db.Column(db.Integer, db.ForeignKey('roles.id'), primary_key=True)
     manager_id = db.Column(db.Integer, db.ForeignKey('users.id'), nullable=True)
+    #: OÙ cette personne tient ce rôle (migration à chaud).
+    #
+    #  ⚠️ Un rôle est COMMUN à l'entreprise (`Code/roles_communs.py`) et peut
+    #  porter des activités dans plusieurs cartos : sans cette colonne, le
+    #  poids d'un titulaire était la somme de TOUTES les cartos, donc le même
+    #  pour tous ses titulaires — on ne pouvait pas comparer deux personnes du
+    #  même rôle, ce qui est pourtant la question (« qui performe »).
+    #
+    #  ⚠️ NULL n'est pas « la carto 0 » : c'est « pas rattaché », et cela garde
+    #  EXACTEMENT le comportement d'avant (toutes les cartos sommées). C'est ce
+    #  qui rend la colonne sûre sur une instance en service — aucune reprise à
+    #  jouer, et aucun chiffre déjà affiché ne change tout seul.
+    #
+    #  ⚠️ La clé primaire reste (user_id, role_id) : une personne ne tient donc
+    #  ce rôle QU'À UN endroit. Ce n'est pas un oubli — c'est ce qui fait de
+    #  l'attache une réponse unique à « où cette personne fait-elle ce rôle ».
+    entity_id = db.Column(db.Integer, db.ForeignKey('entities.id'), nullable=True)
 
     user = db.relationship('User', backref='user_roles', foreign_keys=[user_id])
     role = db.relationship('Role', backref='user_roles')
@@ -778,6 +833,9 @@ class TimeAnalysis(db.Model):
     impact_unit = db.Column(db.String(20), nullable=True)
     delay_increase = db.Column(db.Float, nullable=True)
     delay_percentage = db.Column(db.Float, nullable=True)
+    # Le MOIS que l'analyse decrit (« YYYY-MM », Code/periode.py) : une
+    # charge fluctue, et un poids releve en janvier ne dit rien de novembre.
+    periode = db.Column(db.String(7), nullable=True, index=True)
 
     activity = db.relationship('Activities', backref='time_analyses')
     task = db.relationship('Task', backref='time_analyses')
@@ -825,6 +883,9 @@ class TimeProject(db.Model):
     entity_id = db.Column(db.Integer, db.ForeignKey('entities.id'), nullable=True, index=True)
     name = db.Column(db.String(120))
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # Le MOIS que l'analyse decrit (« YYYY-MM », Code/periode.py) : une
+    # charge fluctue, et un poids releve en janvier ne dit rien de novembre.
+    periode = db.Column(db.String(7), nullable=True, index=True)
     lines = db.relationship('TimeProjectLine', backref='project', cascade="all, delete-orphan")
 
     @classmethod
@@ -851,6 +912,25 @@ class TimeRoleAnalysis(db.Model):
     role_id = db.Column(db.Integer, db.ForeignKey('roles.id'), nullable=False)
     name = db.Column(db.String(120), default='Analyse rôle')
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # Le MOIS que l'analyse decrit (« YYYY-MM », Code/periode.py) : une
+    # charge fluctue, et un poids releve en janvier ne dit rien de novembre.
+    # ⚠️ NUL sur une analyse GENERIQUE, qui ne decrit aucun mois.
+    periode = db.Column(db.String(7), nullable=True, index=True)
+    #: Le poids PAR DEFAUT du role, valable a travers toutes les cartos.
+    #
+    #  ⚠️ Une analyse ordinaire repond a « que pese ce role en novembre, sur
+    #  cette carto ». Une analyse GENERIQUE repond a « que pese ce role, tout
+    #  court » : pas de mois, pas de carto. Les deux coexistent et ne se
+    #  melangent jamais — la page RH bascule de l'une a l'autre.
+    #  ⚠️ `sa.false()`, jamais `text('0')` : PostgreSQL refuse un entier comme
+    #  defaut de booleen, et `create_all` casserait sur une base neuve.
+    #  ⚠️ Son `periode` est NUL, ce qui la met pile dans la ligne de mire de
+    #  `reprendre_periodes()` — qui tourne a CHAQUE demarrage et estampille
+    #  tout `periode IS NULL`. Elle l'ecarte explicitement ; sans cela une
+    #  analyse generique se retrouverait datee au redeploiement suivant, donc
+    #  comptee dans le damier mensuel.
+    generique = db.Column(db.Boolean, nullable=False, default=False,
+                          server_default=_sa.false(), index=True)
     lines = db.relationship('TimeRoleLine', backref='role_analysis', cascade="all, delete-orphan")
 
 
@@ -887,6 +967,9 @@ class TimeWeakness(db.Model):
     # lisent encore ; c'est ce pourcentage qui fait foi quand il est pose.
     prob_percent = db.Column(db.Float, nullable=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # Le MOIS que l'analyse decrit (« YYYY-MM », Code/periode.py) : une
+    # charge fluctue, et un poids releve en janvier ne dit rien de novembre.
+    periode = db.Column(db.String(7), nullable=True, index=True)
 
 
 class SessionEvaluation(db.Model):

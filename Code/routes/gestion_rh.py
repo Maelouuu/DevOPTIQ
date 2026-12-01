@@ -13,6 +13,30 @@ SETTING_KEYS = ("work_hours_per_day", "work_days_per_week",
                 "work_weeks_per_year", "work_days_per_year")
 
 
+@gestion_rh_bp.before_request
+def _ecriture_reservee_rh():
+    """⚠️ La porte centrale (`Code/ecriture.py`) s'efface devant `/gestion_rh`
+    parce que la page « porte sa propre garde » — mais DIX routes d'écriture
+    sur quatorze n'en portaient aucune. Mesuré le 25/11/2026 : un compte `user`
+    supprimait un rôle de n'importe quelle carto (`/delete_role/<id>` → 200),
+    réécrivait les paramètres de temps de l'entité, réaffectait les rôles et le
+    développeur de compétences de n'importe qui. Et l'exemption tombant AVANT
+    le contrôle du compte, l'anonyme passait aussi en production.
+    Fermé ici par CLASSE, comme la porte : toute écriture du blueprint exige
+    `can_access_rh` — c'est la règle que l'exemption annonçait."""
+    from Code.ecriture import METHODES_ECRITURE
+    if request.method not in METHODES_ECRITURE:
+        return None
+    from Code.permissions import can_access_rh, current_user
+    from Code.translations import t
+    moi = current_user()
+    if moi is None:
+        return jsonify({'error': t('porte.non_connecte'), 'code': 'non_connecte'}), 401
+    if not can_access_rh(moi):
+        return jsonify({'error': 'Accès refusé', 'code': 'lecture_seule'}), 403
+    return None
+
+
 def get_active_entity_id():
     """Récupère l'ID de l'entité active depuis la session."""
     return session.get('active_entity_id')
@@ -630,6 +654,90 @@ def api_tableau():
 # ═══════════════════════════════════════════════════════════════════════════
 #  Les compétences de tout le monde, sur toutes les cartos
 # ═══════════════════════════════════════════════════════════════════════════
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  LA CHARGE DE TRAVAIL : le poids des rôles, celui des personnes, le plafond
+# ═══════════════════════════════════════════════════════════════════════════
+
+@gestion_rh_bp.route('/api/charge')
+def api_charge():
+    """Le poids de chaque rôle et de chaque personne, pour un mois.
+
+    ⚠️ La même porte que la page (`can_access_rh`) : le `before_request` du
+    blueprint ne ferme que les ÉCRITURES, et ce tableau nomme la charge de
+    chacun — ce n'est pas une lecture publique.
+    """
+    from Code.charge_travail import charge
+    from Code.permissions import can_access_rh, current_user
+
+    moi = current_user()
+    if moi is None:
+        return jsonify({'error': 'Non connecté'}), 401
+    if not can_access_rh(moi):
+        return jsonify({'error': 'Accès refusé', 'code': 'lecture_seule'}), 403
+    # `portee` : « mois » (le damier daté, carto par carto) ou « global »
+    # (les poids par défaut, hors de toute cartographie). `charge` normalise
+    # tout ce qui n'est pas « global » — la valeur vient du navigateur.
+    return jsonify(charge(request.args.get('periode') or None,
+                          portee=request.args.get('portee') or 'mois'))
+
+
+@gestion_rh_bp.route('/role_carto', methods=['POST'])
+def role_carto():
+    """OÙ cette personne tient ce rôle — l'attache, posée explicitement.
+
+    ⚠️ C'est le SEUL endroit qui DÉPLACE une attache. Cocher un rôle depuis
+    une carto (`post_role_holders`) n'en remplit qu'une vide : ce clic-là dit
+    « cette personne tient ce rôle », et l'attache est un second fait, plus
+    lourd — c'est lui qui décide de sa charge mesurée.
+
+    ⚠️ `entity_id: null` détache : sans ce retour, une attache posée par
+    mégarde ne s'enlèverait plus, et la personne resterait comptée sur une
+    carto où elle ne travaille pas. Détachée, elle reprend la somme de toutes
+    les cartos du rôle — le comportement d'avant l'attache.
+    """
+    from Code.models.models import Entity
+    from Code.permissions import can_access_rh, current_user
+
+    moi = current_user()
+    if moi is None:
+        return jsonify({'error': 'Non connecté'}), 401
+    if not can_access_rh(moi):
+        return jsonify({'error': 'Accès refusé', 'code': 'lecture_seule'}), 403
+
+    data = request.get_json(silent=True) or {}
+    try:
+        user_id = int(data.get('user_id'))
+        role_id = int(data.get('role_id'))
+    except (TypeError, ValueError):
+        return jsonify({'error': 'Paramètres invalides'}), 400
+
+    lien = UserRole.query.filter_by(user_id=user_id, role_id=role_id).first()
+    if lien is None:
+        # ⚠️ On ne situe pas quelqu'un sur un rôle qu'il ne tient pas : il n'y
+        # a aucune ligne pour porter l'attache, et l'écran doit le dire plutôt
+        # que d'offrir un réglage qui échoue.
+        return jsonify({'error': 'Ce compte ne tient pas ce rôle',
+                        'code': 'sans_lien'}), 404
+
+    brut = data.get('entity_id')
+    if brut in (None, '', 'null'):
+        lien.entity_id = None
+    else:
+        try:
+            eid = int(brut)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Carto invalide'}), 400
+        # ⚠️ L'identifiant vient du navigateur : une carto inconnue ferait une
+        # attache qui ne désigne rien, et la personne sortirait de tous les
+        # comptages sans que rien ne le dise.
+        if db.session.get(Entity, eid) is None:
+            return jsonify({'error': 'Carto introuvable'}), 404
+        lien.entity_id = eid
+    db.session.commit()
+    return jsonify({'ok': True, 'user_id': user_id, 'role_id': role_id,
+                    'entity_id': lien.entity_id})
+
 
 @gestion_rh_bp.route('/api/competences')
 def api_competences():

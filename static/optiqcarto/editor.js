@@ -794,6 +794,49 @@ function _alignPortApproach(pts, fdir, tdir) {
   return out;                            // de celui de la pointe (sinon ils se battent)
 }
 
+// ⚠️ `labelOffset` est une position ABSOLUE dans le repère de la carte, pas un
+// offset : son nom ment. Quand la flèche bouge — forme déplacée, ancrage changé,
+// forme redimensionnée — le tracé est recalculé et le label, lui, restait où il
+// était. Mesuré : après un déplacement de 400 px, l'étiquette se retrouvait à
+// 298 px de son propre trait, « à se balader n'importe où ».
+//
+// On le reporte donc à la MÊME FRACTION du nouveau tracé (arc-length), en
+// conservant l'écart perpendiculaire que l'utilisateur lui a éventuellement
+// donné et en réorientant le texte sur le nouveau segment.
+//
+// ⚠️ Appelée AVANT d'écraser `_computedOrthopts` : c'est l'ancien tracé qui dit
+// où le label en était. Au premier rendu il n'y en a pas → rien à suivre.
+function _suivreLeTrace(c, nouveaux) {
+  const anciens = c._computedOrthopts;
+  if (!c.labelOffset || !anciens || anciens.length < 2 || !nouveaux || nouveaux.length < 2) return;
+  // Tracé inchangé : rien à suivre. ⚠️ C'est une ÉCONOMIE, pas un correctif —
+  // mesuré, la dérive après 50 re-rendus vaut 0 px avec ou sans. Ce qu'elle
+  // évite, c'est une projection par flèche étiquetée à CHAQUE frame : sur une
+  // carto de 243 flèches, pendant un glissé, cela se paie.
+  if (anciens.length === nouveaux.length
+      && anciens.every((p, i) => Math.abs(p.x - nouveaux[i].x) < 0.5
+                              && Math.abs(p.y - nouveaux[i].y) < 0.5)) return;
+  const p = _projectOnPolyline(c.labelOffset.x, c.labelOffset.y, anciens);
+  if (!p || !Number.isFinite(p.frac) || p.x === undefined) return;
+  // Écart perpendiculaire SIGNÉ au segment d'origine, pour le réappliquer au
+  // nouveau : un label tiré à côté du trait y reste, du même côté.
+  const sa = anciens[p.seg], sb = anciens[p.seg + 1];
+  const sl = Math.hypot(sb.x - sa.x, sb.y - sa.y);
+  let perp = 0;
+  if (sl > 1e-6) {
+    perp = (c.labelOffset.x - p.x) * (-(sb.y - sa.y) / sl)
+         + (c.labelOffset.y - p.y) * ((sb.x - sa.x) / sl);
+  }
+  const q = _pointAlongPath(nouveaux, p.frac);
+  if (!q || !Number.isFinite(q.x) || !Number.isFinite(q.y)) return;
+  let nx = q.x, ny = q.y;
+  if (Math.abs(perp) > 0.5) {
+    // Normale du nouveau segment à cette fraction (q.a vaut 0 si horizontal).
+    if (q.a === 0) ny += perp; else nx -= perp;
+  }
+  c.labelOffset = { x: nx, y: ny, a: q.a };
+}
+
 function renderConnections() {
   gConns.innerHTML = '';
 
@@ -955,6 +998,9 @@ function renderConnections() {
           orthopts = simplifyPath(orthopts);
         }
       }
+      // Le label suit sa flèche : reprojeté à la même fraction du tracé AVANT
+      // qu'on n'écrase l'ancien (voir _suivreLeTrace).
+      _suivreLeTrace(c, orthopts);
       c._computedOrthopts = orthopts;
       // Enregistrer les segments pour pénaliser les labels des connexions suivantes
       for (let _pi = 0; _pi < orthopts.length - 1; _pi++)
@@ -4625,9 +4671,15 @@ function exportPDF() {
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
 
+  // ⚠️ Pas de `{ once: true }` : un document SANS `<img>` est le `about:blank`
+  // initial de l'iframe, pas une erreur — on l'ignore et on attend le vrai.
+  // Un écouteur à usage unique s'y laissait consommer.
+  let imprime = false;
   frame.addEventListener('load', () => {
+    if (imprime) return;
     const img = frame.contentDocument && frame.contentDocument.querySelector('img');
-    if (!img) { showToast(_L('editor.print_error')); return; }
+    if (!img) return;
+    imprime = true;
     const launch = () => {
       frame.contentWindow.focus();
       frame.contentWindow.print();
@@ -4636,9 +4688,19 @@ function exportPDF() {
     if (img.complete) { launch(); return; }
     img.onload  = launch;
     img.onerror = () => showToast(_L('editor.print_error'));
-  }, { once: true });
+  });
+  // ⚠️ Et un filet : si rien n'est venu, on le DIT. Se taire laisserait
+  // l'utilisateur devant un bouton qui ne fait rien.
+  setTimeout(() => { if (!imprime) showToast(_L('editor.print_error')); }, 8000);
 
-  document.body.appendChild(frame);
+  // ⚠️⚠️ `srcdoc` SE POSE AVANT L'INSERTION. Insérer une iframe sans `src` crée
+  // un document `about:blank` qui ÉMET un événement `load` : avec
+  // `{ once: true }`, c'est lui qui consommait l'écouteur ci-dessus. Il n'y
+  // avait alors aucun `<img>` dans ce document vide, le message « Erreur de
+  // rendu SVG » partait, et le vrai document se chargeait sans que personne
+  // n'écoute — d'où un export PDF qui échouait toujours, sans jamais ouvrir
+  // le dialogue d'impression. Le document, lui, est bon : l'export SVG
+  // construit exactement le même et aboutit.
   frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Optiq Map — Export PDF</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
@@ -4652,6 +4714,7 @@ function exportPDF() {
 </style></head><body>
 <img src="data:image/svg+xml;charset=utf-8,${encoded}">
 </body></html>`;
+  document.body.appendChild(frame);
 }
 
 /* ══════════════════════════════════════════════════
@@ -4790,8 +4853,23 @@ async function saveJSON() {
     if (data.ok) {
       isDirty = false;
       clearTimeout(_autoSaveTimerId);
+      // ⚠️⚠️ UNE DÉRIVATION ÉCHOUÉE NE S'ANNONCE PAS « Enregistré ». Le serveur
+      // écrit le diagramme puis dérive les fiches dans un second temps : quand
+      // la dérivation tombe, le dessin est bien sauvé mais les activités, les
+      // garants et les liens ne suivent pas. On affichait pourtant la pastille
+      // de succès, et le message n'arrivait qu'en toast 1,6 s plus tard — donc
+      // la divergence entre la carte et les données passait inaperçue. C'est
+      // ce qui a fait croire, en recette, qu'un renommage « ne prenait qu'à la
+      // seconde sauvegarde » et qu'une activité supprimée « restait ».
+      // ⚠️ Et on ne propose PAS le report dans les calques : il y a d'abord un
+      // problème à regarder, et une modale par-dessus l'alerte la masquerait.
+      if (data.sync_warning) {
+        _hideSavePopup();
+        showToast(_L('editor.sync_echec'), 0);
+        console.error('[carto] dérivation échouée :', data.sync_warning);
+        return true;
+      }
       _showSavePopup('done');
-      if (data.sync_warning) setTimeout(() => showToast(_L('editor.toast.sync_error') + data.sync_warning, 'warn'), 1600);
       // After saving Master, offer to propagate to other calques
       _offerMasterPropagation(apiBase);
       return true;
@@ -5823,10 +5901,7 @@ async function _deleteBand(idx) {
   const band = state.bands[idx];
   if (!band || band.deleted) return false;
   // Compute y range of this band (skip deleted bands above it)
-  let bandY = -200;
-  for (let j = 0; j < idx; j++) {
-    if (!state.bands[j].deleted) bandY += state.bands[j].height;
-  }
+  const bandY = _hautDeBande(idx);
   const bandYEnd = bandY + band.height;
   const shapesInBand = state.shapes.filter(s => {
     const midY = s.y + s.h / 2;
@@ -5840,16 +5915,7 @@ async function _deleteBand(idx) {
     state.connections = state.connections.filter(c => !ids.has(c.fromId) && !ids.has(c.toId));
   }
   // Shift shapes below the deleted band upward to keep them in their bands
-  for (const s of state.shapes) {
-    if (!s.deleted && (s.y + s.h / 2) > bandYEnd) s.y -= band.height;
-  }
-  // Also shift manual arrow corners below the deleted band
-  for (const conn of state.connections) {
-    if (!conn.userPts) continue;
-    for (const pt of conn.userPts) {
-      if (pt.y > bandYEnd) pt.y -= band.height;
-    }
-  }
+  _decalerSous(bandYEnd, -band.height);
   // Soft-delete : la bande reste dans state.bands mais n'est plus rendue
   band.deleted = true;
   snapshot();
@@ -5857,10 +5923,78 @@ async function _deleteBand(idx) {
   return true;
 }
 
+// Haut de la bande `idx` dans le ruban, les bandes masquées au-dessus sautées.
+// ⚠️ Le ruban commence à -200, comme dans renderBands et getBandForY. Cette
+// constante est écrite DOUZE fois dans ce fichier ; les unifier est un ménage
+// à part, qu'on ne fait pas au milieu d'une correction de défaut.
+function _hautDeBande(idx) {
+  let y = -200;
+  for (let j = 0; j < idx; j++) {
+    if (!state.bands[j].deleted) y += state.bands[j].height;
+  }
+  return y;
+}
+
+// Rend `delta` pixels de hauteur à partir de `seuil` : tout ce qui est DESSOUS
+// descend d'autant. C'est l'inverse exact du décalage de _deleteBand.
+// ⚠️ Sans lui, une bande qu'on rend (ou qu'on agrandit) pousse les bandes du
+// dessous vers le bas pendant que les activités, elles, gardent leur y : elles
+// remontent d'une bande, puis d'une autre. C'est le symptôme signalé par le
+// pilote — « les activités du dessous se retrouvent dans la bande ajoutée ».
+function _decalerSous(seuil, delta) {
+  if (!delta) return;
+  for (const s of state.shapes) {
+    if (!s.deleted && (s.y + s.h / 2) > seuil) s.y += delta;
+  }
+  // Les coudes posés à la main suivent aussi, sinon la flèche traverse la carte.
+  for (const conn of state.connections) {
+    if (!conn.userPts) continue;
+    for (const pt of conn.userPts) {
+      if (pt.y > seuil) pt.y += delta;
+    }
+  }
+}
+
 function _restoreBand(idx) {
   const band = state.bands[idx];
   if (!band || !band.deleted) return;
+  // La bande va réoccuper [haut, haut + height] : on rend cette place en
+  // poussant vers le bas tout ce qui s'y trouve ou s'y trouvait en dessous.
+  _decalerSous(_hautDeBande(idx), band.height);
   band.deleted = false;
+  snapshot();
+  render();
+}
+
+// Changer la hauteur d'une bande déplace la frontière de toutes celles du
+// dessous : les activités suivent, de la même différence.
+function _setBandHeight(idx, hauteur) {
+  const band = state.bands[idx];
+  if (!band) return;
+  const haut = _hautDeBande(idx);
+  // ⚠️ On ne RÉDUIT pas une bande sous ce qu'elle contient : ses activités en
+  // sortiraient par le bas et tomberaient dans la bande suivante — ou dans
+  // AUCUNE, sous la dernière. Trouvé par la promenade aléatoire de
+  // tests/test_174, pas signalé : personne ne l'avait vu.
+  let plancher = 60;
+  for (const s of state.shapes) {
+    if (s.deleted) continue;
+    const m = s.y + s.h / 2;
+    if (m >= haut && m < haut + band.height) {
+      plancher = Math.max(plancher, Math.ceil(m - haut) + 1);
+    }
+  }
+  // ⚠️ Le plancher du CONTENU l'emporte sur le plafond de 800 du champ : une
+  // bande importée de Visio peut déjà être plus haute, et on ne casse pas
+  // l'agencement de quelqu'un pour respecter une borne d'interface.
+  const demandee = Math.max(60, Math.min(800, parseInt(hauteur, 10) || 150));
+  const nouvelle = Math.max(plancher, demandee);
+  if (nouvelle !== demandee) showToast(_L('editor.band_min', nouvelle));
+  const delta = nouvelle - band.height;
+  if (!delta) return;
+  // Seuil = BAS de la bande : ce qu'elle contient ne bouge pas, le reste suit.
+  _decalerSous(haut + band.height, delta);
+  band.height = nouvelle;
   snapshot();
   render();
 }
@@ -5939,8 +6073,10 @@ function renderBandsList() {
     b.label = ev.target.value; delete b.key;   // renommée : ne suit plus la langue
     renderBands();
   }));
-  list.querySelectorAll('.bh').forEach(e => e.addEventListener('input', ev => {
-    state.bands[ev.target.dataset.i].height = parseInt(ev.target.value) || 150; renderBands();
+  // ⚠️ `change`, pas `input` : à la frappe, « 200 » passe par « 2 » puis « 20 »,
+  // et chaque étape décalerait les activités de centaines de pixels.
+  list.querySelectorAll('.bh').forEach(e => e.addEventListener('change', ev => {
+    _setBandHeight(parseInt(ev.target.dataset.i, 10), ev.target.value);
   }));
   list.querySelectorAll('.band-delete').forEach(e => e.addEventListener('click', async ev => {
     if (await _deleteBand(parseInt(ev.currentTarget.dataset.i))) {
@@ -5954,12 +6090,24 @@ function renderBandsList() {
    TOAST
    ══════════════════════════════════════════════════ */
 
-function showToast(msg) {
+function showToast(msg, duree) {
   const t = document.getElementById('toast');
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(t._tid);
-  t._tid = setTimeout(() => t.classList.remove('show'), 2200);
+  // ⚠️ `duree === 0` tient le message jusqu'au clic : 2,2 secondes suffisent
+  // pour « carto enregistrée », pas pour « vos fiches n'ont pas suivi ».
+  // ⚠️ Et on n'accepte que des NOMBRES : un appel historique passait `'warn'`
+  // en second argument, que cette fonction ignorait. Pris pour une durée,
+  // `setTimeout(…, 'warn')` vaut zéro et le message disparaîtrait aussitôt.
+  const ms = (typeof duree === 'number' && duree >= 0) ? duree : 2200;
+  if (ms === 0) {
+    t.style.cursor = 'pointer';
+    t.onclick = () => { t.classList.remove('show'); t.onclick = null; };
+    return;
+  }
+  t.onclick = null;
+  t._tid = setTimeout(() => t.classList.remove('show'), ms);
 }
 
 /* ══════════════════════════════════════════════════
@@ -6365,8 +6513,26 @@ function runCartoCheck() {
 
   const issues = [];
 
+  // ⚠️⚠️ Un bout de flèche peut viser un GROUPE, pas une forme : le cadre d'un
+  // groupe expose quatre poignées de connexion. Une activité atteinte
+  // seulement par ce cadre n'était dans aucun `connectedIds` et sortait donc
+  // « sans connexion » — alors que sa fiche porte bien la donnée entrante.
+  // C'est l'angle mort exact que le correctif A09 a fermé côté serveur
+  // (`_bouts` dans `_do_sync`) : le serveur sait, l'éditeur ne savait pas.
+  // ⚠️ Les piles sont des groupes comme les autres ici : `_do_sync` lit
+  // `diagram.groups` sans filtrer `isPile`, et deux règles finiraient par
+  // dire deux choses de la même flèche.
+  const membresDuGroupe = new Map();
+  for (const g of (state.groups || [])) {
+    if (g && g.id != null) membresDuGroupe.set(g.id, g.shapeIds || []);
+  }
   const connectedIds = new Set();
-  state.connections.forEach(c => { connectedIds.add(c.fromId); connectedIds.add(c.toId); });
+  const brancher = (sid) => {
+    if (sid == null) return;
+    connectedIds.add(sid);
+    for (const membre of (membresDuGroupe.get(sid) || [])) connectedIds.add(membre);
+  };
+  state.connections.forEach(c => { brancher(c.fromId); brancher(c.toId); });
 
   const activityShapes = state.shapes.filter(s => s.type === 'process' || s.type === 'special');
   const activityLabelsLower = new Set(

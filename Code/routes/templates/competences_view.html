@@ -30,8 +30,23 @@
       })();
     </script>
 
+    {# ── Écran 0 : la GALERIE ──────────────────────────────────────────
+       La page s'ouvrait sur une phrase dans un cadre pointillé : mesuré à
+       1600 × 1000, 726 px de vide et 38 % de la largeur utilisée, alors que
+       tout ce qu'il fallait pour la remplir était déjà calculé.
+       ⚠️ Elle vit HORS de `.cv2-layout` : les cartes SONT la liste, une
+       barre de noms au-dessus d'une grille des mêmes noms serait deux portes
+       pour un seul geste. La barre revient quand on entre dans un dossier. #}
+    <section class="cv2-galerie hidden" id="cv2-ecran-galerie"></section>
+
     <div class="cv2-layout">
       <aside class="cv2-sidebar">
+        {# Revenir à la galerie. ⚠️ `editor.js` mis à part, ce fichier câble
+           ses ids SANS garde : le bouton existe toujours dans le gabarit, et
+           c'est le JS qui le montre — seulement quand il y a une galerie où
+           revenir (un développeur, plus d'un collaborateur). #}
+        <button type="button" class="cv2-vers-galerie hidden" id="cv2-vers-galerie"><span
+                aria-hidden="true">&#8592;</span><span data-i18n="g_back">L'équipe</span></button>
         <div class="cv2-mgr">
           <span class="mav" id="cv2-mgr-av">—</span>
           <div>
@@ -49,43 +64,75 @@
            On entrait directement dans le détail d'un rôle. Où en est la
            personne, tous rôles confondus, ne se voyait nulle part. #}
         <section class="cv2-ecran hidden" id="cv2-ecran-synthese">
-          <div class="cv2-bilan" id="cv2-bilan"></div>
-          {# Le profil : ce que la vue d'ensemble apporte de plus que la somme
-             des cartes — la forme de ce que la personne tient, face à ce que
-             ses rôles exigent. #}
-          <div class="cv2-profil hidden" id="cv2-profil"></div>
-          <div class="cv2-roles-lbl" data-i18n="roles_label">Rôles du collaborateur</div>
-          <div class="cv2-rolecards" id="cv2-rolecards"></div>
-        </section>
+          {# ── Le bloc de nuit ─────────────────────────────────────────────
+             Ce qui tient tout en bas, le CLASSEMENT des activités, et les
+             MARCHES de celle qu'on choisit. ⚠️ Les quatre tuiles du bandeau
+             de situation sont devenues son panneau de compteurs : elles
+             expliquent le grand chiffre, elles se lisent à côté de lui. #}
+          <div class="vo-nuit hidden" id="vo-nuit"></div>
 
-        {# ── Écran 2 : le détail d'un rôle ─────────────────────────────── #}
-        <section class="cv2-ecran hidden" id="cv2-ecran-role">
-          <div class="cv2-fil">
-            <button type="button" class="cv2-retour" id="cv2-retour">
-              <span aria-hidden="true">←</span> <span data-i18n="back_synthese">Vue d'ensemble</span>
-            </button>
-            <span class="cv2-fil-sep">/</span>
-            <span class="cv2-fil-role" id="cv2-fil-role"></span>
-            <button type="button" class="btn btn-ghost btn-sm cv2-fil-plan hidden" id="cv2-btn-plan"
-                    data-i18n="plan_open">Plan de formation</button>
-          </div>
-          <div class="cv2-bilan" id="cv2-bilan-role"></div>
-          <div class="cv2-liste" id="cv2-liste">
-            <div class="cv2-entete">
-              <div data-i18n="c_activity">Activité</div>
-              {# Le trait sous un pas de la jauge marque le niveau REQUIS. Dit une
-                 fois dans l'en-tête plutôt que répété à chaque ligne. #}
-              <div><span data-i18n="c_level">Niveau</span><span class="cv2-legende" data-i18n="target_short">requis</span></div>
-              <div class="th-tech" data-i18n="c_tech">Technicité</div>
-              <div></div>
+          {# ⚠️⚠️ DEUX COLONNES, pas deux rangées : en grille, la hauteur d'une
+             rangée est celle de sa carte la plus haute, et « Prochaines
+             séances » attendait 190 px sous la carte qu'elle suit. Chaque
+             colonne est une pile, et le MÊME écart sépare toutes les
+             cartes, dans les deux sens. #}
+          <div class="vo-cols">
+            <div class="vo-col">
+              {# Le profil : ce que la vue d'ensemble apporte de plus que la
+                 somme des cartes — la forme de ce que la personne tient,
+                 face à ce que ses rôles exigent. #}
+              <div class="cv2-profil hidden" id="cv2-profil"></div>
             </div>
-            <div id="cv2-lignes"></div>
+            <div class="vo-col">
+              {# Toutes les notes d'un coup : une ligne par activité, une
+                 cellule par sortie. Le seul endroit où l'on voit D'OÙ vient
+                 le minimum sans ouvrir une activité. #}
+              <div class="vo-carte hidden" id="vo-notes"></div>
+              {# Ce qui ATTEND la personne — la vue d'ensemble disait où elle
+                 en est, jamais ce qui vient. #}
+              <div class="cv2-seances hidden" id="cv2-seances"></div>
+            </div>
           </div>
+          {# « Est-ce que ça progresse ? » — la question qu'on se pose avant
+             d'ouvrir quoi que ce soit. Le MÊME relief que l'écran
+             d'évaluation : deux tracés d'une même progression finiraient par
+             ne plus dire la même chose.
+             ⚠️⚠️ Une BANDE pleine largeur, et pas une carte de colonne.
+             Mesuré : dans 680 px réels, le SVG (828 unités de viewBox) se
+             rendait à 0,78 et ses libellés tombaient entre 6,6 et 10,2 px
+             RÉELS — sous le plancher de 11 de l'échelle typographique. En
+             bande il se rend à 1,66. Et c'est ce qui permet au détail des
+             séances de s'ouvrir À CÔTÉ plutôt qu'en dessous : le partager
+             dans une colonne aurait ramené les libellés à 4 px. #}
+          <div class="vo-carte vo-bande hidden" id="vo-relief"></div>
+          {# ⚠️ Les cartes de rôle du bas REDISAIENT la liste « par rôle »
+             posée à côté du radar : même liste, même ordre, même geste (un
+             clic ouvre le rôle). Elles portaient en plus les compteurs et le
+             bouton du plan — tous deux présents sur la page d'évaluation,
+             celle-là même qu'un clic ouvre. Il ne reste que l'état vide :
+             sans lui, quelqu'un sans aucun rôle n'aurait rien du tout. #}
+          <div class="cv2-vide hidden" id="cv2-sans-role"></div>
         </section>
-
-        <div class="cv2-placeholder" id="cv2-placeholder" data-i18n="pick_collab2">Sélectionnez un collaborateur puis un rôle.</div>
       </main>
     </div>
+
+    {# L'état VIDE, et lui seul : aucun développeur rattaché, ou une lecture
+       qui a échoué. Il ne sert plus d'écran d'accueil — la galerie le fait. #}
+    <div class="cv2-placeholder hidden" id="cv2-placeholder"></div>
+
+    {# ── Écrans 3 et 4 : des PAGES, pas des tiroirs ───────────────────
+       Évaluer demande une échelle de paliers, un graphe et un historique.
+       Le tiroir fait 720 px — et `body.pg` porte `zoom: .8`, donc 576 px
+       réels : tout y était comprimé. Ces deux sections vivent HORS de
+       `.cv2-layout` pour prendre toute la largeur, et la barre latérale
+       des collaborateurs s'efface quand elles s'ouvrent. #}
+    <section class="cv2-page hidden" id="cv2-ecran-eval"></section>
+    <section class="cv2-page hidden" id="cv2-ecran-seance"></section>
+    <section class="cv2-page hidden" id="cv2-ecran-cal"></section>
+    {# ⚠️ Le PLAN est une page lui aussi. Sa fenêtre faisait 800 px réels dans
+       un écran de 1600, et le verdict (« il manque 74 h ») arrivait en sixième
+       position de sa colonne de droite. #}
+    <section class="cv2-page hidden" id="cv2-ecran-plan"></section>
   </div>
 
   <div class="cv2-overlay" id="cv2-overlay"></div>
@@ -101,17 +148,6 @@
     <div class="cv2-df" id="cv2-footer"></div>
   </aside>
 
-  {# Fenêtre du plan de formation — séparée : on n'évalue pas et on ne
-     planifie pas dans le même écran. #}
-  <aside class="cv2-plan-win" id="cv2-plan-win" role="dialog" aria-modal="true">
-    <div class="cv2-ph">
-      <button class="x" id="cv2-plan-close" aria-label="{{ t('btn.close') }}">&times;</button>
-      <h2 data-i18n="plan_title">Plan de formation</h2>
-      <div class="cv2-sub" id="cv2-plan-sub"></div>
-    </div>
-    <div class="cv2-pb" id="cv2-plan-body"></div>
-    <div class="cv2-df" id="cv2-plan-footer"></div>
-  </aside>
 
   <div class="cv2-toast" id="cv2-toast"></div>
 

@@ -30,7 +30,54 @@
       .replace(/"/g, '&quot;');
   }
 
-  var S = { n: 0, gestes: [], id: null, ouvert: false };
+  /* ⚠️ Le singulier ne couvre pas les mêmes nombres d'une langue à l'autre :
+     « 0 activité » en français, « 0 activities » en anglais. */
+  function nf(cle, n) {
+    var un = (L.lang === 'en') ? (n === 1) : (n < 2);
+    return F(cle + (un ? '_1' : '_n'), { n: n });
+  }
+
+  /* ── Les familles : un pictogramme et la couleur de la PAGE où la donnée
+     vit (Activités violet, Outils orange, Rôles vert, Compétences bleu).
+     C'est la convention de la fenêtre d'import, et elle veut dire quelque
+     chose — ce n'est pas un arc-en-ciel décoratif. */
+  var FAM = {
+    garant:      { ic: 'fa-user-shield', c: '#059669' },
+    task:        { ic: 'fa-list-check',  c: '#7c3aed' },
+    tool:        { ic: 'fa-wrench',      c: '#ea580c' },
+    skill:       { ic: 'fa-certificate', c: '#2563eb' },
+    savoir:      { ic: 'fa-book',        c: '#2563eb' },
+    savoirfaire: { ic: 'fa-screwdriver-wrench', c: '#0e7490' },
+    aptitude:    { ic: 'fa-seedling',    c: '#0e7490' },
+    hsc:         { ic: 'fa-comments',    c: '#6d28d9' },
+    contrainte:  { ic: 'fa-triangle-exclamation', c: '#b91c1c' },
+    donnee:      { ic: 'fa-file-lines',  c: '#475569' }
+  };
+  /* L'ordre dans lequel on REMPLIT une activité : le garant, les tâches,
+     les outils, puis ce qu'il faut savoir, puis les contraintes. */
+  var ORDRE = ['garant', 'task', 'tool', 'skill', 'savoir', 'savoirfaire',
+               'aptitude', 'hsc', 'contrainte', 'donnee'];
+  function famDe(g) { return String(g.op || '').split('.')[0] || 'task'; }
+  function rangFam(f) {
+    var i = ORDRE.indexOf(f);
+    return i < 0 ? ORDRE.length : i;
+  }
+
+  var S = { n: 0, gestes: [], id: null, ouvert: false,
+            fam: null, texte: '' };
+
+  /* ⚠️ **Le PALIER de soumission a quitté cette fenêtre**, et ce n'est
+     pas du ménage. Il ne vaut que pendant le PREMIER REMPLISSAGE d'une
+     carto, où la saisie s'écrit directement et où il n'existe aucun
+     brouillon — c'est le panneau de la page (`static/js/socle_saisie.js`)
+     qui le porte. Ici on est dans l'autre régime : une modification, une
+     demande. Laissé en place, le bloc éteignait « Envoyer » au nom d'une
+     règle qui ne s'applique plus.
+
+     Partis avec lui : `chargerSocle`, `detailManque`, `rendreSocle`,
+     `boutonSocleInfo`, `allerA`, et les vingt clés `socle_*` du catalogue
+     — une clé qu'on retire avec son seul lecteur ne laisse rien derrière
+     elle. */
 
   /* ── Le libellé d'un geste, composé dans la langue de CELUI QUI LIT ──
      ⚠️ Jamais figé à l'écriture : le champion propose dans sa langue, le
@@ -85,6 +132,7 @@
       S.id = j.brouillon ? j.brouillon.id : null;
     } catch (e) { /* le bandeau reste à sa dernière valeur connue */ }
     majBandeau();
+    placer();
     if (S.ouvert) rendre();
   }
 
@@ -94,19 +142,29 @@
     if (!w) return;
     w.hidden = false;
     S.ouvert = true;
-    // Le titre DIT ce qu'on soumet ; la phrase « rien n'est appliqué tant
-    // que… » devient une pastille d'état à côté, et non une ligne à lire.
-    document.getElementById('acp-h').textContent =
-      S.n === 1 ? T('mes_1') : F('mes_n', { n: S.n || 0 });
-    var ou = document.getElementById('acp-tsous');
+    // On rouvre sur TOUT : un filtre gardé d'une fois sur l'autre ferait
+    // croire qu'il manque des gestes.
+    S.fam = null; S.texte = '';
+    rendre();
+  }
+
+  /* Le titre DIT ce qu'on soumet ; la phrase « rien n'est appliqué tant
+     que… » est une pastille d'état à côté, et non une ligne à lire.
+     ⚠️ Il se refait à chaque rendu, pas seulement à l'ouverture : retirer un
+     geste laissait « 27 modifications » au-dessus d'une liste qui en montre
+     25. */
+  function majTitre() {
+    var h = document.getElementById('acp-h');
+    if (!h) return;
+    h.textContent = S.n === 1 ? T('mes_1') : F('mes_n', { n: S.n || 0 });
     var noms = [];
     S.gestes.forEach(function (g) {
       var nom = g.activite || T('hors_activite');
       if (noms.indexOf(nom) < 0) noms.push(nom);
     });
-    ou.textContent = noms.length === 1 ? noms[0]
-      : (noms.length ? F('sur_n_fiches', { n: noms.length }) : T('sous'));
-    rendre();
+    document.getElementById('acp-tsous').textContent =
+      noms.length === 1 ? noms[0]
+        : (noms.length ? F('sur_n_fiches', { n: noms.length }) : T('sous'));
   }
 
   function fermer() {
@@ -115,44 +173,151 @@
     S.ouvert = false;
   }
 
-  function rendre() {
+  /* ── Le filtre ────────────────────────────────────────────────────
+     ⚠️ « Tout a la même tronche, pas de filtre, c'est pas agréable d'aller
+     chercher là-dedans » — mesuré : 27 gestes de 86 px, 2361 px de liste
+     pour 544 px visibles. Une pastille par famille PRÉSENTE (jamais les dix
+     : on ne propose pas de filtrer sur rien), plus une recherche sur le nom
+     de l'objet et sur l'activité. */
+  function rendreFiltres() {
+    var z = document.getElementById('acp-filtres');
+    if (!z) return;
+    if (S.gestes.length < 6) { z.innerHTML = ''; z.hidden = true; return; }
+    z.hidden = false;
+    var compte = {};
+    S.gestes.forEach(function (g) {
+      var f = famDe(g);
+      compte[f] = (compte[f] || 0) + 1;
+    });
+    var fams = Object.keys(compte).sort(function (a, b) {
+      return rangFam(a) - rangFam(b);
+    });
+    var puces = fams.map(function (f) {
+      var d = FAM[f] || FAM.donnee;
+      return '<button type="button" class="acp-pf" data-fam="' + f + '"'
+        + ' aria-pressed="' + (S.fam === f) + '" style="--fc:' + d.c + '">'
+        + '<i class="fa-solid ' + d.ic + '" aria-hidden="true"></i>'
+        + esc(T('g_' + f)) + '<b>' + compte[f] + '</b></button>';
+    }).join('');
+    z.innerHTML = '<div class="acp-pfs">'
+      + '<button type="button" class="acp-pf acp-pf--tout" data-fam=""'
+      + ' aria-pressed="' + (S.fam === null) + '">'
+      + esc(T('filtre_tout')) + '<b>' + S.gestes.length + '</b></button>'
+      + puces + '</div>'
+      + '<label class="acp-rech"><i class="fa-solid fa-magnifying-glass"></i>'
+      + '<input type="search" id="acp-rech" placeholder="' + esc(T('filtre_ph'))
+      + '" aria-label="' + esc(T('filtre_ph')) + '"></label>';
+    var champ = document.getElementById('acp-rech');
+    if (champ) {
+      champ.value = S.texte;
+      /* ⚠️ `input`, pas `change` : sur `change` le filtre n'agirait qu'à la
+         perte du focus, sans la moindre erreur pour le dire. Et on ne
+         re-rend QUE la liste — réécrire la barre ferait perdre le curseur
+         du champ qu'on tape. */
+      champ.addEventListener('input', function () {
+        S.texte = champ.value;
+        rendreListe();
+      });
+    }
+  }
+
+  function retenus() {
+    var txt = S.texte.trim().toLowerCase();
+    return S.gestes.map(function (g, i) { return { g: g, rang: i }; })
+      .filter(function (e) {
+        if (S.fam && famDe(e.g) !== S.fam) return false;
+        if (!txt) return true;
+        return ((e.g.objet || '') + ' ' + (e.g.activite || ''))
+          .toLowerCase().indexOf(txt) >= 0;
+      });
+  }
+
+  /* ── La liste, GROUPÉE PAR FAMILLE ────────────────────────────────
+     ⚠️ L'ordre affiché n'est donc plus celui du rejeu. Ce n'est pas une
+     perte : le numéro de chaque ligne reste son RANG réel — c'est lui que
+     `data-retirer` porte, et c'est lui que le serveur rejoue. Grouper ne
+     change que la lecture. */
+  function rendreListe() {
     var z = document.getElementById('acp-corps');
     if (!z) return;
     if (!S.gestes.length) { rendreMiennes(z); return; }
 
-    /* ⚠️ Un RAIL numéroté, pas une liste de réglages : l'ordre affiché est
-       exactement celui du rejeu à l'application. Le verbe passe en capitales
-       au-dessus, et c'est l'OBJET qu'on vient lire — c'est lui qui porte la
-       police d'affichage. */
-    var lignes = S.gestes.map(function (g, i) {
-      var bouts = String(g.op || '').split('.');
-      // ⚠️ Un outil n'appartient à aucune activité : c'est le catalogue de la
-      // carto. Le dire, plutôt que de laisser une ligne muette.
-      var ou = g.activite ? esc(g.activite) : esc(T('hors_activite'));
-      return '<li class="acp-l">'
-        + '<span class="acp-n">' + (i + 1) + '</span>'
-        + '<div class="acp-l-t">'
-        + '<p class="acp-verbe">' + esc(T('v_' + (bouts[1] || 'update'))) + ' '
-        + esc(T('f_' + (bouts[0] || 'task'))) + '</p>'
-        + '<p class="acp-objet">' + esc(g.objet || '—') + '</p>'
-        + '<p class="acp-ou">' + ou + '</p></div>'
-        + '<button type="button" class="acp-del" data-retirer="' + i + '" '
-        + 'aria-label="' + esc(T('retirer')) + '" title="' + esc(T('retirer')) + '">'
-        + '<i class="fa-solid fa-xmark"></i></button></li>';
-    }).join('');
+    var liste = retenus();
+    if (!liste.length) {
+      z.innerHTML = '<p class="acp-vide">' + esc(T('filtre_rien')) + '</p>';
+      return;
+    }
+    var paquets = {};
+    liste.forEach(function (e) {
+      var f = famDe(e.g);
+      (paquets[f] = paquets[f] || []).push(e);
+    });
 
-    z.innerHTML = '<p class="acp-ordre">' + esc(T('ordre')) + '</p>'
-      + '<ol class="acp-liste">' + lignes + '</ol>'
-      + '<label class="acp-msg"><span>' + esc(T('message')) + '</span>'
-      + '<textarea id="acp-message" rows="2" placeholder="'
-      + esc(T('message_ph')) + '"></textarea></label>'
-      + '<div class="acp-pied">'
-      + '<button type="button" class="acp-danger" data-abandonner>'
-      + '<i class="fa-solid fa-trash-can"></i>' + esc(T('abandonner')) + '</button>'
-      + '<span class="sp"></span>'
-      + '<button type="button" class="acp-ok" data-envoyer>'
+    z.innerHTML = Object.keys(paquets).sort(function (a, b) {
+      return rangFam(a) - rangFam(b);
+    }).map(function (f) {
+      var d = FAM[f] || FAM.donnee;
+      var lignes = paquets[f].map(function (e) {
+        var verbe = String(e.g.op || '').split('.')[1] || 'update';
+        // ⚠️ Un outil n'appartient à aucune activité : c'est le catalogue de
+        // la carto. Le dire, plutôt que de laisser une ligne muette.
+        var ou = e.g.activite ? esc(e.g.activite) : esc(T('hors_activite'));
+        return '<li class="acp-l">'
+          + '<span class="acp-n">' + (e.rang + 1) + '</span>'
+          + '<div class="acp-l-t">'
+          + '<p class="acp-objet">' + esc(e.g.objet || '—') + '</p>'
+          /* ⚠️ Le nom de l'activité est dans un <span> : le `gap` d'une boîte
+             flex ne s'applique qu'entre ÉLÉMENTS, jamais autour d'un nœud de
+             texte nu — relevé à l'écran, « AddManage Commercial Offer ». */
+          + '<p class="acp-ou"><em>' + esc(T('v_' + verbe)) + '</em>'
+          + '<span>' + ou + '</span></p>'
+          + '</div>'
+          + '<button type="button" class="acp-del" data-retirer="' + e.rang + '" '
+          + 'aria-label="' + esc(T('retirer')) + '" title="' + esc(T('retirer')) + '">'
+          + '<i class="fa-solid fa-xmark"></i></button></li>';
+      }).join('');
+      return '<section class="acp-grp" style="--fc:' + d.c + '">'
+        + '<h4 class="acp-gh"><span class="acp-gi"><i class="fa-solid ' + d.ic
+        + '" aria-hidden="true"></i></span>' + esc(T('g_' + f))
+        + '<b>' + paquets[f].length + '</b></h4>'
+        + '<ul class="acp-liste">' + lignes + '</ul></section>';
+    }).join('');
+  }
+
+  /* ── Le pied : il ne défile plus ───────────────────────────────────
+     ⚠️ Il vivait DANS le corps : sur un portable, il fallait dérouler
+     3191 px de liste pour atteindre « Envoyer ». */
+  function rendrePied() {
+    var z = document.getElementById('acp-pied-z');
+    if (!z) return;
+    if (!S.gestes.length) { z.innerHTML = ''; z.hidden = true; return; }
+    z.hidden = false;
+    /* ⚠️ Le pied ne se RECONSTRUIT pas s'il est déjà là : un retrait re-rend
+       tout, et réécrire le champ ferait perdre le mot qu'on est en train
+       d'écrire, et le curseur avec. */
+    if (document.getElementById('acp-message')) return;
+    /* ⚠️ Tout sur UNE ligne : le mot pour l'auteur, puis les deux boutons.
+       Le libellé au-dessus d'un champ d'une ligne coûtait 30 px de la
+       hauteur que la liste n'a pas — il passe en invite, et la fenêtre dit
+       déjà à qui ce mot s'adresse. */
+    z.innerHTML = '<div class="acp-pied">'
+      + '<textarea id="acp-message" rows="1" class="acp-msg1" placeholder="'
+      + esc(T('message_ph')) + '" aria-label="' + esc(T('message')) + '"></textarea>'
+      + '<button type="button" class="acp-danger" data-abandonner'
+      + ' title="' + esc(T('abandonner')) + '">'
+      + '<i class="fa-solid fa-trash-can"></i>'
+      + '<span>' + esc(T('abandonner')) + '</span></button>'
+      + '<button type="button" class="acp-ok" data-envoyer'
+      + (bloque ? ' disabled aria-disabled="true"' : '') + '>'
       + '<span class="ic"><i class="fa-solid fa-paper-plane"></i></span>'
       + esc(T('envoyer')) + '</button></div>';
+  }
+
+  function rendre() {
+    majTitre();
+    rendreFiltres();
+    rendreListe();
+    rendrePied();
   }
 
   async function rendreMiennes(z) {
@@ -180,10 +345,220 @@
     } catch (e) { /* on garde l'état vide */ }
   }
 
+  /* ══ CE QU'ON A ÉCRIT, LÀ OÙ ON L'A ÉCRIT ═══════════════════════════
+     ⚠️ Le défaut de fond du palier, relevé à l'usage : « on écrit la tâche,
+     elle n'apparaît pas dans l'activité, on ne peut consulter ce que l'on a
+     fait qu'en haut de page — sur 150 activités, c'est intenable ». Le geste
+     est détourné vers le brouillon et n'atteint jamais la base : la fiche
+     restait donc muette, et on saisissait à l'aveugle.
+
+     Les gestes reviennent se poser DANS leur activité, marqués en attente.
+     Ils ne se mêlent pas aux vraies lignes — ils n'y sont pas encore — mais
+     ils sont là où on vient les relire.
+
+     ⚠️ Un geste qui en VISE un autre (outiller une tâche en attente) se range
+     SOUS lui : à plat, on ne saurait pas quel outil va sur quelle tâche. */
+  function groupeParActivite() {
+    var par = {};
+    S.gestes.forEach(function (g, i) {
+      if (!g.activity_id) return;      // le catalogue d'outils n'a pas de fiche
+      var cle = String(g.activity_id);
+      (par[cle] = par[cle] || []).push({ g: g, rang: i });
+    });
+    return par;
+  }
+
+  function carteGeste(e, enfants) {
+    var bouts = String(e.g.op || '').split('.');
+    var fils = (enfants || []).map(function (f) {
+      return '<span class="acp-pc-chip">'
+        + '<i class="fa-solid fa-wrench"></i>' + esc(f.g.objet || '—')
+        + '<button type="button" class="acp-pc-chipx" data-retirer="' + f.rang + '" '
+        + 'aria-label="' + esc(T('retirer')) + '" title="' + esc(T('retirer')) + '">'
+        + '<i class="fa-solid fa-xmark"></i></button></span>';
+    }).join('');
+    // Seule une tâche AJOUTÉE s'outille : on ne propose pas d'accrocher un
+    // outil à une suppression, ni à un savoir.
+    var outillable = e.g.op === 'task.add';
+    var d = FAM[famDe(e.g)] || FAM.donnee;
+    return '<li class="acp-pc" data-rang="' + e.rang + '" style="--fc:' + d.c + '">'
+      + '<span class="acp-pc-ic"><i class="fa-solid ' + d.ic + '"></i></span>'
+      + '<div class="acp-pc-t">'
+      + '<p class="acp-pc-v">' + esc(T('v_' + (bouts[1] || 'update'))) + ' '
+      + esc(T('f_' + (bouts[0] || 'task'))) + '</p>'
+      + '<p class="acp-pc-o">' + esc(e.g.objet || '—') + '</p>'
+      + (fils ? '<p class="acp-pc-chips">' + fils + '</p>' : '')
+      + (outillable
+         ? '<button type="button" class="acp-pc-plus" data-outiller="' + e.rang + '">'
+           + '<i class="fa-solid fa-wrench"></i>' + esc(T('pose_outiller')) + '</button>'
+         : '')
+      + '<div class="acp-pc-form" data-form="' + e.rang + '" hidden></div>'
+      + '</div>'
+      + '<button type="button" class="acp-pc-x" data-retirer="' + e.rang + '" '
+      + 'aria-label="' + esc(T('retirer')) + '" title="' + esc(T('retirer')) + '">'
+      + '<i class="fa-solid fa-xmark"></i></button></li>';
+  }
+
+  function placer() {
+    // On repart de zéro : un geste retiré doit disparaître de la fiche.
+    var anciens = document.querySelectorAll('[data-acp-pose]');
+    Array.prototype.forEach.call(anciens, function (n) { n.remove(); });
+
+    var par = groupeParActivite();
+    Object.keys(par).forEach(function (id) {
+      var hote = document.querySelector('.tasks-section-modern[data-acp-act="' + id + '"]');
+      if (!hote) return;                 // la fiche n'est pas (encore) à l'écran
+
+      var liste = par[id];
+      var racines = liste.filter(function (e) { return !(e.g.vise || []).length; });
+      /* ⚠️ Groupées PAR FAMILLE : les tâches avec les tâches, les
+         savoir-faire avec les savoir-faire. À plat, une fiche qui porte six
+         gestes de quatre natures se lisait comme un tas. Le rang réel reste
+         sur chaque carte — c'est lui que `data-retirer` porte. */
+      racines.sort(function (x, y) {
+        var d = rangFam(famDe(x.g)) - rangFam(famDe(y.g));
+        return d !== 0 ? d : x.rang - y.rang;
+      });
+
+      var fam = null;
+      var html = racines.map(function (e) {
+        var enfants = liste.filter(function (f) {
+          return (f.g.vise || []).indexOf(e.rang) >= 0;
+        });
+        var f = famDe(e.g);
+        var tete = '';
+        if (f !== fam) {
+          fam = f;
+          var d = FAM[f] || FAM.donnee;
+          tete = '<li class="acp-pf-h" style="--fc:' + d.c + '">'
+            + '<i class="fa-solid ' + d.ic + '" aria-hidden="true"></i>'
+            + esc(T('g_' + f)) + '</li>';
+        }
+        return tete + carteGeste(e, enfants);
+      }).join('');
+      // Un geste dont la cible n'est pas sur cette fiche reste visible seul :
+      // mieux vaut une carte orpheline qu'un geste invisible.
+      html += liste.filter(function (e) {
+        return (e.g.vise || []).length
+          && !racines.some(function (r) { return (e.g.vise || []).indexOf(r.rang) >= 0; });
+      }).map(function (e) { return carteGeste(e, []); }).join('');
+
+      var bloc = document.createElement('div');
+      bloc.className = 'acp-pose';
+      bloc.setAttribute('data-acp-pose', id);
+      bloc.innerHTML = '<p class="acp-pose-h">'
+        + '<i class="fa-solid fa-paper-plane"></i>' + esc(T('pose_titre'))
+        + '<span class="acp-pose-n">' + liste.length + '</span></p>'
+        + '<p class="acp-pose-d">' + esc(T('pose_d')) + '</p>'
+        + '<ul class="acp-pose-l">' + html + '</ul>';
+      var avant = hote.querySelector('.add-item-section');
+      if (avant) hote.insertBefore(bloc, avant); else hote.appendChild(bloc);
+    });
+  }
+
+  /* ── Outiller une tâche qui n'existe pas encore ────────────────────
+     ⚠️ Le geste ne peut PAS porter l'identifiant de la tâche : elle n'en a
+     pas. Il porte le RANG du geste qui la crée (`b:0`), et le rejeu le
+     résout par ce qu'il vient d'écrire. Sans cela le palier — un outil par
+     activité — était infranchissable sur toute activité vierge. */
+  async function ouvrirOutils(rang) {
+    var z = document.querySelector('[data-form="' + rang + '"]');
+    if (!z) return;
+    if (!z.hidden) { z.hidden = true; z.innerHTML = ''; return; }
+    z.hidden = false;
+    z.innerHTML = '<p class="acp-of-att">…</p>';
+    var outils = [];
+    try {
+      var r = await window.__acpFetch('/tools/all');
+      outils = (await r.json()) || [];
+    } catch (_) { outils = []; }
+    outils.sort(function (a, b) {
+      return String(a.name || '').localeCompare(String(b.name || ''),
+                                                undefined, { sensitivity: 'base' });
+    });
+    z.innerHTML = '<div class="acp-of">'
+      + (outils.length
+         ? '<div class="acp-of-l">' + outils.map(function (o) {
+             return '<label class="acp-of-p"><input type="checkbox" value="' + o.id + '">'
+               + '<i class="fa-solid fa-wrench"></i><span>' + esc(o.name || '') + '</span></label>';
+           }).join('') + '</div>'
+         : '<p class="acp-of-vide">' + esc(T('pose_aucun_outil')) + '</p>')
+      + '<label class="acp-of-n"><span>' + esc(T('pose_nouv')) + '</span>'
+      + '<input type="text" class="acp-of-new" placeholder="' + esc(T('pose_nouv_ph')) + '"></label>'
+      + '<p class="acp-of-err" hidden></p>'
+      + '<div class="acp-of-pied">'
+      + '<button type="button" class="acp-of-ko" data-outils-annuler="' + rang + '">'
+      + esc(T('pose_annuler')) + '</button>'
+      + '<button type="button" class="acp-of-ok" data-outils-ok="' + rang + '">'
+      + esc(T('pose_valider')) + '</button></div></div>';
+  }
+
+  async function validerOutils(rang) {
+    var z = document.querySelector('[data-form="' + rang + '"]');
+    if (!z) return;
+    var ids = Array.prototype.slice
+      .call(z.querySelectorAll('input[type=checkbox]'))
+      .filter(function (c) { return c.checked; })
+      .map(function (c) { return parseInt(c.value, 10); });
+    var champ = z.querySelector('.acp-of-new');
+    var noms = (champ ? champ.value : '').split(',')
+      .map(function (s) { return s.trim(); })
+      .filter(function (s) { return s.length; });
+    if (!ids.length && !noms.length) {
+      var err = z.querySelector('.acp-of-err');
+      if (err) { err.hidden = false; err.textContent = T('pose_rien_choisi'); }
+      return;
+    }
+    // ⚠️ UN seul geste : `new_tools` crée-ou-rattache par nom. Passer d'abord
+    // par `/gestion_outils/api/tools` pour créer l'outil, comme le fait le
+    // formulaire des tâches existantes, donnerait un second geste détourné
+    // dont on ne pourrait pas lire l'identifiant.
+    await window.fetch('/tools/add', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ task_id: 'b:' + rang,
+                             existing_tool_ids: ids, new_tools: noms })
+    });
+    await charger();
+  }
+
+  /* ⚠️ La liste des activités arrive par lots de 20 : une fiche affichée
+     plus tard n'aurait jamais reçu ses gestes. On replace à chaque fois que
+     le conteneur change, une seule fois par salve. */
+  var attente = null, signature = '';
+
+  function fiches() {
+    return Array.prototype.map
+      .call(document.querySelectorAll('[data-acp-act]'),
+            function (n) { return n.getAttribute('data-acp-act'); })
+      .join(',');
+  }
+
+  function observer() {
+    var hote = document.getElementById('main-activities-list');
+    if (!hote || !window.MutationObserver) return;
+    signature = fiches();
+    new MutationObserver(function () {
+      /* ⚠️⚠️ On ne replace QUE si la liste des fiches a changé. L'observateur
+         surveille tout le sous-arbre, et les cartes posées y vivent : ouvrir
+         le choix des outils était une mutation de plus, `placer()` repartait
+         de zéro 60 ms plus tard et le formulaire disparaissait sous le
+         pointeur. Mesuré au banc — la boucle se referme sur elle-même. */
+      var s = fiches();
+      if (s === signature) return;
+      signature = s;
+      clearTimeout(attente);
+      attente = setTimeout(placer, 60);
+    }).observe(hote, { childList: true, subtree: true });
+  }
+
   /* ── Les actions ──────────────────────────────────────────────────── */
   async function retirer(i) {
     await window.__acpFetch('/api/propositions/brouillon/' + i, { method: 'DELETE' });
     await charger();
+    /* ⚠️ Retirer un geste peut DÉFAIRE le palier : la tâche qu'on vient
+       d'enlever était peut-être la seule de son activité. Un panneau qui
+       continuerait d'annoncer « complète » mentirait jusqu'au refus. */
   }
 
   async function abandonner() {
@@ -202,7 +577,10 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: champ ? champ.value : '' })
     });
-    if (!r.ok) { signaler(T('err')); return; }
+    if (!r.ok) {
+      signaler(T('err'));
+      return;
+    }
     // ⚠️ `charger()` re-rend la fenêtre quand elle est ouverte, et son rendu
     // asynchrone arrivait APRÈS l'écran de fin : on lisait « Mes
     // propositions » là où on attendait « Proposition envoyée ». On ferme
@@ -210,6 +588,13 @@
     S.ouvert = false;
     await charger();
     S.ouvert = true;
+    // ⚠️ Les deux zones FIXES se vident aussi : laissées en place, l'écran
+    // de fin s'afficherait au-dessus d'un bouton « Envoyer » qui n'a plus
+    // rien à envoyer.
+    ['acp-filtres', 'acp-pied-z'].forEach(function (id) {
+      var n = document.getElementById(id);
+      if (n) { n.innerHTML = ''; n.hidden = true; }
+    });
     var z = document.getElementById('acp-corps');
     if (z) {
       z.innerHTML = '<div class="acp-fini">'
@@ -219,6 +604,9 @@
     }
   }
 
+  /* Ouvrir l'activité à compléter, depuis la liste du palier : la fenêtre se
+     ferme, la page défile jusqu'à sa fiche et l'ouvre. C'est ce qui fait de
+     cette liste un plan de travail plutôt qu'un rapport. */
   /* ⚠️ Un TOAST, pas une modale. Corriger une fiche, c'est cinq ou six
      gestes : une fenêtre à fermer entre chacun transformerait la saisie en
      parcours d'obstacles. La modale reste pour ce qui ARRÊTE (une erreur). */
@@ -272,6 +660,14 @@
     if (o) { ouvrir(); return; }
     var f = e.target.closest ? e.target.closest('[data-acp="fermer"]') : null;
     if (f) { fermer(); return; }
+    var ou = e.target.closest ? e.target.closest('[data-outiller]') : null;
+    if (ou) { ouvrirOutils(parseInt(ou.dataset.outiller, 10)); return; }
+    var ok = e.target.closest ? e.target.closest('[data-outils-ok]') : null;
+    if (ok) { validerOutils(parseInt(ok.dataset.outilsOk, 10)); return; }
+    var ko = e.target.closest ? e.target.closest('[data-outils-annuler]') : null;
+    if (ko) { ouvrirOutils(parseInt(ko.dataset.outilsAnnuler, 10)); return; }
+    var pf = e.target.closest ? e.target.closest('[data-fam]') : null;
+    if (pf) { S.fam = pf.dataset.fam || null; rendreFiltres(); rendreListe(); return; }
     var r = e.target.closest ? e.target.closest('[data-retirer]') : null;
     if (r) { retirer(parseInt(r.dataset.retirer, 10)); return; }
     if (e.target.closest && e.target.closest('[data-abandonner]')) { abandonner(); return; }
@@ -282,9 +678,11 @@
     if (e.key === 'Escape' && S.ouvert) fermer();
   });
 
+  function demarrer() { observer(); charger(); }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', charger);
+    document.addEventListener('DOMContentLoaded', demarrer);
   } else {
-    charger();
+    demarrer();
   }
 })();

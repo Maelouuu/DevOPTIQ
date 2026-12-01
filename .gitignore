@@ -35,3 +35,9 @@ hub/_docs/
 # Config de serveur de dev du panneau navigateur : elle porte un chemin absolu
 # propre a la machine ET au worktree, elle ne se partage pas.
 .claude/launch.json
+
+# Les photos produites par tools/photos/prendre.py : ~2,5 Mo à chaque
+# livraison, et elles vivent dans le hub, pas dans le dépôt.
+# ⚠️ La barre de tête vise la RACINE : sans elle, `tools/photos/` partirait
+# avec, et l'outil lui-même disparaîtrait du dépôt.
+/photos/

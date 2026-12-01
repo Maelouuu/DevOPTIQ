@@ -7,6 +7,7 @@ un hub sert à retrouver vite, pas à faire défiler un fourre-tout.
 Accès verrouillé par compte unique : le hub nomme les bases, les secrets et
 les instances internes.
 """
+import base64
 import concurrent.futures as futures
 import hmac
 import os
@@ -22,9 +23,12 @@ from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_from_directory, session, url_for)
 from werkzeug.security import check_password_hash
 
+import atelier
+import atelier_modeles
 import courrier
 import inventaire
 import panel_client
+import photos
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _DOCS = os.path.join(_HERE, "_docs")
@@ -250,6 +254,94 @@ def outils():
 # et qui sait les exécuter). Le hub en republie les données sous son domaine :
 # le navigateur ne peut pas appeler l'instance directement, faute de CORS.
 
+# ══════════════════════════════════════════════════════════════════════════
+# L'ÉTAT DE L'APPLICATION — ce que la machine a essayé, et ce qu'elle a vu
+# ══════════════════════════════════════════════════════════════════════════
+# ⚠️ `endpoint="photos"` explicitement : `page_active` vaut `request.endpoint`
+# et la nav le compare à la clé de `inventaire.PAGES`. Sans cela, l'entrée de
+# nav ne s'allumerait jamais.
+
+@app.route("/photos", endpoint="photos")
+@login_required
+def page_photos():
+    # Aucune lecture ici : une base Neon froide demande ~1 s, et le HTML ne
+    # partirait qu'après. C'est la leçon de /panel, qui retenait son rendu le
+    # temps d'un appel et annonçait ensuite une panne. Les données arrivent
+    # par `/api/photos/*`.
+    return render_template("photos.html", url_panel=panel_client.url_panel())
+
+
+@app.route("/api/photos/etat")
+@login_required
+def api_photos_etat():
+    return jsonify(photos.etat())
+
+
+@app.route("/api/photos/lot")
+@login_required
+def api_photos_lot():
+    """Le compte rendu d'une branche, déjà rangé par domaine pour l'écran."""
+    branche = request.args.get("branche") or "staging"
+    b = photos.bilan(branche)
+    return jsonify({
+        "branche": branche,
+        "pris_le": (b or {}).get("pris_le", ""),
+        "age": photos.age(b),
+        "duree_s": (b or {}).get("duree_s"),
+        "ecritures_bloquees": (b or {}).get("ecritures_bloquees"),
+        "resume": photos.resume(b),
+        "domaines": photos.par_domaine(b),
+    })
+
+
+@app.route("/api/photos/image/<branche>/<nom>")
+@login_required
+def api_photos_image(branche, nom):
+    """Une photo, servie telle qu'elle a été rangée (data-URL → octets)."""
+    url = photos.image(branche, nom)
+    if not url or "," not in url:
+        abort(404)
+    tete, donnees = url.split(",", 1)
+    mime = tete[5:].split(";")[0] or "image/png"
+    try:
+        brut = base64.b64decode(donnees)
+    except Exception:
+        abort(404)
+    resp = app.response_class(brut, mimetype=mime)
+    # Les photos d'un lot ne changent jamais : c'est un nouveau lot qui les
+    # remplace. On peut donc les laisser au cache du navigateur.
+    resp.headers["Cache-Control"] = "private, max-age=600"
+    return resp
+
+
+@app.route("/api/photos/envoyer", methods=["POST"])
+def api_photos_envoyer():
+    """Reçoit un lot depuis la CI. ⚠️ PAS `login_required` : c'est un robot
+    qui poste. La porte est le jeton partagé — sans lui, n'importe qui
+    afficherait de fausses photos sur cet écran.
+
+    ⚠️ `hmac.compare_digest`, pas `==` : une comparaison qui s'arrête au
+    premier caractère différent laisse deviner le jeton au chronomètre.
+    """
+    attendu = photos.jeton_attendu()
+    if not attendu:
+        return jsonify({"erreur": "HUB_PHOTOS_TOKEN n'est pas posé sur le hub"}), 503
+    donne = (request.headers.get("X-Photos-Token") or "").strip()
+    if not donne or not hmac.compare_digest(donne, attendu):
+        return jsonify({"erreur": "jeton refusé"}), 403
+
+    charge = request.get_json(silent=True) or {}
+    bilan = charge.get("bilan") or {}
+    images = charge.get("images") or {}
+    if not isinstance(bilan, dict) or not isinstance(images, dict):
+        return jsonify({"erreur": "forme inattendue"}), 400
+    try:
+        resultat = photos.ranger(charge.get("branche"), bilan, images)
+    except ValueError as exc:
+        return jsonify({"erreur": str(exc)}), 413
+    return jsonify({"ok": True, **resultat})
+
+
 @app.route("/panel")
 @login_required
 def panel():
@@ -350,6 +442,96 @@ def api_courrier_reset():
 def api_courrier_boite():
     force = request.args.get("force") == "1"
     return jsonify(courrier.cache("boite", courrier.boite, force=force))
+
+
+# ── Module Atelier ────────────────────────────────────────────────────────
+# Le plan de travail : une toile infinie de notes, listes, captures et
+# MAQUETTES de pages de l'application, sur lesquelles on accroche les
+# fonctionnalités à venir.
+#
+# ⚠️ C'est le navigateur qui tient la toile (IndexedDB) : l'atelier s'ouvre et
+# s'écrit sans aucun secret. Ces routes ne servent que le MIROIR durable, et
+# répondent proprement « pas de miroir » quand `HUB_ATELIER_DB` est absente —
+# la page reste entièrement utilisable.
+
+# ⚠️ `endpoint="atelier"` est explicite, comme pour le courrier : `page_active`
+# vaut `request.endpoint` et la nav le compare à la clé de `inventaire.PAGES`,
+# mais nommer la vue `atelier` masquerait le module du même nom dans ce fichier.
+
+@app.route("/atelier", endpoint="atelier")
+@login_required
+def page_atelier():
+    # Aucune lecture ici : la toile locale s'affiche immédiatement, le miroir
+    # est interrogé ensuite. Même raison que /courrier et /panel — une base
+    # froide ne doit pas retenir le squelette.
+    return render_template("atelier.html")
+
+
+@app.route("/api/atelier/etat")
+@login_required
+def api_atelier_etat():
+    return jsonify(atelier.etat())
+
+
+# ⚠️ POST autant que PUT : `navigator.sendBeacon` ne sait envoyer qu'en POST,
+# et c'est lui qui pousse la dernière frappe quand l'onglet se ferme. Un 405
+# là-dessus ne se voit nulle part — la page n'existe déjà plus.
+@app.route("/api/atelier/toile/<cle>", methods=["GET", "PUT", "POST"])
+@login_required
+def api_atelier_toile(cle):
+    if request.method == "GET":
+        return jsonify(atelier.lire(cle))
+    charge = request.get_json(silent=True) or {}
+    res = atelier.ecrire(cle, charge.get("contenu"), charge.get("rev"))
+    if res.get("conflit"):
+        return jsonify(res), 409
+    return jsonify(res), (200 if res.get("ok") or not atelier.disponible() else 502)
+
+
+@app.route("/api/atelier/modeles")
+@login_required
+def api_atelier_modeles():
+    """Le catalogue des pièces prêtes à poser. Sans miroir ni base : ce sont
+    des données du dépôt, pas de l'état."""
+    return jsonify(atelier_modeles.catalogue())
+
+
+@app.route("/api/atelier/modele/<cle>")
+@login_required
+def api_atelier_modele(cle):
+    m = atelier_modeles.modele(cle)
+    if m is None:
+        abort(404)
+    return jsonify(m)
+
+
+@app.route("/api/atelier/pieces", methods=["POST"])
+@login_required
+def api_atelier_pieces():
+    """Quelles captures le miroir a DÉJÀ — pour n'envoyer que les nouvelles.
+
+    Une capture ne change jamais : la renvoyer à chaque enregistrement ferait
+    repartir plusieurs méga-octets pour un titre corrigé.
+    """
+    ids = (request.get_json(silent=True) or {}).get("ids") or []
+    return jsonify({"connues": atelier.pieces_connues(ids),
+                    "miroir": atelier.disponible()})
+
+
+@app.route("/api/atelier/piece/<ident>", methods=["GET", "PUT"])
+@login_required
+def api_atelier_piece(ident):
+    if request.method == "GET":
+        piece = atelier.piece_lire(ident)
+        if piece is None:
+            abort(404)
+        return jsonify(piece)
+    charge = request.get_json(silent=True) or {}
+    donnees = charge.get("donnees") or ""
+    if not atelier.data_url_valide(donnees):
+        return jsonify({"ok": False, "erreur": "data-URL invalide"}), 400
+    res = atelier.piece_ecrire(ident, charge.get("mime"), donnees)
+    return jsonify(res), (200 if res.get("ok") or not atelier.disponible() else 502)
 
 
 @app.route("/ci")
