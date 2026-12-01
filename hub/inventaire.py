@@ -87,6 +87,19 @@ INSTANCES = [
                   "Se rafraîchit par « git push origin staging:demo-optiq ».",
     },
     {
+        "cle": "kunz", "nom": "Démo Kunz", "variante": "Démonstration client",
+        "service": "devoptiq-kunz", "url": _url("devoptiq-kunz"), "sonde": "/login",
+        "accent": "kunz",
+        "pour": "Montrer le produit à Kunz — 3 comptes",
+        "branche": "kunz",
+        "base": "Base Kunz (vide)",
+        "resume": "Seconde démonstration, pour ne pas partager l'instance "
+                  "générique : ce qu'on saisit devant l'un ne doit pas "
+                  "apparaître devant l'autre. Partie de demo-optiq, pas de la "
+                  "tête de staging. Se rafraîchit par un MERGE de demo-optiq, "
+                  "jamais par un push direct — elle porte son workflow en plus.",
+    },
+    {
         "cle": "pulse", "nom": "OptiqPulse", "variante": "Suivi d'audience",
         "service": "optiq-pulse", "url": _url("optiq-pulse"), "sonde": "/login",
         "accent": "pulse",
@@ -108,6 +121,8 @@ SERVICES_RUN = [
      "workflow": "— (déploiement manuel)", "declencheur": "tools/deploy/deploy_cloudrun.sh"},
     {"service": "devoptiq-demo", "sert": "DEMO OPTIQ", "accent": "demo",
      "workflow": "deploy-demo.yml", "declencheur": "push sur demo-optiq"},
+    {"service": "devoptiq-kunz", "sert": "Démo Kunz", "accent": "kunz",
+     "workflow": "deploy-kunz.yml", "declencheur": "push sur kunz"},
     {"service": "optiq-pulse", "sert": "OptiqPulse", "accent": "pulse",
      "workflow": "deploy-pulse.yml", "declencheur": "push touchant pulse/**"},
     {"service": "optiq-hub", "sert": "Ce hub", "accent": "hub",
@@ -138,6 +153,12 @@ BASES_NEON = [
      "secret": "DEMO_DATABASE_URL",
      "note": "Vide par construction : les 2 comptes admin, rien d'autre. "
              "Semée par tools/db/seed_demo_optiq.sql."},
+    {"base": "Base Kunz", "accent": "kunz",
+     "sert": "Démo Kunz",
+     "endpoint": None,
+     "secret": "KUNZ_DATABASE_URL",
+     "note": "Vide par construction : 3 comptes, rien d'autre. "
+             "Semée par tools/db/seed_kunz.sql."},
 ]
 
 
@@ -216,6 +237,11 @@ BRANCHES = [
     {"nom": "demo-optiq", "accent": "demo", "deploie": "devoptiq-demo",
      "role": "Démonstration. Ne porte aucun code propre : suit staging, "
              "rafraîchie par « git push origin staging:demo-optiq »."},
+    {"nom": "kunz", "accent": "kunz", "deploie": "devoptiq-kunz",
+     "role": "Seconde démonstration, pour Kunz. Partie de demo-optiq et ne "
+             "porte qu'un fichier de plus (son workflow) : se rafraîchit par "
+             "« git checkout kunz && git merge demo-optiq », jamais par un "
+             "push direct, qui serait refusé."},
     {"nom": "prod-stable", "accent": "prod", "deploie": "— (plus de déploiement auto)",
      "role": "Figée au 07/05/2026, pré-OptiqCarto. Ne rien y pousser."},
 ]
@@ -224,6 +250,7 @@ WORKFLOWS = [
     {"fichier": "deploy-staging.yml", "titre": "Deploy → Staging", "cible": "devoptiq-staging"},
     {"fichier": "deploy-officielle.yml", "titre": "Deploy → Version officielle", "cible": "devoptiq"},
     {"fichier": "deploy-demo.yml", "titre": "Deploy → DEMO OPTIQ", "cible": "devoptiq-demo"},
+    {"fichier": "deploy-kunz.yml", "titre": "Deploy → Démo Kunz", "cible": "devoptiq-kunz"},
     {"fichier": "deploy-production.yml", "titre": "Deploy → Production (manuel)", "cible": "devoptiq"},
     {"fichier": "deploy-pulse.yml", "titre": "Deploy → OptiqPulse", "cible": "optiq-pulse"},
     {"fichier": "deploy-hub.yml", "titre": "Deploy → Hub", "cible": "optiq-hub"},
@@ -235,6 +262,7 @@ SECRETS = [
     ("PROD_DATABASE_URL", "Base de production"),
     ("PILOT_DATABASE_URL", "Base du pilote"),
     ("DEMO_DATABASE_URL · DEMO_SECRET_KEY", "Base et clé de session de DEMO OPTIQ"),
+    ("KUNZ_DATABASE_URL · KUNZ_SECRET_KEY", "Base et clé de session de la démo Kunz"),
     ("PROMPTS_KEY", "Déchiffrement des prompts IA"),
     ("PULSE_PASSWORD", "Accès OptiqPulse"),
     ("HUB_PASSWORD", "Accès à ce hub"),

@@ -2964,6 +2964,7 @@ nettoie — sans quoi un retour en arrière se cacherait sous une marge.
 | `nouveau-point` | `devoptiq` | `neondb` | **Version officielle interne AFDEC.** On n'y pousse que du fini. |
 | `optiqfluent-staging` | `optiqfluent-staging` | `optiqfluent_pilot` | **Pilote ARaymond (Inde).** On n'y touche pas ; les correctifs partent le soir (nuit là-bas). |
 | `demo-optiq` | `devoptiq-demo` | Base démo (vide) | **DEMO OPTIQ.** Ne porte aucun code propre : elle suit `staging`. Base nue — deux comptes admin, aucune carto. |
+| `kunz` | `devoptiq-kunz` | Base Kunz (vide) | **Démo Kunz.** Seconde démonstration, pour ne pas partager l'instance générique. Partie de `demo-optiq` et porte UN fichier de plus : son workflow. |
 
 - ⚠️ **`nouveau-point`, pas `main`.** C'est cette branche qui alimente le service
   `devoptiq` (vérifié dans la console Cloud Run). `main` n'a pas bougé depuis mai.
@@ -14219,6 +14220,127 @@ Temps, le réordonnancement des tâches (cassé de deux façons), et
 `PRAGMA foreign_keys = ON` sur la base de test.
 
 ---
+
+### DÉMO KUNZ — une seconde démonstration, sur le patron de DEMO OPTIQ (2026-12-01)
+
+Pour montrer le produit à Kunz sans partager l'instance de démonstration
+générique : deux démonstrations en parallèle ne doivent pas se marcher dessus,
+et ce qu'on saisit devant l'un ne doit pas apparaître devant l'autre.
+
+Branche `kunz` · service `devoptiq-kunz` · workflow `.github/workflows/deploy-kunz.yml` ·
+secrets `KUNZ_DATABASE_URL` et `KUNZ_SECRET_KEY` · semis `tools/db/seed_kunz.sql` ·
+carte du hub en **cinquième**, après DEMO OPTIQ (`.acc-kunz`, bleu ardoise
+`#3a4a7a` — la seule teinte libre de la rangée, et elle doit se distinguer d'un
+coup d'œil de la prune de sa voisine).
+
+#### ⚠️⚠️ Elle part de `demo-optiq`, PAS de la tête de staging
+
+Arbitrage explicite, et il faut savoir pourquoi : au moment de la créer,
+`staging` et `demo-optiq` n'étaient **pas** au même commit — la mise en commun
+des outils venait d'être poussée sur staging seulement. Kunz montre donc
+exactement ce qui a été relu sur DEMO OPTIQ (`c20394b813`, la recette du 30/11),
+et rien de plus.
+
+⚠️ **Conséquence sur le rafraîchissement, et c'est le piège à retenir.** `kunz`
+porte UN fichier que `demo-optiq` n'a pas — son propre workflow. Un
+`git push origin demo-optiq:kunz` serait donc **refusé** (non fast-forward), et
+un `--force` effacerait le workflow, qui est précisément ce qui la déploie : la
+branche continuerait d'exister sans plus rien déclencher, en silence. La recette
+est un MERGE :
+
+    git checkout kunz && git merge demo-optiq && git push origin kunz
+
+Elle devient triviale le jour où `demo-optiq` est rafraîchie depuis `staging`,
+qui porte elle aussi `deploy-kunz.yml`.
+
+#### Le patron d'une instance de démonstration
+
+Il est désormais écrit en DEUX exemplaires, et chaque ligne répare un défaut
+déjà payé. `test_72::TestLesDeuxDemonstrationsSeDeploient` les lit toutes les
+deux d'un coup — ce qui vaut pour l'une vaut pour l'autre.
+
+- ⚠️⚠️ **Le contrôle des secrets, AVANT le build.** Un `DATABASE_URL` vide ne
+  fait pas échouer l'application : elle retombe sur un SQLite **éphémère** dans
+  le conteneur. L'instance démarre et paraît saine, mais chaque démarrage à
+  froid efface tout et chaque instance a sa copie — une démonstration qui se
+  remet à zéro sous les yeux de celui à qui on la montre. Et « une variable VIDE
+  n'est pas une variable ABSENTE » : un secret inexistant ne laisse pas la clé
+  absente, `--set-env-vars` la crée VIDE. Le cliquet vérifie aussi que le refus
+  tombe **avant** `docker build` : échouer après, c'est brûler un build pour
+  rien.
+- ⚠️ **Pas de `WITH_TESTS=1`, pas de `TESTPANEL_ENABLED=1`.** `/testpanel` n'a
+  AUCUNE authentification et chaque appel coûte deux minutes de deux vCPU : il
+  n'a rien à faire sur une instance qu'on MONTRE à quelqu'un. Le Dockerfile bake
+  `TESTPANEL_ENABLED=0`, donc il n'y a rien à passer — **ne pas le remettre**.
+- ⚠️ **Pas d'`ADMIN_EMAIL` / `ADMIN_PASSWORD`.** Le bootstrap du démarrage n'en
+  créerait qu'UN, nommé « Admin OptiqFluent ». Les comptes sont posés nommément
+  par le semis, ce qui permet d'en avoir trois.
+- `--memory 2Gi --timeout 120`, le profil de l'officielle : `--no-cpu-throttling`
+  ne sert qu'à la suite de tests et facture le CPU tant qu'une instance vit.
+
+#### Le semis — `tools/db/seed_kunz.sql`
+
+Trois comptes : Maël, Hubert, **et un compte Kunz à renseigner**. Même forme que
+ses voisins — inventaire en lecture seule · un bloc atomique · relecture — avec
+deux garde-fous :
+
+- ⚠️ **le placeholder**. Tant que `k_email` contient « example » ou que
+  `k_prenom` vaut « Prénom », le bloc REFUSE. Une adresse laissée telle quelle
+  créerait un compte fantôme sur l'instance qu'on montre au client, et on ne
+  s'en apercevrait qu'en ouvrant la page Comptes devant lui ;
+- ⚠️ **la base**. Les CINQ bases partagent le même endpoint Neon : le bloc
+  refuse sur toute base qui porte déjà une entité, une activité ou un rôle.
+  Le cliquet vise les trois LECTURES qui alimentent ce refus, pas un nom de
+  table — dans sa première écriture il cherchait « FROM entities » n'importe où
+  dans le fichier, et les requêtes d'inventaire et de relecture le contiennent
+  aussi : neutraliser le garde-fou le laissait **vert**.
+
+Mot de passe `testtest` pour les trois, trois empreintes DISTINCTES (chacune son
+sel) produites par `Code/security.py`. ⚠️ La démo étant montrée à quelqu'un
+d'EXTÉRIEUR à AFDEC, il se change depuis Paramètres dès la première connexion.
+⚠️ Et il se vérifie hors ligne en passant une empreinte à `verify_password` :
+ne le déduire d'aucune autre source — la documentation a déjà annoncé un mot de
+passe périmé une fois, et la connexion avait échoué sur un semis pourtant juste.
+
+#### ⚠️ Treizième fois : le cliquet qui lit les commentaires
+
+Deux cas sont tombés sur leur propre explication — les workflows **expliquent**
+pourquoi ils ne posent ni `WITH_TESTS=1` ni `ADMIN_EMAIL`, donc ils citent
+forcément ce qu'ils n'emploient pas. `_sans_commentaires()` retire les lignes de
+commentaire YAML avant de chercher.
+
+#### Mesures
+
+`test_72` gagne **9 cas** (22 → 31 méthodes, 32 collectées : l'une est
+paramétrée) ; **12 défauts remis un par un, 12 cliquets tombés** — dont un qui
+ne gardait rien au premier essai (voir le semis ci-dessus). Suite complète :
+**5 745 passés**, 1 sauté.
+
+⚠️ **Et le semis a été joué pour de vrai**, sur un PostgreSQL 16 jetable dont le
+schéma est monté par le DÉMARRAGE NORMAL de l'application (61 tables), requête
+par requête et non en bloc : inventaire à zéro · le placeholder REFUSE · 3
+comptes créés, empreintes de 102 signes · relecture · rejeu qui ne crée rien ·
+et, sur une base portant une entité, un refus avec **0 compte écrit**.
+⚠️ Au premier essai ce dernier pas passait à tort : mon insertion parasite avait
+échoué en silence, parce que `is_active`, `is_shared`, `statuts_regles` et
+`socle_etat` sont NOT NULL et que leur défaut vit dans le MODÈLE, pas dans le
+schéma. Un INSERT en SQL brut doit les écrire lui-même — la leçon est déjà
+écrite pour `delay_minutes` et `nb_people`.
+
+#### Ce qui reste à l'utilisateur, et que je ne peux pas faire
+
+1. créer la base Neon de Kunz ;
+2. poser `KUNZ_DATABASE_URL` et `KUNZ_SECRET_KEY` en secrets GitHub
+   (*Settings → Secrets and variables → Actions*) — sans eux le workflow refuse
+   **avant** le build, bruyamment, et rien n'est déployé ;
+3. renseigner les quatre variables du compte Kunz en tête de `seed_kunz.sql`,
+   puis coller le fichier dans l'éditeur SQL de Neon — **après** le premier
+   démarrage du service, qui est ce qui crée les tables.
+
+ℹ️ La démo Kunz n'apparaîtra dans **OptiqPulse** et dans la page **Courrier** du
+hub qu'à leur PROCHAIN déploiement : les deux composent leur liste de bases à
+partir des services Cloud Run au moment du déploiement, et le service n'existe
+pas encore.
 
 ### LES OUTILS SONT COMMUNS À L'ENTREPRISE (2026-12-01)
 

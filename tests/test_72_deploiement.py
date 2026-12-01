@@ -455,3 +455,135 @@ class TestLaCISurveilleAussiLeJavaScript:
                       encoding="utf-8").read().lower()
         assert "playwright" not in req, (
             "playwright dans requirements.txt → +400 Mo dans l'image Docker")
+
+
+@sans_source
+class TestLesDeuxDemonstrationsSeDeploient:
+    """Une instance de DÉMONSTRATION se monte sur un patron précis, et chaque
+    ligne de ce patron répare un défaut déjà payé.
+
+    ⚠️ Le plus coûteux : un `DATABASE_URL` VIDE ne fait pas échouer
+    l'application, elle retombe sur un SQLite ÉPHÉMÈRE dans le conteneur. Sur
+    Cloud Run l'instance démarre et paraît saine — mais chaque démarrage à
+    froid efface tout, et chaque instance a sa copie. Une démonstration qui se
+    remet à zéro sous les yeux de celui à qui on la montre, sans le moindre
+    signal. D'où un contrôle des secrets AVANT le build, dans chacune.
+
+    ⚠️ Et `/testpanel` n'a AUCUNE authentification : il n'a rien à faire sur
+    une instance qu'on MONTRE à quelqu'un.
+    """
+
+    #: Les workflows de démonstration, et le préfixe de leurs deux secrets.
+    DEMOS = {"deploy-demo.yml": "DEMO", "deploy-kunz.yml": "KUNZ"}
+
+    @staticmethod
+    def _sans_commentaires(nom):
+        """Le workflow sans ses lignes de commentaire.
+
+        ⚠️ Ces deux fichiers EXPLIQUENT pourquoi ils ne posent ni
+        `WITH_TESTS=1` ni `ADMIN_EMAIL` — donc ils citent forcément ce qu'ils
+        n'emploient pas, et un contrôle qui cherche la chaîne brute s'attrape
+        sur sa propre explication. C'est la treizième fois que ce piège se
+        présente dans ce dépôt.
+        """
+        return "\n".join(l for l in _lire(nom).splitlines()
+                         if not l.lstrip().startswith("#"))
+
+    def test_les_deux_workflows_existent(self):
+        """Garde-fou de volume : sans lui, les contrôles ci-dessous passeraient
+        au vert en ne lisant plus RIEN."""
+        presents = set(_workflows())
+        manquants = [n for n in self.DEMOS if n not in presents]
+        assert not manquants, "workflow(s) absent(s) : " + ", ".join(manquants)
+
+    def test_chacun_ne_se_declenche_que_sur_SA_branche(self):
+        attendu = {"deploy-demo.yml": "demo-optiq", "deploy-kunz.yml": "kunz"}
+        for nom, branche in attendu.items():
+            branches = _branches_de_push(nom)
+            assert branches == [branche], (
+                "%s se déclenche sur %s — une démonstration ne se redéploie "
+                "que depuis sa propre branche" % (nom, branches))
+
+    def test_chacun_vise_SON_service(self):
+        attendu = {"deploy-demo.yml": "devoptiq-demo",
+                   "deploy-kunz.yml": "devoptiq-kunz"}
+        for nom, service in attendu.items():
+            assert service in _services_deployes(nom), nom
+
+    def test_chacun_REFUSE_sans_ses_secrets_et_AVANT_le_build(self):
+        """⚠️ Le contrôle doit tomber avant `docker build` : échouer après,
+        c'est brûler un build pour rien — et surtout, ne pas le faire du tout,
+        c'est déployer une instance qui s'efface toute seule."""
+        for nom, prefixe in self.DEMOS.items():
+            texte = _lire(nom)
+            for var in ("%s_DATABASE_URL" % prefixe, "%s_SECRET_KEY" % prefixe):
+                assert ('test -n "$%s"' % var) in texte, (
+                    "%s ne refuse pas sur %s manquant" % (nom, var))
+            garde = texte.index('test -n "$%s_DATABASE_URL"' % prefixe)
+            build = texte.index("docker build")
+            assert garde < build, (
+                "%s vérifie ses secrets APRÈS le build" % nom)
+
+    def test_aucune_n_expose_le_panel_de_tests(self):
+        for nom in self.DEMOS:
+            texte = self._sans_commentaires(nom)
+            assert "--build-arg WITH_TESTS=1" not in texte, nom
+            assert "TESTPANEL_ENABLED=1" not in texte, nom
+
+    def test_aucune_ne_pose_ADMIN_EMAIL(self):
+        """Le bootstrap du démarrage ne crée qu'UN compte, « Admin
+        OptiqFluent ». Les comptes d'une démonstration sont posés par son
+        semis, nommément — c'est ce qui permet d'en avoir trois."""
+        for nom in self.DEMOS:
+            texte = self._sans_commentaires(nom)
+            assert "ADMIN_EMAIL" not in texte, nom
+            assert "ADMIN_PASSWORD" not in texte, nom
+
+    def test_chacune_a_son_semis_qui_REFUSE_une_base_de_travail(self):
+        """⚠️ Les cinq bases partagent un endpoint Neon : une URL mal choisie
+        dans la console et on sème dans celle d'un client.
+
+        ⚠️ Et ce cas, dans sa première écriture, ne gardait RIEN : il cherchait
+        « FROM entities » n'importe où dans le fichier — or les requêtes
+        d'inventaire et de relecture le contiennent aussi. Neutraliser le
+        garde-fou le laissait vert. Il vise donc les trois LECTURES qui
+        alimentent le refus, pas un nom de table.
+        """
+        import os as _os
+        for fichier in ("seed_demo_optiq.sql", "seed_kunz.sql"):
+            chemin = _os.path.join(RACINE, "tools", "db", fichier)
+            if not _os.path.exists(chemin):
+                pytest.skip("tools/ absent (arbre d'image) : " + fichier)
+            texte = io.open(chemin, encoding="utf-8").read()
+            assert re.search(r"RAISE\s+EXCEPTION", texte), (
+                "%s ne refuse rien" % fichier)
+            for var, table in (("n_entites", "entities"),
+                               ("n_activites", "activities"),
+                               ("n_roles", "roles")):
+                assert re.search(r"INTO\s+%s\s+FROM\s+%s\b" % (var, table),
+                                 texte), (
+                    "%s ne lit pas %s : son garde-fou ne peut pas mordre"
+                    % (fichier, table))
+
+    def test_le_semis_de_Kunz_REFUSE_son_placeholder(self):
+        """⚠️ Une adresse laissée sur sa valeur d'exemple créerait un compte
+        fantôme sur l'instance qu'on montre au client — et on ne s'en
+        apercevrait qu'en ouvrant la page Comptes devant lui."""
+        import os as _os
+        chemin = _os.path.join(RACINE, "tools", "db", "seed_kunz.sql")
+        if not _os.path.exists(chemin):
+            pytest.skip("tools/ absent (arbre d'image)")
+        texte = io.open(chemin, encoding="utf-8").read()
+        assert "ILIKE '%example%'" in texte, (
+            "le semis Kunz accepterait son adresse d'exemple")
+
+    def test_le_hub_porte_la_carte_de_Kunz_et_son_accent(self):
+        """⚠️ Un accent employé mais JAMAIS DÉCLARÉ rend une carte sans
+        couleur : `var(--a)` tombe sur sa valeur par défaut, en silence."""
+        import os as _os
+        inv = io.open(INVENTAIRE, encoding="utf-8").read()
+        assert '"cle": "kunz"' in inv
+        assert '"accent": "kunz"' in inv
+        css = io.open(_os.path.join(RACINE, "hub", "static", "hub.css"),
+                      encoding="utf-8").read()
+        assert ".acc-kunz" in css, "accent employé et jamais déclaré"
