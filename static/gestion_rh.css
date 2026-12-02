@@ -1624,15 +1624,34 @@ select {
 
 /* La matrice défile dans les deux sens, en-têtes et noms collés : une case
    ne veut rien dire sans le rôle au-dessus et la personne à gauche. */
+/* ⚠⚠ PAS DE `vh` ICI. `body.pg` porte `zoom: .8` (ui-theme), et les unités
+   de FENÊTRE passent elles aussi par ce zoom : `min(68vh, 720px)` se
+   résolvait à 680 px CSS, soit — mesuré — **542 px réels sur un écran de
+   1 000, c'est-à-dire 54 % et non 68 %**. La matrice tenait donc dans une
+   fenêtre un tiers plus courte que voulu, et la molette se retrouvait prise
+   dedans : on devait traverser toutes ses lignes avant que la PAGE ne bouge.
+   On écrit la valeur qui RÉSOUT l'intention (85 × .8 = 68 % de l'écran,
+   900 × .8 = 720 px réels). Même piège que la fenêtre de bienvenue. */
 .rhc-scroll {
-    overflow: auto; max-height: min(68vh, 720px);
+    overflow: auto; max-height: min(85vh, 900px);
     border: 1px solid var(--border); border-radius: 12px;
+    /* La hauteur de la PREMIÈRE rangée d'en-tête, écrite UNE fois : c'est la
+       même valeur qui la dimensionne et qui pose la seconde en dessous. Deux
+       constantes finiraient par divergir, et les deux rangées se
+       recouvriraient. */
+    --rhc-t1: 36px;
 }
 .rhc-t { border-collapse: separate; border-spacing: 0; min-width: 100%; }
 .rhc-t th, .rhc-t td { border-bottom: 1px solid var(--border); background: var(--card); }
-.rhc-t thead th { position: sticky; z-index: 2; background: var(--card-2); }
-.rhc-t1 th { top: 0; height: 36px; box-sizing: border-box; }
-.rhc-t2 th { top: 36px; }
+/* ⚠⚠ `top: 0` PAR DÉFAUT, et c'est le correctif. La rangée des rôles est
+   SEULE dès qu'aucune carto n'est filtrée — la vue par défaut de ce bloc —
+   et elle portait quand même le `top: 36px` écrit pour le cas à DEUX
+   rangées : mesuré, elle se collait 28,8 px réels SOUS le haut de sa zone et
+   recouvrait en permanence la première ligne de la liste, dès le repos. */
+.rhc-t thead th { position: sticky; top: 0; z-index: 2; background: var(--card-2); }
+.rhc-t1 th { height: var(--rhc-t1); box-sizing: border-box; }
+/* Deux rangées : la seconde se pose sous la première, et seulement là. */
+.rhc-t1 + .rhc-t2 th { top: var(--rhc-t1); }
 .rhc-coin {
     left: 0; z-index: 4 !important; min-width: 210px; padding: 0 14px; text-align: left;
     font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
@@ -1755,6 +1774,28 @@ select {
 .rhc-cov-barre i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #4ade80, #16a34a); }
 .rhc-cov-sur { display: block; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 
+/* ⚠️ CE QUE LA MATRICE TAIT. Un rôle qui ne porte aucune activité n'a pas
+   de colonne — une colonne de cases vides n'apprend rien — mais elle le
+   taisait : ajouter un rôle à quelqu'un ne changeait alors RIEN à l'écran,
+   sans un mot, et depuis que la carte ne désigne plus les garants c'est le
+   cas de la plupart des rôles. */
+.rhc-tait {
+    display: flex; gap: 11px; margin: 12px 0 0; padding: 11px 14px;
+    border: 1px solid #fde68a; border-left: 3px solid #f59e0b;
+    border-radius: 11px; background: #fffbeb;
+    font-size: 13px; color: #78350f;
+}
+.rhc-tait > i { flex: none; margin-top: 2px; color: #d97706; }
+.rhc-tait-t { display: block; margin-bottom: 3px; font-size: 13.5px; color: #713f12; }
+.rhc-tait-n { margin-top: 6px; }
+.rhc-tait-r {
+    display: inline-block; margin: 3px 5px 0 0; padding: 2px 9px;
+    border-radius: 999px; background: #fef3c7; border: 1px solid #fcd34d;
+    font-size: 12px; font-weight: 600; color: #78350f;
+}
+/* Le compte des titulaires ne colle pas au nom du rôle. */
+.rhc-tait-r { white-space: nowrap; }
+.rhc-tait-r b { margin-left: 5px; font-weight: 700; opacity: .72; }
 .rhc-leg { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 12px 2px 0; font-size: 12.5px; color: var(--muted); }
 .rhc-leg span { display: inline-flex; align-items: center; gap: 7px; }
 .rhc-pt { display: inline-block; width: 12px; height: 9px; border-radius: 3px; }

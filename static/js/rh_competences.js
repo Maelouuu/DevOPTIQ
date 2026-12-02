@@ -275,6 +275,29 @@
     return h;
   }
 
+  /* ⚠⚠ CE QUE LA MATRICE TAIT. Un rôle qui ne porte aucune activité n'a pas
+     de colonne, et c'est juste — mais l'écran n'en disait RIEN : on ajoutait
+     un rôle à quelqu'un et il ne se passait rien, sans un mot. Et la personne
+     qui ne tient que des rôles de cette sorte n'a même pas de ligne.
+     ⚠️ Une NOTE, pas une seconde matrice : il n'y a rien à évaluer dedans,
+     donc rien à mettre dans des cases. Elle dit aussi OÙ agir — une
+     explication qui laisse sans geste ne vaut guère mieux que le silence. */
+  function tait() {
+    const t = (S.data && S.data.tait) || null;
+    if (!t || !t.n_roles) return '';
+    const noms = (t.roles || []).map((r) =>
+      `<span class="rhc-tait-r">${esc(r.name)}<b>· ${r.n_titulaires}</b></span>`).join('');
+    const reste = t.n_roles - (t.roles || []).length;
+    return `<div class="rhc-tait">
+      <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+      <div>
+        <b class="rhc-tait-t">${esc(P('tait_titre', t.n_roles))}</b>
+        ${esc(L('tait_quoi'))}
+        ${t.n_personnes ? `<div class="rhc-tait-n">${esc(P('tait_gens', t.n_personnes))}</div>` : ''}
+        <div class="rhc-tait-n">${noms}${reste > 0 ? esc(P('tait_autres', reste)) : ''}</div>
+      </div></div>`;
+  }
+
   function rendre() {
     const zone = $('#rhc-corps');
     if (!zone || !S.data) return;
@@ -329,6 +352,7 @@
           <tbody>${corps}</tbody>
         </table>
       </div>` : `<p class="grh-empty">${esc(L('no_match'))}</p>`}
+      ${tait()}
       <p class="rhc-leg">
         <span><b class="rhc-pt rhc-pt--green"></b>${esc(L('leg_green'))}</span>
         <span><b class="rhc-pt rhc-pt--orange"></b>${esc(L('leg_orange'))}</span>

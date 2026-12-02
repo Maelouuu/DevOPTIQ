@@ -14727,6 +14727,177 @@ diffèrent. La fusion se joue au premier démarrage et ne se défait pas.
 
     python tools/db/etat_outils.py --url "postgresql://…"
 
+### LA NAV D'UNE ANALYSE, ET CE QUE LA MATRICE TAISAIT (2026-12-02)
+
+Trois réglages demandés d'un coup, et chacun cachait un défaut mesurable.
+
+#### La nav : la portée d'abord, la campagne ensuite
+
+La barre du mois (`.tm-mois`, premier bloc de la colonne de saisie) devient une
+**nav à deux entrées** : **① la PORTÉE** — l'interrupteur « analyse
+générique » — puis **② la CAMPAGNE**, le mini calendrier. Et « Mois analysé »
+s'appelle désormais **Campagne** / **Campaign**.
+
+**L'ordre est une décision** : c'est la portée qui décide s'il y a une
+campagne. On lisait l'inverse, et le mois se réglait avant qu'on sache s'il
+s'appliquait.
+
+- ⚠️ **L'interrupteur quitte le formulaire du rôle**, où il était perdu dans la
+  rangée des champs, à cinquante centimètres du mois qu'il masque. Son
+  explication le suit, derrière un « i » : une phrase passe derrière un « i »,
+  elle ne disparaît pas.
+- ⚠️ **La portée n'existe que pour une analyse de RÔLE**, et c'est le CSS qui
+  le dit (`#tm-travail:not([data-analyse="role"]) .tm-gen-f`). `ouvrirAnalyse`
+  pose déjà `data-analyse` : on le LIT plutôt que de tenir un second état en
+  JS, qui finirait par se désynchroniser.
+- ⚠️⚠️ **C'est l'ENTRÉE de la campagne qui se masque, plus la nav entière.**
+  `majGenerique` masquait `.tm-mois` ; l'interrupteur y vivant désormais,
+  masquer la nav l'emporterait avec elle — coché une fois, on ne pourrait plus
+  le décocher.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.tm-nav-i` pose un
+  `display: flex` : `.tm-nav-i[hidden]` est déclaré à la main. **Onzième fois**
+  que ce piège se présente dans ce dépôt.
+- ⚠️ Le mot « Campagne » ne dit plus « mois » : l'aide le dit à sa place, sinon
+  on ne sait plus ce que le mini calendrier choisit.
+
+#### Le nom d'une analyse de rôle : celui du RÔLE
+
+Le champ est optionnel et reste vide ; sans nom, l'analyse prenait un libellé
+GÉNÉRIQUE (« Analyse de rôle »), **le même pour toutes** — deux analyses de
+deux rôles ne se distinguaient pas dans la liste. Elle prend le nom du rôle.
+
+- ⚠️ **Le défaut est calculé au SERVEUR** (`_nom_analyse_role`), pas dans le
+  navigateur : lui connaît le rôle, et la même règle sert alors à la création
+  comme à la modification. Un défaut posé côté client gagnerait sur le sien, et
+  il faudrait tenir les deux.
+- ⚠️ **`Role.name` BRUT**, jamais `role_i18n.nom_affiche` : c'est une donnée
+  ENREGISTRÉE, et une traduction figée dedans se lirait dans la langue de celui
+  qui a créé l'analyse, pas dans celle du lecteur. C'est aussi, au caractère
+  près, ce que la liste déroulante du formulaire affiche.
+- ⚠️ À la modification, la clé **ABSENTE** ne touche à rien (le renommage seul
+  reste possible, et un client plus ancien ne doit rien écraser) ; la clé
+  présente et **VIDE** retombe sur le nom du rôle. Même règle que `evidence`
+  dans `/mastery/evaluate`.
+- `time.role_analysis_defaut` quitte le catalogue avec son dernier lecteur :
+  une clé qu'on retire en même temps que lui ne laisse rien derrière elle.
+
+#### ⚠️⚠️ Page RH ③ : l'en-tête collé se posait 36 px TROP BAS
+
+Mesuré au navigateur avant d'y toucher, sur 14 personnes et 6 rôles :
+`.rhc-t2 th { top: 36px }` était écrit pour le cas à DEUX rangées (une par
+carto, une par rôle). Or **la rangée des rôles est SEULE dès qu'aucune carto
+n'est filtrée — la vue par défaut de ce bloc** — et elle portait quand même ce
+`top`. Relevé : elle se collait **28,8 px réels sous le haut de sa zone** et
+recouvrait la première ligne de la liste **dès le repos**, scrollTop à zéro.
+C'est mot pour mot « l'index en haut est légèrement décalé en bas et donc cache
+la première ligne d'user ». Mesuré après : **0 px de recouvrement**.
+
+- `.rhc-t thead th { top: 0 }` par défaut ; `.rhc-t1 + .rhc-t2 th` ne se décale
+  que lorsqu'elle SUIT la première.
+- ⚠️ La hauteur de la première rangée vient d'**UN seul jeton** (`--rhc-t1`),
+  lu par la règle qui la dimensionne ET par celle qui pose la seconde en
+  dessous. Deux constantes finiraient par diverger, et les deux rangées se
+  recouvriraient.
+- ℹ️ Le cas à deux rangées, lui, était juste **par coïncidence** : la rangée 1
+  fait 36 px CSS, et `top: 36px` est en px CSS aussi.
+
+#### ⚠️⚠️ Et sa hauteur valait 54 % de l'écran, pas 68 %
+
+`max-height: min(68vh, 720px)` — **`body.pg` porte `zoom: .8` (ui-theme), et
+les unités de FENÊTRE passent elles aussi par ce zoom**. Mesuré : 680 px CSS,
+soit **542 px réels sur un écran de 1 000**. La matrice tenait donc dans une
+fenêtre d'un tiers plus courte que voulu, et la molette se retrouvait prise
+dedans — il fallait traverser toutes ses lignes avant que la PAGE ne bouge.
+C'est « on a du mal à scroll ». Même piège que la fenêtre de bienvenue, où il
+est déjà écrit en toutes lettres.
+
+On écrit la valeur qui RÉSOUT l'intention : `min(85vh, 900px)` (85 × .8 = 68 %,
+900 × .8 = 720 px réels). Mesuré après : **678 px réels, 67,8 %**.
+ℹ️ Le piège du défilement imbriqué ne disparaît pas pour autant : quatorze
+lignes de 58 px ne tiennent dans aucun écran, et une matrice qui ne défile plus
+du tout perdrait son en-tête collé (un `position: sticky` a besoin d'une zone
+qui défile). C'est le prix de l'en-tête, il est assumé.
+
+#### ⚠️⚠️ La matrice taisait ce qu'elle laissait dehors
+
+« Lorsque l'on ajoute un rôle à un user il n'apparaît pas. » Reproduit par
+l'API, aux deux cas :
+
+| rôle ajouté | ce que la matrice faisait |
+|---|---|
+| « Qualité » (12 activités) | la case apparaît aussitôt |
+| « Acheteur » (aucune activité) | **rien du tout, et pas un mot** |
+
+La règle est juste — « une colonne entière de cases vides n'apprend rien » —
+mais **depuis que la carte ne désigne plus les garants (30/11), c'est le cas de
+la plupart des rôles d'une carto neuve** : on ajoute un rôle, et l'écran ne
+bouge pas. Pire, **la personne qui ne tient que des rôles de cette sorte n'a
+même pas de ligne**.
+
+`tableau_global` rend donc `tait` — combien de rôles tenus ne portent aucune
+activité, lesquels (**nommés**, avec leur compte de titulaires), et combien de
+personnes n'ont de ce fait aucune ligne — et l'écran le dit sous la matrice.
+
+- ⚠️ **Une NOTE, pas une seconde matrice** : il n'y a rien à évaluer dedans,
+  donc rien à mettre dans des cases. Et elle dit **OÙ agir** (désigner le rôle
+  garant depuis la liste des activités) — une explication qui laisse sans geste
+  ne vaut guère mieux que le silence.
+- ⚠️ **Le rôle système n'est JAMAIS nommé** : le développeur de compétences ne
+  portera jamais d'activité, et le nommer inviterait à une action qui n'a pas
+  lieu d'être.
+- ⚠️ **Plafonnée à 12 noms** (`NOMMES`) : une carto du pilote en porte une
+  centaine, et la note dirait alors plus que la matrice qu'elle explique.
+- ⚠️ **Un nombre FIXE de requêtes**, quel que soit l'effectif : c'est la règle
+  de ce module, et c'est le défaut qui l'avait mis à deux minutes et demie. Un
+  cliquet ajoute six rôles muets et exige que le compte ne bouge pas.
+
+ℹ️ **Le rafraîchissement, lui, marchait** : `majLien` → `charger({discret})` →
+`grh:charge` → `charger(true)`. Vérifié en dépêchant l'événement, puis par un
+vrai clic. ⚠️ Et au passage, le clic sur un rôle lourd n'écrit rien **tant que
+l'avertissement de plafond n'est pas validé** — c'est la prévention du 28/11,
+pas un défaut : « Ajouter quand même » écrit, et la case apparaît.
+
+#### ⚠️ Le titre de la note visait une balise PARTAGÉE
+
+`.rhc-tait b { display: block }` atteignait aussi le compte de chaque
+pastille : mesuré, **38,5 px de haut pour un libellé de 12 px** — le nom et son
+compte passaient à la ligne. Même spécificité que `.rhc-tait-r b`, déclarée
+plus haut, et comme celle-ci ne pose pas de `display`, c'est la première qui
+gagnait. Le titre prend sa classe : on vise ce qu'on veut, pas une balise que
+deux choses emploient.
+
+#### ⚠️ Deux cliquets qui ne gardaient rien, et c'est deux fois la même leçon
+
+- `.rhc-t2 th {` est une **SOUS-CHAÎNE** de `.rhc-t1 + .rhc-t2 th {` : le
+  cliquet accusait la règle qu'il demande. *Un cliquet vise un fragment qui
+  n'est la sous-chaîne de rien d'autre* — on ancre en début de ligne.
+- `tableau_global` lit la SESSION (`Entity.accessible`, `nom_affiche`) : hors
+  requête elle **lève**. Il faut `test_request_context`, pas `app_context` —
+  piège déjà écrit pour `_domaines_en_ecart`.
+
+#### Mesures
+
+`tests/test_186_nav_campagne_et_matrice.py` (**27 cas**) ; **19 défauts remis
+un par un, 19 cliquets tombés**. **Quatre cas sont RÉÉCRITS** sur la nouvelle
+vérité, jamais supprimés — un cas qui affirme une règle remplacée ne garde plus
+rien, et le supprimer ne garde rien non plus : deux dans `test_105` (la nav et
+ce qui s'y masque), et deux qui affirmaient le libellé générique
+(`test_38::…empty_name_ignored` devient `…falls_back_to_role` et vérifie EN
+PLUS que la clé absente ne touche à rien ; `test_95::…defaults_to_analyse_role`
+devient `…takes_the_ROLE_name`). Suite complète : **5 775 passés**, 1 sauté.
+
+Banc : `tools/devrun_charge.py` sème **dix collaborateurs de plus** (sans eux
+la matrice tient dans un écran, et on ne voit jamais son défilement ni son
+en-tête collé) et **trois rôles tenus qui ne portent aucune activité**, dont
+deux pour une personne qui n'en tient QUE de ceux-là — le cas que la note
+explique. Éprouvé à l'écran de bout en bout dans les deux langues : les cinq
+états de la nav, le nom par défaut **relu en base**, le rôle lourd ajouté après
+l'avertissement de plafond (la case apparaît aussitôt), le rôle sans activité
+ajouté (la note passe de 5 à 6 et le nomme), **zéro fuite française sur les
+deux écrans anglais**.
+
+---
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

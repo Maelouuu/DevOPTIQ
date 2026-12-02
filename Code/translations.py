@@ -224,8 +224,7 @@ TRANSLATIONS = {
         'time.project_name_label':   'Nom du projet',
         'time.role_label':           'Rôle',
         'time.role_analysis_label':  'Nom de l\'analyse',
-        'time.role_analysis_ph':     'Optionnel',
-        'time.role_analysis_defaut': 'Analyse de rôle',
+        'time.role_analysis_ph':     'Optionnel — le nom du rôle',
         'time.role_generique_label': 'Portée',
         'time.role_generique':       'Analyse générique',
         'time.role_generique_aide':  'Sans mois, et valable pour toutes les '
@@ -419,10 +418,10 @@ TRANSLATIONS = {
         'time.tm_mod':               'Modification',
         'time.tm_mod_sortir':        'Quitter la modification',
         'time.tm_mod_nom':           'Renommer cette analyse',
-        'time.periode_label':        'Mois analysé',
-        'time.periode_aide':         'Une charge fluctue : chaque analyse décrit UN mois. '
-                                     'C\u2019est lui qui permet de lire le poids d\u2019un rôle à une '
-                                     'période donnée, au lieu d\u2019un chiffre sans date.',
+        'time.periode_label':        'Campagne',
+        'time.periode_aide':         'Une campagne de mesure porte sur UN mois : une charge '
+                                     'fluctue, et c\u2019est lui qui permet de lire le poids d\u2019un '
+                                     'rôle à une période donnée, au lieu d\u2019un chiffre sans date.',
         'time.periode_col':          'Mois',
         'time.periode_ce_mois':      'Ce mois-ci',
         'time.periode_an_prec':      'Année précédente',
@@ -1265,6 +1264,17 @@ TRANSLATIONS = {
         'rh.comp_leg_red': 'Autonomie non démontrée',
         'rh.comp_leg_grey': 'Pas encore évalué',
         'rh.comp_leg_tick': 'Niveau requis',
+        'rh.comp_tait_titre': '{n} rôle tenu ne porte aucune activité'
+                              '|{n} rôles tenus ne portent aucune activité',
+        'rh.comp_tait_quoi': 'Un rôle sans activité n\u2019a pas de colonne : il n\u2019y a '
+                             'rien à y évaluer tant qu\u2019aucune activité ne lui est '
+                             'rattachée. Cela se fait depuis la liste des '
+                             'activités, en désignant le rôle garant.',
+        'rh.comp_tait_gens': '{n} personne ne tient que de ces rôles : elle '
+                             'n\u2019a donc pas de ligne.'
+                             '|{n} personnes ne tiennent que de ces rôles : '
+                             'elles n\u2019ont donc pas de ligne.',
+        'rh.comp_tait_autres': ' et {n} autre| et {n} autres',
         'rh.tile_people':         'Personnes',
         'rh.tile_roles':          'Rôles',
         'rh.col_status':          'Statut',
@@ -2890,8 +2900,7 @@ TRANSLATIONS = {
         'time.project_name_label':   'Project name',
         'time.role_label':           'Role',
         'time.role_analysis_label':  'Analysis name',
-        'time.role_analysis_ph':     'Optional',
-        'time.role_analysis_defaut': 'Role analysis',
+        'time.role_analysis_ph':     'Optional — the role\u2019s name',
         'time.role_generique_label': 'Scope',
         'time.role_generique':       'Generic analysis',
         'time.role_generique_aide':  'No month, and valid across every map: '
@@ -3074,10 +3083,10 @@ TRANSLATIONS = {
         'time.tm_mod':               'Editing',
         'time.tm_mod_sortir':        'Leave editing',
         'time.tm_mod_nom':           'Rename this analysis',
-        'time.periode_label':        'Month analysed',
-        'time.periode_aide':         'A workload fluctuates: each analysis describes ONE month. '
-                                     'That is what lets a role\u2019s weight be read for a given '
-                                     'period, instead of a figure with no date.',
+        'time.periode_label':        'Campaign',
+        'time.periode_aide':         'A measurement campaign covers ONE month: a workload '
+                                     'fluctuates, and that is what lets a role\u2019s weight be read '
+                                     'for a given period, instead of a figure with no date.',
         'time.periode_col':          'Month',
         'time.periode_ce_mois':      'This month',
         'time.periode_an_prec':      'Previous year',
@@ -3894,6 +3903,15 @@ TRANSLATIONS = {
         'rh.comp_leg_red': 'Autonomy not demonstrated',
         'rh.comp_leg_grey': 'Not assessed yet',
         'rh.comp_leg_tick': 'Required level',
+        'rh.comp_tait_titre': '{n} held role carries no activity'
+                              '|{n} held roles carry no activity',
+        'rh.comp_tait_quoi': 'A role with no activity gets no column: there is '
+                             'nothing to assess in it until an activity is '
+                             'attached to it. That is done from the activity '
+                             'list, by naming the role in charge.',
+        'rh.comp_tait_gens': '{n} person holds only such roles, so has no row.'
+                             '|{n} people hold only such roles, so have no row.',
+        'rh.comp_tait_autres': ' and {n} other| and {n} others',
         'rh.tile_people':         'People',
         'rh.tile_roles':          'Roles',
         'rh.col_status':          'Status',

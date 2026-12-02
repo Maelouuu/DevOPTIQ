@@ -212,6 +212,49 @@ with app.app_context():
                     duration_minutes=float(duree)))
     db.session.commit()
 
+    # ⚠️ DIX COLLABORATEURS DE PLUS, et c'est le BLOC ③ qui les réclame.
+    #    Avec quatre personnes sa matrice tient dans un écran : on ne voit
+    #    donc jamais son défilement interne, ni l'en-tête collé qui recouvre
+    #    la première ligne quand on fait défiler. Le pilote, lui, en a des
+    #    dizaines. Ils se répartissent sur les rôles DÉJÀ tenus — un rôle qui
+    #    ne porte aucune activité n'a pas de colonne, ils n'y changeraient
+    #    rien.
+    FOULE = (("Alice", "Arnaud", "Qualité"), ("Bruno", "Bellanger", "Qualité"),
+             ("Chloé", "Caron", "Logistique"), ("David", "Dubois", "Logistique"),
+             ("Emma", "Esnault", "Achats"), ("Farid", "Fabre", "Achats"),
+             ("Gaëlle", "Girard", "Méthodes"), ("Hugo", "Henry", "Méthodes"),
+             ("Inès", "Imbert", "Maintenance"), ("Jules", "Joly", "Réseau"))
+    for prenom, nom, role in FOULE:
+        u = User(first_name=prenom, last_name=nom,
+                 email="%s@test.local" % prenom.lower()
+                       .replace("é", "e").replace("ë", "e").replace("è", "e"),
+                 password=hash_password("Test1234!"), status="user", lang="fr")
+        db.session.add(u)
+        db.session.flush()
+        db.session.add(UserRole(user_id=u.id, role_id=roles[role].id))
+    db.session.commit()
+
+    # ⚠⚠ DES RÔLES TENUS QUI NE PORTENT AUCUNE ACTIVITÉ — le cas que le
+    #    bloc ③ doit savoir EXPLIQUER. Un tel rôle n'a pas de colonne (une
+    #    colonne de cases vides n'apprend rien), et depuis que la carte ne
+    #    désigne plus les garants c'est le cas de la plupart des rôles d'une
+    #    carto neuve : ajouter ce rôle à quelqu'un ne changeait alors rien à
+    #    l'écran, sans un mot. Sans ces lignes on ne regarde que le cas
+    #    heureux.
+    #    ⚠️ « Karim » n'en tient QUE de ceux-là : il n'a donc aucune ligne
+    #    dans la matrice, et la note doit le dire aussi.
+    MUETS = (("Hubert", "Acheteur"), ("Madhuri", "Juridique"),
+             ("Vaishali", "Marketing"))
+    for qui, role in MUETS:
+        db.session.add(UserRole(user_id=gens[qui].id, role_id=roles[role].id))
+    karim = User(first_name="Karim", last_name="Kessri", email="karim@test.local",
+                 password=hash_password("Test1234!"), status="user", lang="fr")
+    db.session.add(karim)
+    db.session.flush()
+    for role in ("Comptabilité", "Paie"):
+        db.session.add(UserRole(user_id=karim.id, role_id=roles[role].id))
+    db.session.commit()
+
     for qui, rs in TENUS:
         for r, ou in rs:
             db.session.add(UserRole(
