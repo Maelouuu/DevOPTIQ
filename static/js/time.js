@@ -1051,9 +1051,12 @@
      la barre n'a alors plus de sens : il s'en va plutôt que de se griser. */
   function estGenerique(){ return !!$('#role-generique')?.checked; }
 
+  /* ⚠️ On masque L'ENTRÉE de la campagne, pas la nav : l'interrupteur y vit
+     maintenant, et masquer la nav le ferait disparaître avec elle — coché
+     une fois, on ne pourrait plus le décocher. */
   function majGenerique(){
-    const mois = document.querySelector('.tm-mois');
-    if (mois) mois.hidden = estGenerique();
+    const campagne = document.getElementById('tm-mois-f');
+    if (campagne) campagne.hidden = estGenerique();
   }
 
   async function chargerOptionsRole(roleId){
@@ -1118,9 +1121,11 @@
     }));
     const payload = {
       role_id: parseInt($('#role-select').value,10),
-      // ⚠️ Le nom par défaut est ENREGISTRÉ : écrit en dur, il nommait
-      //    « Analyse rôle » une analyse créée depuis l'écran anglais.
-      name: $('#role-name').value || tl('role_analysis_defaut', ''),
+      // ⚠️ LE NOM PART TEL QUEL, VIDE COMPRIS : c'est le SERVEUR qui le
+      //    remplace alors par le nom du rôle — lui le connaît, et la même
+      //    règle couvre déjà la modification. Un défaut posé ici gagnerait
+      //    sur le sien, et il faudrait tenir les deux.
+      name: ($('#role-name').value || '').trim(),
       // ⚠️ La période part quand même : le serveur l'IGNORE en générique
       // (`periode=None if generique`). Deux décisions au même endroit, et
       // c'est lui qui tranche — le navigateur ne doit pas pouvoir enregistrer

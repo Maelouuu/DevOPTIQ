@@ -224,8 +224,7 @@ TRANSLATIONS = {
         'time.project_name_label':   'Nom du projet',
         'time.role_label':           'Rôle',
         'time.role_analysis_label':  'Nom de l\'analyse',
-        'time.role_analysis_ph':     'Optionnel',
-        'time.role_analysis_defaut': 'Analyse de rôle',
+        'time.role_analysis_ph':     'Optionnel — le nom du rôle',
         'time.role_generique_label': 'Portée',
         'time.role_generique':       'Analyse générique',
         'time.role_generique_aide':  'Sans mois, et valable pour toutes les '
@@ -419,10 +418,10 @@ TRANSLATIONS = {
         'time.tm_mod':               'Modification',
         'time.tm_mod_sortir':        'Quitter la modification',
         'time.tm_mod_nom':           'Renommer cette analyse',
-        'time.periode_label':        'Mois analysé',
-        'time.periode_aide':         'Une charge fluctue : chaque analyse décrit UN mois. '
-                                     'C\u2019est lui qui permet de lire le poids d\u2019un rôle à une '
-                                     'période donnée, au lieu d\u2019un chiffre sans date.',
+        'time.periode_label':        'Campagne',
+        'time.periode_aide':         'Une campagne de mesure porte sur UN mois : une charge '
+                                     'fluctue, et c\u2019est lui qui permet de lire le poids d\u2019un '
+                                     'rôle à une période donnée, au lieu d\u2019un chiffre sans date.',
         'time.periode_col':          'Mois',
         'time.periode_ce_mois':      'Ce mois-ci',
         'time.periode_an_prec':      'Année précédente',
@@ -1265,6 +1264,17 @@ TRANSLATIONS = {
         'rh.comp_leg_red': 'Autonomie non démontrée',
         'rh.comp_leg_grey': 'Pas encore évalué',
         'rh.comp_leg_tick': 'Niveau requis',
+        'rh.comp_tait_titre': '{n} rôle tenu ne porte aucune activité'
+                              '|{n} rôles tenus ne portent aucune activité',
+        'rh.comp_tait_quoi': 'Un rôle sans activité n\u2019a pas de colonne : il n\u2019y a '
+                             'rien à y évaluer tant qu\u2019aucune activité ne lui est '
+                             'rattachée. Cela se fait depuis la liste des '
+                             'activités, en désignant le rôle garant.',
+        'rh.comp_tait_gens': '{n} personne ne tient que de ces rôles : elle '
+                             'n\u2019a donc pas de ligne.'
+                             '|{n} personnes ne tiennent que de ces rôles : '
+                             'elles n\u2019ont donc pas de ligne.',
+        'rh.comp_tait_autres': ' et {n} autre| et {n} autres',
         'rh.tile_people':         'Personnes',
         'rh.tile_roles':          'Rôles',
         'rh.col_status':          'Statut',
@@ -1322,6 +1332,8 @@ TRANSLATIONS = {
         'droit.modifie_comptes':  "Modifier un compte",
         'droit.parametres_admin': "Sections d'administration des Paramètres",
         'droit.parametres_admin_warn': "ouvre la clé IA, l'adresse de la base et la console serveur",
+        'droit.gere_outils':      "Gérer le catalogue d'outils",
+        'droit.gere_outils_warn': 'renommer ou supprimer un outil agit sur toutes les cartos',
         'droit.admin_verrou':    "L'administrateur garde tout : se retirer les Paramètres, ce serait perdre l'écran depuis lequel on les remettrait.",
         'droit.lecture_seule':        'Seul un administrateur modifie ce tableau.',
         'droit.reset':           "Revenir aux valeurs d'origine",
@@ -1394,8 +1406,26 @@ TRANSLATIONS = {
         'rh.no_evaluation':             'Aucune évaluation',
 
         # ── Page Gestion des outils (gestion_outils) ────────────────────────
-        'tools.subtitle':               'Gérez, renommez, fusionnez et supprimez les outils utilisés dans vos activités.',
+        'tools.subtitle':               "Le catalogue d'outils de l'entreprise : un outil vaut pour toutes les cartos.",
         'tools.count_label':            'outils',
+        'tools.err_non_connecte':       'Non connecté',
+        'tools.err_nom_requis':         "Le nom de l'outil est requis.",
+        'tools.err_nom_vide':           'Le nom ne peut pas être vide.',
+        'tools.err_nom_pris':           "Un outil de ce nom existe déjà dans l'entreprise.",
+        'tools.err_droit_catalogue':    "Renommer ou supprimer un outil agit sur toutes les cartos : ce droit est réservé au coordinateur.",
+        'tools.err_rempl_requis':       "Choisissez l'outil de remplacement.",
+        'tools.err_rempl_introuvable':  'Outil de remplacement introuvable.',
+        'tools.err_rempl_soi':          'Un outil ne peut pas se remplacer lui-même.',
+        'tools.err_utilise':            'Cet outil est encore utilisé.',
+        'tools.ok_cree':                'Outil créé.',
+        'tools.js_load_usages':         'Chargement des usages…',
+        'tools.js_gerer':               'Gérer / Supprimer',
+        'tools.js_sans_usage_long':     "Cet outil n'est utilisé dans aucune tâche : la suppression est directe.",
+        'tools.js_carto_1':             'carto',
+        'tools.js_carto_n':             'cartos',
+        'tools.js_sans_carto':          'sans carto',
+        'tools.js_droit_ko':            'Réservé au coordinateur',
+        'tools.js_commun':              "Le catalogue est celui de l'entreprise : renommer ou supprimer un outil agit sur toutes les cartos.",
         'tools.js_load':                       'Chargement des outils…',
         'tools.js_load_err':                   'Impossible de charger la liste des outils.',
         'tools.js_vide':                       "Aucun outil pour l'instant. Créez le premier ci-dessus.",
@@ -2204,7 +2234,7 @@ TRANSLATIONS = {
         'task.tool_existing_file_note':  'Pour joindre un fichier à un outil déjà enregistré, cliquez sur son badge dans la tâche.',
         'task.tool_card_hint':           "Cliquer pour ouvrir la fiche de l'outil",
         'task.tool_card_title':          "Fiche de l'outil",
-        'task.tool_card_shared':         "Cet outil est partagé : le nom, la description et le fichier valent pour toutes les tâches qui l'utilisent.",
+        'task.tool_card_shared':         "Cet outil appartient à l'entreprise : le nom, la description et le fichier valent pour toutes les tâches qui l'utilisent, dans toutes les cartos.",
         'task.tool_card_name':           "Nom de l'outil",
         'task.tool_card_desc':           'Description',
         'task.tool_card_file':           "Fichier de l'outil",
@@ -2213,6 +2243,10 @@ TRANSLATIONS = {
         'task.tool_card_saved':          'Outil enregistré.',
         'task.tool_card_fp_hint':        'Déposez la notice, la procédure… (optionnel)',
         'task.tool_linked':        'déjà lié',
+        'task.tool_ici':           'Déjà dans cette carto',
+        'task.tool_catalogue':     "Catalogue de l'entreprise",
+        'task.tool_chercher':      'Chercher un outil…',
+        'task.tool_aucun_res':     'Aucun outil ne correspond.',
         'task.tool_none':          'Aucun outil enregistré.',
         'task.tool_load_error':    'Chargement des outils impossible.',
         'task.existing_roles_lbl': 'Rôles existants :',
@@ -2866,8 +2900,7 @@ TRANSLATIONS = {
         'time.project_name_label':   'Project name',
         'time.role_label':           'Role',
         'time.role_analysis_label':  'Analysis name',
-        'time.role_analysis_ph':     'Optional',
-        'time.role_analysis_defaut': 'Role analysis',
+        'time.role_analysis_ph':     'Optional — the role\u2019s name',
         'time.role_generique_label': 'Scope',
         'time.role_generique':       'Generic analysis',
         'time.role_generique_aide':  'No month, and valid across every map: '
@@ -3050,10 +3083,10 @@ TRANSLATIONS = {
         'time.tm_mod':               'Editing',
         'time.tm_mod_sortir':        'Leave editing',
         'time.tm_mod_nom':           'Rename this analysis',
-        'time.periode_label':        'Month analysed',
-        'time.periode_aide':         'A workload fluctuates: each analysis describes ONE month. '
-                                     'That is what lets a role\u2019s weight be read for a given '
-                                     'period, instead of a figure with no date.',
+        'time.periode_label':        'Campaign',
+        'time.periode_aide':         'A measurement campaign covers ONE month: a workload '
+                                     'fluctuates, and that is what lets a role\u2019s weight be read '
+                                     'for a given period, instead of a figure with no date.',
         'time.periode_col':          'Month',
         'time.periode_ce_mois':      'This month',
         'time.periode_an_prec':      'Previous year',
@@ -3870,6 +3903,15 @@ TRANSLATIONS = {
         'rh.comp_leg_red': 'Autonomy not demonstrated',
         'rh.comp_leg_grey': 'Not assessed yet',
         'rh.comp_leg_tick': 'Required level',
+        'rh.comp_tait_titre': '{n} held role carries no activity'
+                              '|{n} held roles carry no activity',
+        'rh.comp_tait_quoi': 'A role with no activity gets no column: there is '
+                             'nothing to assess in it until an activity is '
+                             'attached to it. That is done from the activity '
+                             'list, by naming the role in charge.',
+        'rh.comp_tait_gens': '{n} person holds only such roles, so has no row.'
+                             '|{n} people hold only such roles, so have no row.',
+        'rh.comp_tait_autres': ' and {n} other| and {n} others',
         'rh.tile_people':         'People',
         'rh.tile_roles':          'Roles',
         'rh.col_status':          'Status',
@@ -3927,6 +3969,8 @@ TRANSLATIONS = {
         'droit.modifie_comptes':  'Edit an account',
         'droit.parametres_admin': 'Administration sections of Settings',
         'droit.parametres_admin_warn': 'opens the AI key, the database address and the server console',
+        'droit.gere_outils':      'Manage the tool catalogue',
+        'droit.gere_outils_warn': 'renaming or deleting a tool affects every map',
         'droit.admin_verrou':    'The administrator keeps everything: taking Settings away from yourself would mean losing the very screen that gives them back.',
         'droit.lecture_seule':        'Only an administrator can change this table.',
         'droit.reset':           'Back to the original values',
@@ -3999,8 +4043,26 @@ TRANSLATIONS = {
         'rh.no_evaluation':             'No evaluation',
 
         # ── Page Gestion des outils (gestion_outils) ────────────────────────
-        'tools.subtitle':               'Manage, rename, merge and delete tools used in your activities.',
+        'tools.subtitle':               "The company's tool catalogue: one tool counts for every map.",
         'tools.count_label':            'tools',
+        'tools.err_non_connecte':       'Not signed in',
+        'tools.err_nom_requis':         'The tool name is required.',
+        'tools.err_nom_vide':           'The name cannot be empty.',
+        'tools.err_nom_pris':           'A tool with this name already exists in the company.',
+        'tools.err_droit_catalogue':    'Renaming or deleting a tool affects every map: this right is reserved to the coordinator.',
+        'tools.err_rempl_requis':       'Choose the replacement tool.',
+        'tools.err_rempl_introuvable':  'Replacement tool not found.',
+        'tools.err_rempl_soi':          'A tool cannot replace itself.',
+        'tools.err_utilise':            'This tool is still in use.',
+        'tools.ok_cree':                'Tool created.',
+        'tools.js_load_usages':         'Loading usages…',
+        'tools.js_gerer':               'Manage / Delete',
+        'tools.js_sans_usage_long':     'This tool is not used in any task: deletion is direct.',
+        'tools.js_carto_1':             'map',
+        'tools.js_carto_n':             'maps',
+        'tools.js_sans_carto':          'no map',
+        'tools.js_droit_ko':            'Coordinator only',
+        'tools.js_commun':              'The catalogue belongs to the company: renaming or deleting a tool affects every map.',
         'tools.js_load':                       'Loading tools…',
         'tools.js_load_err':                   'Could not load the tool list.',
         'tools.js_vide':                       'No tools yet. Create your first tool above.',
@@ -4798,7 +4860,7 @@ TRANSLATIONS = {
         'task.tool_existing_file_note':  'To attach a file to a tool that already exists, click its badge in the task.',
         'task.tool_card_hint':           'Click to open the tool sheet',
         'task.tool_card_title':          'Tool sheet',
-        'task.tool_card_shared':         'This tool is shared: name, description and file apply to every task that uses it.',
+        'task.tool_card_shared':         'This tool belongs to the company: name, description and file apply to every task that uses it, in every map.',
         'task.tool_card_name':           'Tool name',
         'task.tool_card_desc':           'Description',
         'task.tool_card_file':           'Tool file',
@@ -4807,6 +4869,10 @@ TRANSLATIONS = {
         'task.tool_card_saved':          'Tool saved.',
         'task.tool_card_fp_hint':        'Drop the manual, the procedure… (optional)',
         'task.tool_linked':        'already linked',
+        'task.tool_ici':           'Already in this map',
+        'task.tool_catalogue':     'Company catalogue',
+        'task.tool_chercher':      'Search a tool…',
+        'task.tool_aucun_res':     'No tool matches.',
         'task.tool_none':          'No tool recorded.',
         'task.tool_load_error':    'Could not load the tools.',
         'task.existing_roles_lbl': 'Existing roles:',

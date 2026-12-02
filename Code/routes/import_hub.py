@@ -678,10 +678,12 @@ def _noms_existants(modele, entity_id):
     """Les noms déjà posés, sous leur forme normalisée — et pour un rôle, ses
     traductions : « Quality » EST le rôle « Qualité ».
 
-    Un rôle appartient à l'entreprise, un outil à sa carto.
+    ⚠️ Un rôle ET un outil appartiennent à l'ENTREPRISE : `entity_id` n'est plus
+    lu. Il reste dans la signature parce que les appelants le passent, et parce
+    qu'une nature cadrée sur sa carto pourrait revenir ici.
     """
     noms = set()
-    q = modele.query if modele is Role else modele.query.filter_by(entity_id=entity_id)
+    q = modele.query
     for x in q.all():
         noms.add(_norm(x.name))
         for attr in ("name_fr", "name_en"):
@@ -691,13 +693,16 @@ def _noms_existants(modele, entity_id):
 
 
 def _existants_par_carto(modele, cibles):
-    """{id de carto: noms déjà posés}. Pour un rôle — commun à l'entreprise —
-    toutes les cartos partagent le MÊME ensemble : créé pour l'une, il existe
-    pour les autres."""
-    if modele is Role:
-        commun = _noms_existants(modele, None)
-        return {e.id: commun for e in cibles}
-    return {e.id: _noms_existants(modele, e.id) for e in cibles}
+    """{id de carto: noms déjà posés}. Un rôle ET un outil sont communs à
+    l'entreprise : toutes les cartos partagent le MÊME ensemble — créé pour
+    l'une, il existe pour les autres.
+
+    ⚠️ Conséquence sur l'écran, et elle est voulue : le statut « ajouté en
+    partie » ne peut plus se produire pour ces deux natures (une ligne manque
+    partout, ou nulle part). Il reste pour tout ce qui appartient à une carto.
+    """
+    commun = _noms_existants(modele, None)
+    return {e.id: commun for e in cibles}
 
 
 def _verifier_simple(type_, lignes, cibles):
@@ -965,8 +970,12 @@ def _importer_simple(type_, lignes, cibles):
                 obj.mission_generale = obj.mission_generale or (l.get("mission") or None)
                 on_role_name_saved(obj, l["nom"])
             else:
-                obj = Tool(name=l["nom"], entity_id=e.id, description=l.get("description") or None)
-                db.session.add(obj)
+                # ⚠️ Un outil est commun : créé UNE fois, quelle que soit la
+                # portée demandée. L'ancienne version en posait un exemplaire
+                # par carto visée — c'est ce qui fabriquait les douze « SAP ».
+                from Code.outils_communs import outil_par_nom
+                obj = outil_par_nom(l["nom"], entity_id=e.id,
+                                    description=l.get("description") or None)
             existants[e.id].add(_norm(l["nom"]))
             ajouts[e.id].append(l["nom"])
             crees += 1

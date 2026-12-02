@@ -2996,6 +2996,50 @@ body.dnd-active .task-conn-slot.task-conn-outgoing:not(.has-conn) {
     margin: 6px; font-size: 12.5px; color: #64748b;
 }
 
+/* ── Le catalogue est celui de l'ENTREPRISE ────────────────────────────────
+   Les outils sont communs (`Code/outils_communs.py`) : cette liste peut faire
+   plusieurs centaines de lignes sur une instance à vingt cartos. Deux groupes
+   — ce qui sert déjà ici, puis le reste — et une recherche au-delà du seuil.
+
+   ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.tool-pick` pose un
+   `display: flex`, qui l'emporte. Il se déclare donc à la main — c'est la
+   dixième fois que ce piège se présente dans cette application. */
+.tool-pick[hidden], .tool-pick-g[hidden] { display: none; }
+.tool-pick-q {
+    position: sticky;              /* le champ ne doit pas défiler avec la liste */
+    top: -6px;                     /* compense le padding du conteneur */
+    z-index: 1;
+    margin: -6px -6px 4px;
+    padding: 7px 10px;
+    border: 0;
+    border-bottom: 1px solid #e2e8f0;
+    border-radius: 9px 9px 0 0;
+    background: #fff;
+    font: inherit;
+    font-size: 13px;
+    color: #334155;
+}
+.tool-pick-q:focus { outline: none; background: #f8fafc; }
+.tool-pick-h {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px 3px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #64748b;
+}
+.tool-pick-h b {
+    font-size: 11px;
+    color: #475569;
+    background: #eef2f7;
+    border-radius: 999px;
+    padding: 1px 7px;
+}
+.tool-pick-g + .tool-pick-g { margin-top: 4px; border-top: 1px solid #eef2f7; }
+
 .tool-badge--file {
     background: #fff7ed;
     border-color: #fdba74;

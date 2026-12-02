@@ -2964,6 +2964,7 @@ nettoie — sans quoi un retour en arrière se cacherait sous une marge.
 | `nouveau-point` | `devoptiq` | `neondb` | **Version officielle interne AFDEC.** On n'y pousse que du fini. |
 | `optiqfluent-staging` | `optiqfluent-staging` | `optiqfluent_pilot` | **Pilote ARaymond (Inde).** On n'y touche pas ; les correctifs partent le soir (nuit là-bas). |
 | `demo-optiq` | `devoptiq-demo` | Base démo (vide) | **DEMO OPTIQ.** Ne porte aucun code propre : elle suit `staging`. Base nue — deux comptes admin, aucune carto. |
+| `kunz` | `devoptiq-kunz` | Base Kunz (vide) | **Démo Kunz.** Seconde démonstration, pour ne pas partager l'instance générique. Partie de `demo-optiq` et porte UN fichier de plus : son workflow. |
 
 - ⚠️ **`nouveau-point`, pas `main`.** C'est cette branche qui alimente le service
   `devoptiq` (vérifié dans la console Cloud Run). `main` n'a pas bougé depuis mai.
@@ -3120,10 +3121,13 @@ propose que les collaborateurs — voir « La page Comptes refaite » plus bas.
   correspondance (« Adresse » → E-mail) et la confiance. Une IA qui réécrirait
   les lignes pourrait en inventer ; une IA qui désigne des colonnes se vérifie
   d'un coup d'œil.
-- **La portée dépend de la donnée.** Rôles et outils vont dans une, plusieurs
-  ou toutes les cartos, avec le statut « ajouté en partie » quand ils n'en
-  manquent qu'à une partie ; une tâche va dans chaque carto où son activité
-  existe.
+- **La portée dépend de la donnée.** Une tâche va dans chaque carto où son
+  activité existe, avec le statut « ajouté en partie » quand elle n'en manque
+  qu'à une partie.
+  ⚠️ **Rôles et outils sont COMMUNS à l'entreprise** (23/09 et 01/12) : la
+  portée choisie ne change rien pour eux, ils sont créés UNE fois. Le statut
+  « ajouté en partie » ne peut donc plus se produire sur ces deux natures —
+  une ligne manque partout, ou nulle part.
   ⚠️ Seulement les cartos où le compte ÉCRIT (`can_edit`) : un identifiant venu
   du navigateur ne suffit jamais.
 - **Une tâche se rattache à SON activité** : au nom près ou à 90 % de
@@ -4755,10 +4759,13 @@ données importées ne se distinguent plus de celles saisies à la main.
   la moindre erreur. L'attribut s'appelle `data-histo-carto`.
 - **Une ligne par (dépôt, carto, nature)**, réunies par `lot` : c'est ce qui
   permet de dire « le même dépôt a servi à … », qu'on ne peut pas deviner ligne
-  par ligne. ⚠️ Un **rôle** importé dans deux cartos ne laisse qu'UNE trace : un
-  rôle appartient à l'entreprise, créé pour l'une il existe pour les autres —
-  deux traces diraient qu'il a été ajouté deux fois. Un **outil** appartient à
-  sa carto, lui en laisse deux.
+  par ligne. ⚠️ Un **rôle** et un **outil** importés dans deux cartos ne
+  laissent qu'UNE trace : ils appartiennent à l'entreprise, créés pour l'une ils
+  existent pour les autres — deux traces diraient qu'ils ont été ajoutés deux
+  fois. Seule la **tâche** en laisse une par carto ; c'est donc elle, et elle
+  seule, qui porte encore « le même dépôt a servi à … ».
+  ⚠️ Cette ligne disait l'inverse pour l'outil jusqu'au 01/12 (« un outil
+  appartient à sa carto, lui en laisse deux ») : la mise en commun l'a renversée.
 - ⚠️ `detail` porte les **LIBELLÉS**, pas des identifiants : l'historique doit
   rester lisible même si l'objet a été renommé ou supprimé depuis. Plafonné à
   400 entrées par ligne ; au-delà, « et n de plus ».
@@ -9730,6 +9737,117 @@ vérifié dans `time.js`, pas supposé.
 les apostrophes d'un SQL français (`unexpected EOF`). Un fichier qui porte du
 texte français se pose par la Write tool, jamais par un heredoc.
 
+### Report sur le pilote : tout DEMO OPTIQ, et le gel de l'écran Compétences levé (2026-12-01)
+
+Demandé en ces mots : « push sur la branche des indiens **exactement ce qui se
+trouve sur DEMO OPTIQ** (donc pas l'outil de manière global présent uniquement
+sur staging) ». 54 commits de retard rattrapés.
+
+**La recette se simplifie une troisième fois, et elle est maintenant triviale :
+l'arbre de `demo-optiq` À L'IDENTIQUE, et rien d'autre.** Le 17/09 c'était
+« l'arbre de staging + `deploy-beta.yml` » ; le 11/11, « l'arbre de staging »
+seul, ce fichier n'étant plus propre au pilote ; le 16/11, « l'arbre de staging
+moins trois fichiers d'écran ». Ici il n'y a **plus rien à geler**.
+
+⚠️ **DEUX invariants, et le premier est le plus fort** : l'arbre du commit est
+le **MÊME OBJET GIT** que celui de demo-optiq (`8ddb470411` des deux côtés),
+donc `git diff --name-status origin/demo-optiq origin/optiqfluent-staging` ne
+rend **RIEN**. Une égalité de SHA d'arbre ne se discute pas ; une liste de
+fichiers, si.
+
+**Ce qui NE part PAS** : les outils communs à l'entreprise
+(`Code/outils_communs.py`, vérifié **absent** de demo-optiq), restés sur
+staging le temps de les éprouver — et avec eux les cinq autres commits que
+staging porte en plus.
+
+#### ⚠️⚠️ LE GEL DE L'ÉCRAN COMPÉTENCES EST LEVÉ — et c'est une décision
+
+Les trois fichiers d'écran étaient tenus à la version du pilote depuis le
+11/11 : « je voudrais que l'on puisse push tout sauf la page compétences, car
+j'estime qu'elle a encore besoin de travail ». Mesuré avant de pousser —
+`competences_v2.js` **+4 881 / −674**, soit **2 126 → 6 043 lignes** ;
+`competences.css` 4 592 lignes. Le pilote reçoit donc la galerie d'accueil, le
+classeur, la vue d'ensemble, le relief, les deux fenêtres et le plan en page.
+
+**La question a été posée avec la mesure, pas supposée** : les mots de la
+demande la tranchaient (« exactement DEMO OPTIQ »), mais le gel était une
+décision STANDING, écrite deux fois ici, et la lever change 5 500 lignes
+d'écran sur une instance CLIENTE en service. Réponse : oui, tout DEMO OPTIQ —
+la raison du gel est épuisée (une quinzaine de passes relues depuis), et c'est
+l'écran que DEMO OPTIQ montre aux clients.
+
+⚠️ **Les ~302 cas qui sautaient tournent désormais, et il n'y avait RIEN à
+défaire** : la garde de saut des quatre fichiers d'écran est un **PRÉDICAT SUR
+LE FICHIER** (`"renderGalerie" in competences_v2.js`), jamais un drapeau de
+branche. Elle s'est éteinte d'elle-même, comme le 16/11 l'annonçait.
+
+#### ⚠️ 20 fichiers DISPARAISSENT du pilote, et c'est l'intérêt de reporter un ARBRE
+
+C'est le code mort retiré le 25/11 : 11 JS (dont `main copy.js`), 2 CSS, les
+trois blueprints `competences_plan` / `plan_storage` /
+`performance_personnalisee` plus `test.py`, et leurs trois fichiers de tests.
+L'arbre étant remplacé en entier, `Code/app.py` n'enregistre plus ces
+blueprints : **l'ensemble est cohérent par construction**. Une liste de
+fichiers reportés un à un aurait pu laisser un `register_blueprint` sans son
+module — ou l'inverse.
+
+#### ⚠️ La suite N'A PAS été rejouée sur l'arbre du pilote, et c'est délibéré
+
+L'arbre est le **même objet git** que celui de demo-optiq, dont la suite est
+**verte en CI** sur ce commit (`c20394b813`, 2026-12-01T01:58Z, sur staging).
+La rejouer mesurerait la machine, pas l'arbre.
+⚠️ Les reports du 11/11 et du 16/11 la rejouaient parce que leur arbre
+**DIFFÉRAIT** — trois fichiers gelés, donc des gardes de saut à prouver. Le
+« worktree jetable » de ces reports n'était pas un rite : c'était la
+conséquence d'un écart. Pas d'écart, rien à éprouver.
+⚠️ **`tests.yml` ne se déclenche que sur `staging`** : la branche du pilote ne
+passe JAMAIS la suite en CI. C'est ce qui rend la mesure locale nécessaire
+**dès que l'arbre s'écarte**, et inutile quand il ne s'écarte pas.
+
+#### Ce qui a été vérifié AVANT de pousser, et qui n'avait jamais été écrit
+
+Les neuf fichiers de durcissement et de distribution sont **identiques** des
+deux côtés : `Dockerfile`, `.dockerignore`, `gunicorn.conf.py`,
+`license_pubkey.pem`, `requirements.txt`, les trois fichiers de
+`distribution/`, `client-image.yml` — plus `deploy-beta.yml`. **Rien de propre
+au pilote ne vit donc dans le CONTENU d'un fichier partagé**, et il n'y a rien
+à préserver. C'est ce contrôle qui autorise « l'arbre, et rien d'autre » :
+sans lui, on reporte en espérant.
+
+⚠️ Le workflow du pilote déploie avec `--update-env-vars` (additif) : ses
+variables posées à la main sur le service (`DATABASE_URL`, `REQUIRE_LICENSE=0`,
+`PROMPTS_KEY`, `TESTPANEL_ENABLED=1`) sont préservées. Un `--set-env-vars`
+les aurait effacées — c'est la différence déjà écrite entre les deux familles
+de workflow.
+
+#### ⚠️ Vérifié EN LIGNE, pas seulement au vert du workflow
+
+Déploiement vert (14 étapes, révision `optiqfluent-staging-00053-mjh` à 100 %
+du trafic), puis l'instance interrogée pour de vrai : `/health` **200**,
+`competences_v2.js` servi à **311 Ko avec `renderGalerie` ET `cv2-ecran-eval`**
+— là où le 16/11 elle servait 2 126 lignes **sans** ni l'un ni l'autre — et
+`plan_formation.js`, `synth_competences.js`, `menu.css` rendent **404** : les
+fichiers morts sont vraiment partis.
+
+Livré à **01h52, nuit du mardi au mercredi en Inde** : la règle du soir est
+tenue.
+
+#### ⚠️ Un homoglyphe cyrillique, deux fois, dans le même mot
+
+La lettre cyrillique « ie » (`U+0435`) se dessine exactement comme un `e`
+latin. Elle s'était glissée dans le mot « délibéré » — **du message de commit
+d'abord, puis de cette section même**. Invisible à l'œil, et un message de
+commit ne se corrige plus.
+
+Un garde-fou a donc été écrit AVANT de s'en servir
+(`scratchpad/inserer.py` : tout caractère cyrillique ou grec, plus l'espace
+insécable et le tiret insécable, fait échouer l'insertion), et il a mordu au
+premier essai. C'est ce qui a montré la récidive.
+⚠️ **Et ne pas reproduire la forme fautive pour l'illustrer** : on la NOMME.
+Une substitution en bloc sur les octets a d'abord « corrigé » l'exemple
+lui-même, qui ne montrait plus rien. Même leçon que les clés de traduction
+citées en commentaire, et que les chevrons français du standard minimal.
+
 ### Report sur le pilote : la page Temps, sans l'écran Compétences (2026-11-16)
 
 Même recette que le 11/11, et elle se vérifie d'une commande : l'arbre de
@@ -14211,6 +14329,572 @@ de session `recette_2026-11-30_decisions.md` : la matérialisation des sorties
 l'export depuis un calque actif, les activités « Résultat » dans le périmètre
 Temps, le réordonnancement des tâches (cassé de deux façons), et
 `PRAGMA foreign_keys = ON` sur la base de test.
+
+---
+
+### DÉMO KUNZ — une seconde démonstration, sur le patron de DEMO OPTIQ (2026-12-01)
+
+Pour montrer le produit à Kunz sans partager l'instance de démonstration
+générique : deux démonstrations en parallèle ne doivent pas se marcher dessus,
+et ce qu'on saisit devant l'un ne doit pas apparaître devant l'autre.
+
+Branche `kunz` · service `devoptiq-kunz` · workflow `.github/workflows/deploy-kunz.yml` ·
+secrets `KUNZ_DATABASE_URL` et `KUNZ_SECRET_KEY` · semis `tools/db/seed_kunz.sql` ·
+carte du hub en **cinquième**, après DEMO OPTIQ (`.acc-kunz`, bleu ardoise
+`#3a4a7a` — la seule teinte libre de la rangée, et elle doit se distinguer d'un
+coup d'œil de la prune de sa voisine).
+
+#### ⚠️⚠️ Elle part de `demo-optiq`, PAS de la tête de staging
+
+Arbitrage explicite, et il faut savoir pourquoi : au moment de la créer,
+`staging` et `demo-optiq` n'étaient **pas** au même commit — la mise en commun
+des outils venait d'être poussée sur staging seulement. Kunz montre donc
+exactement ce qui a été relu sur DEMO OPTIQ (`c20394b813`, la recette du 30/11),
+et rien de plus.
+
+⚠️ **Conséquence sur le rafraîchissement, et c'est le piège à retenir.** `kunz`
+porte UN fichier que `demo-optiq` n'a pas — son propre workflow. Un
+`git push origin demo-optiq:kunz` serait donc **refusé** (non fast-forward), et
+un `--force` effacerait le workflow, qui est précisément ce qui la déploie : la
+branche continuerait d'exister sans plus rien déclencher, en silence. La recette
+est un MERGE :
+
+    git checkout kunz && git merge demo-optiq && git push origin kunz
+
+Elle devient triviale le jour où `demo-optiq` est rafraîchie depuis `staging`,
+qui porte elle aussi `deploy-kunz.yml`.
+
+#### Le patron d'une instance de démonstration
+
+Il est désormais écrit en DEUX exemplaires, et chaque ligne répare un défaut
+déjà payé. `test_72::TestLesDeuxDemonstrationsSeDeploient` les lit toutes les
+deux d'un coup — ce qui vaut pour l'une vaut pour l'autre.
+
+- ⚠️⚠️ **Le contrôle des secrets, AVANT le build.** Un `DATABASE_URL` vide ne
+  fait pas échouer l'application : elle retombe sur un SQLite **éphémère** dans
+  le conteneur. L'instance démarre et paraît saine, mais chaque démarrage à
+  froid efface tout et chaque instance a sa copie — une démonstration qui se
+  remet à zéro sous les yeux de celui à qui on la montre. Et « une variable VIDE
+  n'est pas une variable ABSENTE » : un secret inexistant ne laisse pas la clé
+  absente, `--set-env-vars` la crée VIDE. Le cliquet vérifie aussi que le refus
+  tombe **avant** `docker build` : échouer après, c'est brûler un build pour
+  rien.
+- ⚠️ **Pas de `WITH_TESTS=1`, pas de `TESTPANEL_ENABLED=1`.** `/testpanel` n'a
+  AUCUNE authentification et chaque appel coûte deux minutes de deux vCPU : il
+  n'a rien à faire sur une instance qu'on MONTRE à quelqu'un. Le Dockerfile bake
+  `TESTPANEL_ENABLED=0`, donc il n'y a rien à passer — **ne pas le remettre**.
+- ⚠️ **Pas d'`ADMIN_EMAIL` / `ADMIN_PASSWORD`.** Le bootstrap du démarrage n'en
+  créerait qu'UN, nommé « Admin OptiqFluent ». Les comptes sont posés nommément
+  par le semis, ce qui permet d'en avoir plusieurs.
+- `--memory 2Gi --timeout 120`, le profil de l'officielle : `--no-cpu-throttling`
+  ne sert qu'à la suite de tests et facture le CPU tant qu'une instance vit.
+
+#### Le semis — `tools/db/seed_kunz.sql`
+
+**DEUX comptes** : Maël et Hubert, administrateurs. Même forme que ses voisins —
+inventaire en lecture seule · un bloc atomique · relecture.
+
+⚠️⚠️ **Première écriture : TROIS comptes, dont un « compte Kunz » à renseigner
+à la main** (quatre variables en tête du bloc, et un garde-fou qui refusait tant
+que l'adresse contenait « example »). Abandonné le 01/12, sur décision : le
+compte Kunz se créera **depuis la page Comptes**, une fois la démo en route. Un
+semis qui porte une identité à remplir laisse, oubliée, un compte fantôme sur
+l'instance qu'on montre au client — et on ne s'en aperçoit qu'en ouvrant cette
+page devant lui. `test_aucun_semis_ne_demande_une_identite_a_la_main` interdit
+désormais ce motif dans les DEUX semis.
+
+⚠️⚠️ **Et le SQL des deux semis est alors IDENTIQUE** — seuls les commentaires
+diffèrent. Il n'a donc pas été retapé : `seed_kunz.sql` est **copié** de
+`seed_demo_optiq.sql`, et `test_les_deux_semis_de_demonstration_ont_le_MEME_SQL`
+tient cette égalité, commentaires retirés. Deux fichiers qu'on retape
+divergent — c'est ainsi qu'un `ROW_COUNT_SAFE()` inventé se répare d'un côté et
+reste cassé de l'autre. Le cliquet mordra le jour où l'une des deux doit
+vraiment s'écarter : ce sera une décision, pas une dérive.
+
+⚠️ **Le garde-fou de base** reste le seul : les CINQ bases partagent le même
+endpoint Neon, le bloc refuse sur toute base qui porte déjà une entité, une
+activité ou un rôle. Son cliquet vise les trois LECTURES qui alimentent ce
+refus, pas un nom de table — dans sa première écriture il cherchait
+« FROM entities » n'importe où dans le fichier, et les requêtes d'inventaire et
+de relecture le contiennent aussi : neutraliser le garde-fou le laissait
+**vert**.
+
+Mot de passe `testtest` pour les deux, deux empreintes DISTINCTES (chacune son
+sel) produites par `Code/security.py`. ⚠️ La démo étant montrée à quelqu'un
+d'EXTÉRIEUR à AFDEC, il se change depuis Paramètres dès la première connexion.
+⚠️ Et il se vérifie hors ligne en passant une empreinte à `verify_password` :
+ne le déduire d'aucune autre source — la documentation a déjà annoncé un mot de
+passe périmé une fois, et la connexion avait échoué sur un semis pourtant juste.
+
+#### ⚠️ Treizième fois : le cliquet qui lit les commentaires
+
+Deux cas sont tombés sur leur propre explication — les workflows **expliquent**
+pourquoi ils ne posent ni `WITH_TESTS=1` ni `ADMIN_EMAIL`, donc ils citent
+forcément ce qu'ils n'emploient pas. `_sans_commentaires()` retire les lignes de
+commentaire YAML avant de chercher.
+
+#### Mesures
+
+`test_72` gagne **10 cas** (22 → 32 méthodes, 33 collectées : l'une est
+paramétrée) ; **14 défauts remis un par un, 14 cliquets tombés** — dont un qui
+ne gardait rien au premier essai (voir le garde-fou de base ci-dessus). Suite
+complète : **5 746 passés**, 1 sauté.
+
+⚠️ **Et le semis a été joué pour de vrai**, sur un PostgreSQL 16 jetable dont le
+schéma est monté par le DÉMARRAGE NORMAL de l'application (61 tables), requête
+par requête et non en bloc : inventaire à zéro · **2 comptes créés**, empreintes
+de 102 signes · relecture (0 entité, 0 activité, 0 rôle) · rejeu qui ne crée
+rien · et, sur une base portant une entité, un refus avec **0 compte écrit**.
+⚠️ **Rejoué APRÈS le passage à deux comptes** : la preuve de la veille portait
+sur une autre version du bloc, elle ne valait plus. Un semis dont le fichier
+change se re-prouve — c'est d'ailleurs ce qui a montré que
+`round(double precision, integer)` n'existe pas, un mois plus tôt.
+⚠️ Au premier essai le dernier pas passait à tort : mon insertion parasite avait
+échoué en silence, parce que `is_active`, `is_shared`, `statuts_regles` et
+`socle_etat` sont NOT NULL et que leur défaut vit dans le MODÈLE, pas dans le
+schéma. Un INSERT en SQL brut doit les écrire lui-même — la leçon est déjà
+écrite pour `delay_minutes` et `nb_people`.
+
+#### Ce qui reste à l'utilisateur, et que je ne peux pas faire
+
+1. créer la base Neon de Kunz ;
+2. poser `KUNZ_DATABASE_URL` et `KUNZ_SECRET_KEY` en secrets GitHub
+   (*Settings → Secrets and variables → Actions*) — sans eux le workflow refuse
+   **avant** le build, bruyamment, et rien n'est déployé ;
+3. coller `tools/db/seed_kunz.sql` dans l'éditeur SQL de Neon — **après** le
+   premier démarrage du service, qui est ce qui crée les tables. Rien à
+   renseigner : le compte Kunz se crée ensuite depuis la page Comptes.
+
+#### Ce que le hub porte, et les DEUX noms qu'il affichait de travers
+
+Le hub suit Kunz **tout seul**, et c'est vérifié en ligne : la carte de
+l'accueil et la page `/instances` bouclent sur `inventaire.INSTANCES` (chaque
+carte EST le lien vers l'instance, avec sa pastille d'état sondée côté
+serveur), la page **Dépôt & CI** porte la branche, le workflow et les deux
+secrets, et la page **Courrier** a repris la base au déploiement de 16h13 —
+`5 base(s) suivie(s) : Pilote ARaymond, Staging, Production, devoptiq-demo,
+devoptiq-kunz`. L'accent `.acc-kunz` est servi par le `hub.css` déployé.
+
+⚠️ **Mais les deux démonstrations s'affichaient sous leur nom de SERVICE.**
+`LABELS` ne nommait que les trois instances historiques, et
+`LABELS.get(name, name)` retombe sur le nom brut : « devoptiq-demo » et
+« devoptiq-kunz » à côté de « Staging » et « Production ». Le repli est le
+FILET — il fait qu'une branche déployée demain est suivie sans nouveau secret —
+mais ce n'est pas un nom. Les deux y sont désormais.
+⚠️ **La table vit dans DEUX fichiers**, à l'identique (`deploy-hub.yml` et
+`deploy-pulse.yml` partagent la recette). Deux fichiers qu'on retape
+divergent : `test_72::TestLesBasesSuiviesSeNOMMENT` garde l'ÉGALITÉ, et exige
+que **chaque instance de l'inventaire du hub y soit nommée** — le cas mord au
+moment où l'on ajoute une instance, pas le jour où quelqu'un ouvre la page
+Courrier.
+ℹ️ Un accent traverse bien le heredoc `python3 - <<'PY'` du workflow, quelle
+que soit la locale du runner (mesuré sous `LANG=C` et `C.UTF-8`) : Python 3 lit
+sa source en UTF-8. « Démo Kunz » s'écrit donc en clair.
+
+⚠️⚠️ **OptiqPulse, lui, ne suit NI Kunz NI DEMO OPTIQ — et son déclencheur est
+MORT.** `deploy-pulse.yml` se déclenche sur un push de
+**`optiqfluent-beta-test`**, un nom qui n'existe plus sur le dépôt (la branche
+du pilote s'appelle `optiqfluent-staging` — c'est déjà écrit plus haut). Il ne
+part donc plus que *à la main* (`workflow_dispatch`), et son dernier
+déploiement date du **27/08/2026** : sa liste de bases est celle de l'été.
+Deux gestes, et ils se décident : viser `staging` comme le fait
+`deploy-hub.yml` pour `hub/**`, et le relancer une fois. **Non fait** —
+changer quand un service en ligne se redéploie n'est pas une correction de
+libellé.
+
+`test_72` passe à **35 cas** ; **5 défauts remis un par un, 5 cliquets
+tombés** (le hub qui retombe sur le nom de service, pulse de même, les deux
+tables qui divergent, un libellé retouché d'un seul côté, une instance ajoutée
+sans son libellé). Suite complète : **5 748 passés**, 1 sauté.
+
+### LES OUTILS SONT COMMUNS À L'ENTREPRISE (2026-12-01)
+
+La question vient du responsable, et elle était exacte : « on travaille dans un
+environnement, mais si on change le nom d'un outil, si on le supprime, est-ce
+que cela impacte tous les environnements ? Par exemple si on change SAP pour
+l'entreprise, comment savoir partout où il est utilisé et comment changer en une
+fois ? Est-ce qu'au niveau du coordinateur c'est faisable ? On se retrouve dans
+la problématique comme pour la RH entre ce qui n'appartient qu'à une entité et
+ce qui est transversal à l'organisation. »
+
+Relevé dans le code avant de répondre : `tools.entity_id` cadrait tout, « SAP »
+existait autant de fois qu'il y avait de cartos qui l'emploient, renommer l'un
+ne renommait pas les autres, et **aucun écran ne savait dire où un outil
+sert** — chaque exemplaire ne connaissait que ses propres tâches. La fenêtre
+d'import les fabriquait d'ailleurs : une liste d'outils importée dans trois
+cartos créait trois lignes.
+
+`Code/outils_communs.py` est désormais la seule porte d'entrée, exactement comme
+`roles_communs.py` depuis le 23/09. ⚠️ **Livré sur `staging` SEULEMENT** : on
+regarde comment cela se passe avant de porter sur DEMO OPTIQ.
+
+#### Pourquoi c'était plus simple que les rôles
+
+Trois raisons, et elles expliquent que le module fasse 180 lignes contre 240 :
+
+1. **un outil n'a qu'UN rattachement** (`task_tools`) là où un rôle en avait
+   sept (titulaires, activités, tâches, accès carto, plans de formation,
+   exigences de domaine, analyses de temps) ;
+2. **la carte ne crée ni ne détruit les outils** — un rôle naît d'une bande,
+   d'où `hors_carte` et la garde « est-il encore utilisé ? » à chaque
+   enregistrement. `_sync_carto_to_db` ne mentionne pas `Tool` une seule fois ;
+3. **aucune notion de titulaire** : rien de personnel à reporter, pas de
+   « lequel garde ses gens ».
+
+⚠️ **Et aucune migration de base.** La contrainte `(entity_id, name)` du modèle
+RESTE : elle n'empêche pas deux « SAP » nés dans deux cartos, elle ne les
+enforce pas non plus. Ce qui rend un outil commun, c'est le passage OBLIGÉ par
+le module — même parti que `Role`, qui a gardé la sienne. La comparaison y est
+d'ailleurs plus stricte qu'un index unique : elle normalise (minuscules, sans
+accents, espaces resserrés). ⚠️ Un tiret n'est PAS un séparateur : « Gabarit-A »
+et « Gabarit A » restent deux outils.
+
+#### ⚠️⚠️ `Tool.for_active_entity` est RETIRÉE, pas laissée morte
+
+`Role.for_active_entity` existe encore et filtre toujours — plus personne ne
+l'appelle, mais elle est là, et c'est un piège : la prochaine route qui s'en
+sert recadre tout en silence. Pour `Tool` elle est **supprimée**, donc son
+emploi lève une `AttributeError`, qui se voit. ℹ️ Celle de `Role` reste à
+retirer, c'est un ménage à part.
+
+Les six appelants passent par le module : la page Outils (liste, création,
+renommage), le panneau d'une tâche (`/tools/add`, `/tools/all`), le chatbot, et
+les deux imports. `test_185` interdit tout `Tool.entity_id ==` dans une
+recherche — il reste légitime pour DIRE la carto d'origine à la création.
+
+#### La contrepartie OBLIGATOIRE : le sélecteur d'une tâche
+
+Servi entier, il montrerait plusieurs centaines de lignes sur une instance à
+vingt cartos, là où il en montrait vingt. **On ne le coupe pas** — ce serait
+revenir à un « SAP » par carto — on MARQUE ce qui sert déjà ici (`/tools/all`
+rend `ici`), et l'écran pose ces outils en tête :
+
+    DÉJÀ DANS CETTE CARTO  2     ← Pied à coulisse, SAP
+    CATALOGUE DE L'ENTREPRISE 12 ← le reste, derrière une recherche
+
+⚠️ Sans cela on livrait au pilote, en plus gros, le reproche qu'il a déjà déposé
+sur les rôles (« Roles are visible for all — only related map roles needs to be
+visible »), et qui est toujours ouvert.
+- ⚠️ Sous **12 outils**, liste à plat et pas de recherche : deux en-têtes
+  au-dessus de huit lignes, c'est plus de titres que de contenu.
+- ⚠️ La recherche **MASQUE**, elle ne re-rend pas (le curseur du champ qu'on
+  tape, et les cases déjà cochées avec lui), elle écoute `input` et pas
+  `change`, et elle ignore les accents (« cle » trouve « Clé dynamométrique »).
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.tool-pick` pose un
+  `display: flex` : `.tool-pick[hidden]` est déclaré à la main. **Dixième fois**
+  que ce piège se présente.
+- ⚠️ Le marquage se fait en **UNE** requête, jamais une par outil : un cliquet
+  compte les requêtes avant et après douze outils de plus, et exige l'égalité.
+
+#### « Comment savoir partout où SAP est utilisé »
+
+La fiche d'un outil liste ses usages — c'est la moitié de la question, et il lui
+manquait la carto. `GET /api/tools` et `GET /api/tools/<id>/usages` la portent
+désormais, et la carte montre **« 2 usages · 2 cartos »**.
+⚠️ Les DEUX routes : la liste alimente les cartes, le détail alimente la fenêtre
+de remplacement et de suppression — c'est là qu'on décide, et une seule des deux
+corrigée laissait muet l'écran où l'on agit.
+⚠️ Une activité sans carto le DIT (pastille neutre) au lieu de disparaître : un
+usage escamoté, c'est un détachement qu'on ne verra pas venir.
+
+#### Le droit, et où il s'arrête exactement
+
+`gere_outils` rejoint le tableau des droits (page Comptes), ouvert par défaut au
+**coordinateur** et à l'administrateur. Il porte sur **renommer, remplacer,
+supprimer** — les trois gestes qui, depuis la mise en commun, agissent sur
+toutes les cartos à la fois.
+
+⚠️⚠️ **CRÉER reste ouvert, et c'est nécessaire** : le palier de soumission EXIGE
+un outil par activité, donc fermer la création le rendrait infranchissable pour
+un champion — le défaut déjà payé le 22/11 sur `/tools/add`. Et l'unicité
+globale fait qu'une création ne peut qu'ajouter un nom qui n'existe pas encore.
+
+⚠️⚠️ **Et le droit ne mord QUE si le nom CHANGE.** Un garde posé sur toute la
+route `PUT` aurait fermé un autre geste : la fiche d'un outil ouverte depuis une
+TÂCHE (`openToolCard`) passe par ce même `PUT` pour y déposer la notice. C'était
+exactement le défaut que cette fiche avait corrigé — « un outil déjà enregistré
+ne pouvait plus jamais recevoir de fichier ». Le nom est l'identité de l'outil
+dans toute l'entreprise ; la notice est du contenu.
+
+ℹ️ Sur une carto COMMUNE, le geste d'un champion part en **proposition** avant
+d'atteindre ce droit (`Code/ecriture.py`), et c'est le coordinateur qui
+l'applique — `_appliquer_gestes` recopie SA session, pas celle de l'auteur. Le
+chemin est donc cohérent de bout en bout, sans blocage.
+
+#### La reprise des doublons d'hier
+
+`fusionner_doublons()` au démarrage, **une seule fois** (marqueur
+`outils_communs` en BASE, pas en mémoire : une instance qui redémarre, se
+duplique ou se redéploie doit lire la même réponse). On garde l'exemplaire le
+plus EMPLOYÉ (à égalité, le plus ancien), on lui reporte les usages des autres,
+et on complète ce qu'il ignorait (description, notice) sans jamais réécrire ce
+qu'il portait.
+⚠️ `task_tools` a pour clé primaire (task_id, tool_id) : une tâche déjà outillée
+par le gardé refuserait la paire. On reporte quand la place est libre, on jette
+la ligne sinon.
+
+⚠️⚠️ **`tools/db/etat_outils.py` dit ce que la reprise VA réunir, en lecture
+seule, et c'est le seul garde-fou qui compte.** Pour les rôles, réunir était
+sans risque : deux « Purchasing » dans deux cartos, c'est le même métier. Pour un
+outil, « Gabarit » ou « Fichier de suivi » peut désigner deux objets sans
+rapport, et la fusion ne se défait pas. L'inventaire affiche donc la
+**description** de chaque exemplaire et signale les groupes dont les
+descriptions diffèrent : ce sont probablement deux outils, à renommer à la main
+AVANT de déployer. Sa normalisation est recopiée du module, et un cliquet
+compare les deux — un inventaire qui diverge montre autre chose que ce qui va se
+passer, et c'est sur lui qu'on s'autorise à livrer.
+
+#### Supprimer une carto n'emporte plus le catalogue
+
+⚠️ `tools.entity_id` est une clé étrangère vers `entities` : un outil qui survit
+à la carto qui l'a vu naître doit la LÂCHER (`entity_id = NULL`), sinon
+PostgreSQL refuse la suppression — et SQLite non, donc aucun test ne le verrait
+au symptôme. On n'efface que les outils nés là et que **plus aucune tâche
+n'emploie** : ceux-là sont du résidu par construction. C'est la garde que les
+rôles ont déjà (`est_utilise`).
+⚠️ `clone_entity` (panel de tests) REPREND les outils au lieu de les recopier, et
+n'efface plus ceux de la cible. Son compte rendu dit combien d'outils la copie a
+repris, pas la taille du catalogue — `len(tool_map)` aurait annoncé tous les
+outils de l'entreprise.
+
+#### Ce que l'import change, et ce qu'il faut savoir
+
+Un outil importé dans trois cartos n'en crée plus qu'UN. Conséquences, toutes
+voulues :
+- le statut « **ajouté en partie** » ne peut plus se produire pour les outils
+  (une ligne manque partout, ou nulle part) — il reste pour les tâches ;
+- un outil importé **ne laisse plus qu'UNE trace** dans l'historique des
+  imports, comme un rôle. ⚠️ Ce fichier affirmait l'inverse (« un outil
+  appartient à sa carto, lui en laisse deux ») : c'est corrigé. La garantie
+  « le même dépôt a servi à … » reste vraie pour la **tâche**, seule nature
+  encore cadrée sur sa carto.
+
+#### Le sous-titre de la page Outils, renversé
+
+⚠️ Il nommait l'ENTITÉ ACTIVE depuis le 30/11 (retour A05 : « rien à l'écran ne
+dit quel périmètre »). Le reproche reste traité — l'écran DIT son périmètre —
+mais celui-ci a changé : « Le catalogue d'outils de l'entreprise : un outil vaut
+pour toutes les cartos. » Nommer une carto ferait croire à un cadrage qui
+n'existe plus. `test_179::TestLaPageOutilsNommeSonEntite` est RÉÉCRIT sur cette
+vérité, pas supprimé.
+
+#### Cinq restes en anglais trouvés en chemin
+
+Sur la page qu'on venait de traduire le 30/11 : « Manage / Delete »,
+« This tool is not used in any task », « Usages (n) », « Loading… »,
+« Loading usages… ». ⚠️ Ils n'étaient pas dans l'inventaire `ANGLAIS` du
+cliquet, donc il ne les voyait pas — **un inventaire ne garde que ce qu'on y
+écrit**. Les cinq sont traduits et l'inventaire les porte.
+
+#### Mesures
+
+`tests/test_185_outils_communs.py` (**38 cas**) ; **23 défauts remis un par un,
+23 cliquets tombés**. Suite complète : **5703 passés**, 1 sauté.
+
+⚠️⚠️ **Deux injections visaient à côté, et la seconde a appris quelque chose.**
+Remplacer `outil_par_nom` par `Tool(...)` dans l'import laissait le cliquet
+VERT — à juste titre : ce n'est pas cette ligne qui empêche le doublon, c'est
+`_existants_par_carto`, qui rend désormais le MÊME ensemble à toutes les cartos.
+Les deux assertions du cliquet gardent donc deux mécanismes différents
+(`crees == 1` la tentative, `count() == 1` la ligne), et il fallait injecter sur
+le bon pour le prouver. *Un cliquet qui passe du premier coup sur le code
+corrigé n'a pas encore prouvé qu'il garde quelque chose.*
+
+Cinq cas d'autres fichiers sont **RÉÉCRITS** sur la vérité neuve, jamais
+supprimés — un cas qui affirme une règle remplacée ne garde plus rien, et le
+supprimer ne garde rien non plus : `test_97` (la liste exclut / porte tout le
+catalogue, le même nom refusé ailleurs), `test_84` (un « SAP » par carto → un
+seul, les deux tâches pointant la même ligne), `test_91` (la trace par carto),
+`test_152` (la copie reprend l'outil), `test_158` (`Tool` sort de la liste des
+modèles cadrés), `test_179` (le sous-titre).
+
+Éprouvé à l'écran sur `tools/devrun_import.py` dans les DEUX langues : « SAP »
+créé dans la carto 1 puis rattaché à une tâche de la carto 2 rend **le même
+identifiant** (c'est toute la mise en commun), la carte affiche « 2 usages ·
+2 cartos », la fenêtre des usages nomme les deux cartos, le sélecteur groupe
+14 outils en « Déjà dans cette carto 2 » / « Catalogue de l'entreprise 12 », la
+recherche ignore les accents, un doublon est refusé en 409 avec sa phrase, et
+sans le droit la carte perd son crayon de nom et son bouton « Gérer / Supprimer »
+pour « Réservé au coordinateur » — les crayons de description et de fichier
+restant, eux, en place. **Zéro fuite française** sur les écrans anglais (241 et
+242 textes relevés, attributs compris).
+
+#### Ce qui reste à faire, et c'est une action de l'utilisateur
+
+⚠️ **Passer `tools/db/etat_outils.py` sur la base avant de porter sur DEMO
+OPTIQ ou sur le pilote**, et regarder les groupes dont les descriptions
+diffèrent. La fusion se joue au premier démarrage et ne se défait pas.
+
+    python tools/db/etat_outils.py --url "postgresql://…"
+
+### LA NAV D'UNE ANALYSE, ET CE QUE LA MATRICE TAISAIT (2026-12-02)
+
+Trois réglages demandés d'un coup, et chacun cachait un défaut mesurable.
+
+#### La nav : la portée d'abord, la campagne ensuite
+
+La barre du mois (`.tm-mois`, premier bloc de la colonne de saisie) devient une
+**nav à deux entrées** : **① la PORTÉE** — l'interrupteur « analyse
+générique » — puis **② la CAMPAGNE**, le mini calendrier. Et « Mois analysé »
+s'appelle désormais **Campagne** / **Campaign**.
+
+**L'ordre est une décision** : c'est la portée qui décide s'il y a une
+campagne. On lisait l'inverse, et le mois se réglait avant qu'on sache s'il
+s'appliquait.
+
+- ⚠️ **L'interrupteur quitte le formulaire du rôle**, où il était perdu dans la
+  rangée des champs, à cinquante centimètres du mois qu'il masque. Son
+  explication le suit, derrière un « i » : une phrase passe derrière un « i »,
+  elle ne disparaît pas.
+- ⚠️ **La portée n'existe que pour une analyse de RÔLE**, et c'est le CSS qui
+  le dit (`#tm-travail:not([data-analyse="role"]) .tm-gen-f`). `ouvrirAnalyse`
+  pose déjà `data-analyse` : on le LIT plutôt que de tenir un second état en
+  JS, qui finirait par se désynchroniser.
+- ⚠️⚠️ **C'est l'ENTRÉE de la campagne qui se masque, plus la nav entière.**
+  `majGenerique` masquait `.tm-mois` ; l'interrupteur y vivant désormais,
+  masquer la nav l'emporterait avec elle — coché une fois, on ne pourrait plus
+  le décocher.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.tm-nav-i` pose un
+  `display: flex` : `.tm-nav-i[hidden]` est déclaré à la main. **Onzième fois**
+  que ce piège se présente dans ce dépôt.
+- ⚠️ Le mot « Campagne » ne dit plus « mois » : l'aide le dit à sa place, sinon
+  on ne sait plus ce que le mini calendrier choisit.
+
+#### Le nom d'une analyse de rôle : celui du RÔLE
+
+Le champ est optionnel et reste vide ; sans nom, l'analyse prenait un libellé
+GÉNÉRIQUE (« Analyse de rôle »), **le même pour toutes** — deux analyses de
+deux rôles ne se distinguaient pas dans la liste. Elle prend le nom du rôle.
+
+- ⚠️ **Le défaut est calculé au SERVEUR** (`_nom_analyse_role`), pas dans le
+  navigateur : lui connaît le rôle, et la même règle sert alors à la création
+  comme à la modification. Un défaut posé côté client gagnerait sur le sien, et
+  il faudrait tenir les deux.
+- ⚠️ **`Role.name` BRUT**, jamais `role_i18n.nom_affiche` : c'est une donnée
+  ENREGISTRÉE, et une traduction figée dedans se lirait dans la langue de celui
+  qui a créé l'analyse, pas dans celle du lecteur. C'est aussi, au caractère
+  près, ce que la liste déroulante du formulaire affiche.
+- ⚠️ À la modification, la clé **ABSENTE** ne touche à rien (le renommage seul
+  reste possible, et un client plus ancien ne doit rien écraser) ; la clé
+  présente et **VIDE** retombe sur le nom du rôle. Même règle que `evidence`
+  dans `/mastery/evaluate`.
+- `time.role_analysis_defaut` quitte le catalogue avec son dernier lecteur :
+  une clé qu'on retire en même temps que lui ne laisse rien derrière elle.
+
+#### ⚠️⚠️ Page RH ③ : l'en-tête collé se posait 36 px TROP BAS
+
+Mesuré au navigateur avant d'y toucher, sur 14 personnes et 6 rôles :
+`.rhc-t2 th { top: 36px }` était écrit pour le cas à DEUX rangées (une par
+carto, une par rôle). Or **la rangée des rôles est SEULE dès qu'aucune carto
+n'est filtrée — la vue par défaut de ce bloc** — et elle portait quand même ce
+`top`. Relevé : elle se collait **28,8 px réels sous le haut de sa zone** et
+recouvrait la première ligne de la liste **dès le repos**, scrollTop à zéro.
+C'est mot pour mot « l'index en haut est légèrement décalé en bas et donc cache
+la première ligne d'user ». Mesuré après : **0 px de recouvrement**.
+
+- `.rhc-t thead th { top: 0 }` par défaut ; `.rhc-t1 + .rhc-t2 th` ne se décale
+  que lorsqu'elle SUIT la première.
+- ⚠️ La hauteur de la première rangée vient d'**UN seul jeton** (`--rhc-t1`),
+  lu par la règle qui la dimensionne ET par celle qui pose la seconde en
+  dessous. Deux constantes finiraient par diverger, et les deux rangées se
+  recouvriraient.
+- ℹ️ Le cas à deux rangées, lui, était juste **par coïncidence** : la rangée 1
+  fait 36 px CSS, et `top: 36px` est en px CSS aussi.
+
+#### ⚠️⚠️ Et sa hauteur valait 54 % de l'écran, pas 68 %
+
+`max-height: min(68vh, 720px)` — **`body.pg` porte `zoom: .8` (ui-theme), et
+les unités de FENÊTRE passent elles aussi par ce zoom**. Mesuré : 680 px CSS,
+soit **542 px réels sur un écran de 1 000**. La matrice tenait donc dans une
+fenêtre d'un tiers plus courte que voulu, et la molette se retrouvait prise
+dedans — il fallait traverser toutes ses lignes avant que la PAGE ne bouge.
+C'est « on a du mal à scroll ». Même piège que la fenêtre de bienvenue, où il
+est déjà écrit en toutes lettres.
+
+On écrit la valeur qui RÉSOUT l'intention : `min(85vh, 900px)` (85 × .8 = 68 %,
+900 × .8 = 720 px réels). Mesuré après : **678 px réels, 67,8 %**.
+ℹ️ Le piège du défilement imbriqué ne disparaît pas pour autant : quatorze
+lignes de 58 px ne tiennent dans aucun écran, et une matrice qui ne défile plus
+du tout perdrait son en-tête collé (un `position: sticky` a besoin d'une zone
+qui défile). C'est le prix de l'en-tête, il est assumé.
+
+#### ⚠️⚠️ La matrice taisait ce qu'elle laissait dehors
+
+« Lorsque l'on ajoute un rôle à un user il n'apparaît pas. » Reproduit par
+l'API, aux deux cas :
+
+| rôle ajouté | ce que la matrice faisait |
+|---|---|
+| « Qualité » (12 activités) | la case apparaît aussitôt |
+| « Acheteur » (aucune activité) | **rien du tout, et pas un mot** |
+
+La règle est juste — « une colonne entière de cases vides n'apprend rien » —
+mais **depuis que la carte ne désigne plus les garants (30/11), c'est le cas de
+la plupart des rôles d'une carto neuve** : on ajoute un rôle, et l'écran ne
+bouge pas. Pire, **la personne qui ne tient que des rôles de cette sorte n'a
+même pas de ligne**.
+
+`tableau_global` rend donc `tait` — combien de rôles tenus ne portent aucune
+activité, lesquels (**nommés**, avec leur compte de titulaires), et combien de
+personnes n'ont de ce fait aucune ligne — et l'écran le dit sous la matrice.
+
+- ⚠️ **Une NOTE, pas une seconde matrice** : il n'y a rien à évaluer dedans,
+  donc rien à mettre dans des cases. Et elle dit **OÙ agir** (désigner le rôle
+  garant depuis la liste des activités) — une explication qui laisse sans geste
+  ne vaut guère mieux que le silence.
+- ⚠️ **Le rôle système n'est JAMAIS nommé** : le développeur de compétences ne
+  portera jamais d'activité, et le nommer inviterait à une action qui n'a pas
+  lieu d'être.
+- ⚠️ **Plafonnée à 12 noms** (`NOMMES`) : une carto du pilote en porte une
+  centaine, et la note dirait alors plus que la matrice qu'elle explique.
+- ⚠️ **Un nombre FIXE de requêtes**, quel que soit l'effectif : c'est la règle
+  de ce module, et c'est le défaut qui l'avait mis à deux minutes et demie. Un
+  cliquet ajoute six rôles muets et exige que le compte ne bouge pas.
+
+ℹ️ **Le rafraîchissement, lui, marchait** : `majLien` → `charger({discret})` →
+`grh:charge` → `charger(true)`. Vérifié en dépêchant l'événement, puis par un
+vrai clic. ⚠️ Et au passage, le clic sur un rôle lourd n'écrit rien **tant que
+l'avertissement de plafond n'est pas validé** — c'est la prévention du 28/11,
+pas un défaut : « Ajouter quand même » écrit, et la case apparaît.
+
+#### ⚠️ Le titre de la note visait une balise PARTAGÉE
+
+`.rhc-tait b { display: block }` atteignait aussi le compte de chaque
+pastille : mesuré, **38,5 px de haut pour un libellé de 12 px** — le nom et son
+compte passaient à la ligne. Même spécificité que `.rhc-tait-r b`, déclarée
+plus haut, et comme celle-ci ne pose pas de `display`, c'est la première qui
+gagnait. Le titre prend sa classe : on vise ce qu'on veut, pas une balise que
+deux choses emploient.
+
+#### ⚠️ Deux cliquets qui ne gardaient rien, et c'est deux fois la même leçon
+
+- `.rhc-t2 th {` est une **SOUS-CHAÎNE** de `.rhc-t1 + .rhc-t2 th {` : le
+  cliquet accusait la règle qu'il demande. *Un cliquet vise un fragment qui
+  n'est la sous-chaîne de rien d'autre* — on ancre en début de ligne.
+- `tableau_global` lit la SESSION (`Entity.accessible`, `nom_affiche`) : hors
+  requête elle **lève**. Il faut `test_request_context`, pas `app_context` —
+  piège déjà écrit pour `_domaines_en_ecart`.
+
+#### Mesures
+
+`tests/test_186_nav_campagne_et_matrice.py` (**27 cas**) ; **19 défauts remis
+un par un, 19 cliquets tombés**. **Quatre cas sont RÉÉCRITS** sur la nouvelle
+vérité, jamais supprimés — un cas qui affirme une règle remplacée ne garde plus
+rien, et le supprimer ne garde rien non plus : deux dans `test_105` (la nav et
+ce qui s'y masque), et deux qui affirmaient le libellé générique
+(`test_38::…empty_name_ignored` devient `…falls_back_to_role` et vérifie EN
+PLUS que la clé absente ne touche à rien ; `test_95::…defaults_to_analyse_role`
+devient `…takes_the_ROLE_name`). Suite complète : **5 775 passés**, 1 sauté.
+
+Banc : `tools/devrun_charge.py` sème **dix collaborateurs de plus** (sans eux
+la matrice tient dans un écran, et on ne voit jamais son défilement ni son
+en-tête collé) et **trois rôles tenus qui ne portent aucune activité**, dont
+deux pour une personne qui n'en tient QUE de ceux-là — le cas que la note
+explique. Éprouvé à l'écran de bout en bout dans les deux langues : les cinq
+états de la nav, le nom par défaut **relu en base**, le rôle lourd ajouté après
+l'avertissement de plafond (la case apparaît aussitôt), le rôle sans activité
+ajouté (la note passe de 5 à 6 et le nomme), **zéro fuite française sur les
+deux écrans anglais**.
 
 ---
 

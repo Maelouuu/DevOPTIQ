@@ -33,6 +33,11 @@ from Code.routes.qualify_outputs import _norm
 
 ETATS = ("held", "gap", "todo", "setup")
 
+#: Combien de rôles sans activité on NOMME avant de dire « et n autres ».
+#: Une carto du pilote en porte une centaine : la note dirait alors plus que
+#: la matrice qu'elle explique.
+NOMMES = 12
+
 
 def _resultats(act_ids):
     """{activity_id: {data_id, …}} — les SORTIES telles qu'`activity_mastery`
@@ -187,6 +192,46 @@ def tableau_global(moi, entity_id=None):
                 "carto": nom_carto.get(entity_id, "") if entity_id else "",
                 "roles": sorted(colonnes, key=lambda x: x["name"].lower())}] if colonnes else []
 
+    # ⚠⚠ CE QUE LA MATRICE LAISSE DEHORS, et qu'elle taisait. Un rôle qui ne
+    # porte aucune activité n'a pas de colonne (voir plus haut) — mais alors
+    # ajouter ce rôle à quelqu'un ne change RIEN à l'écran, et la personne qui
+    # ne tient que des rôles de cette sorte n'a même pas de ligne. Depuis que
+    # la carte ne désigne plus les garants (2026-11-30), c'est le cas de la
+    # plupart des rôles d'une carto neuve : l'écran DOIT le dire.
+    # ⚠️ Le rôle système (« Développeur de compétences ») n'en fait jamais
+    # partie : il ne portera jamais d'activité, et le nommer inviterait à une
+    # action qui n'a pas lieu d'être.
+    from Code.roles_permanents import est_permanent
+
+    porteurs = {r.id for r in roles}
+    muets, sans_ligne = {}, set()
+    tout = defaultdict(set)
+    for ur in UserRole.query.all():
+        if lisibles is None or ur.user_id in lisibles:
+            tout[ur.user_id].add(ur.role_id)
+    if tout:
+        candidats = {rid for rids in tout.values() for rid in rids} - porteurs
+        noms = {r.id: r for r in Role.query.filter(Role.id.in_(list(candidats))).all()} \
+            if candidats else {}
+        for uid, rids in tout.items():
+            utiles = [rid for rid in rids
+                      if rid in porteurs
+                      or (rid in noms and est_permanent(noms[rid].name))]
+            if not utiles:
+                sans_ligne.add(uid)
+            for rid in rids:
+                r = noms.get(rid)
+                if r is not None and not est_permanent(r.name):
+                    muets[rid] = muets.get(rid, 0) + 1
+    tait = {
+        "n_roles": len(muets),
+        "n_personnes": len(sans_ligne),
+        "roles": sorted(
+            ({"id": rid, "name": nom_affiche(noms[rid]), "n_titulaires": n}
+             for rid, n in muets.items() if rid in noms),
+            key=lambda x: x["name"].lower())[:NOMMES],
+    }
+
     personnes, totaux = [], dict.fromkeys(ETATS, 0)
     for u in gens:
         par_role_u, uniques, vues = {}, [], set()
@@ -220,6 +265,7 @@ def tableau_global(moi, entity_id=None):
 
     return {
         "entity_id": entity_id,
+        "tait": tait,
         "cartos": [{"id": e.id, "name": e.name} for e in cartos],
         "colonnes": groupes,
         "personnes": personnes,

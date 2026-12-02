@@ -56,7 +56,13 @@ def scene(app):
         # Deux activités dans A : une avec tâche, une sans.
         pleine = Activities(name="T91 Chiffrer l offre", entity_id=a.id, shape_id="t91_a1")
         vide = Activities(name="T91 Qualifier le besoin", entity_id=a.id, shape_id="t91_a2")
-        db.session.add_all([pleine, vide])
+        # ⚠️ La MÊME activité dans B : une tâche importée vers les deux cartos
+        # y atterrit des deux côtés, et laisse donc une trace de chaque côté.
+        # C'est la seule nature qui porte encore cette garantie, depuis que
+        # rôles ET outils sont communs à l'entreprise.
+        jumelle = Activities(name="T91 Chiffrer l offre", entity_id=b.id,
+                             shape_id="t91_b1")
+        db.session.add_all([pleine, vide, jumelle])
         db.session.flush()
         db.session.add(Task(name="T91 relever les cotes", activity_id=pleine.id))
         db.session.commit()
@@ -247,12 +253,26 @@ def _importer_roles(client, cibles, noms, fichier="roles.xlsx", feuille="Roles")
 
 
 def _importer_outils(client, cibles, noms, fichier="outils.xlsx", feuille="Outils"):
-    """Un outil appartient à SA carto : le même dépôt en crée un par carto visée."""
+    """⚠️ Un outil appartient à l'ENTREPRISE depuis le 01/12 : le même dépôt
+    n'en crée QU'UN, quelle que soit la portée — comme un rôle."""
     lignes = [{"nom": n, "description": "", "_i": i, "statut": "nouveau"}
               for i, n in enumerate(noms)]
     return client.post(f"{API}/importer", data=json.dumps({
         "parts": [{"type": "outils", "id": "p1", "fichier": fichier,
                    "feuille": feuille, "lignes": lignes}],
+        "cibles": cibles,
+    }), content_type="application/json")
+
+
+def _importer_taches(client, cibles, activite, tache, fichier="taches.xlsx"):
+    """Une TÂCHE appartient à sa carto : elle va dans chacune où son activité
+    existe, et laisse donc une trace de chaque côté. C'est la seule nature qui
+    porte encore cette garantie, depuis que rôles ET outils sont communs."""
+    lignes = [{"activite": activite, "tache": tache, "outils": "",
+               "realisateur": "", "competences": "", "garant": "", "_i": 0}]
+    return client.post(f"{API}/importer", data=json.dumps({
+        "parts": [{"type": "taches", "id": "p1", "fichier": fichier,
+                   "feuille": "Taches", "lignes": lignes}],
         "cibles": cibles,
     }), content_type="application/json")
 
@@ -288,22 +308,32 @@ class TestHistoriqueDesImports:
         assert len(body["lignes"]) == 1
 
     def test_un_depot_vers_DEUX_cartos_se_dit_de_chaque_cote(self, app, client, scene):
-        """⚠️ C'est ce qui explique qu'un outil se retrouve ailleurs : on ne peut
-        pas le deviner ligne par ligne."""
+        """⚠️ C'est ce qui explique qu'une donnée se retrouve ailleurs : on ne
+        peut pas le deviner ligne par ligne.
+
+        ⚠️ Le témoin était un OUTIL ; il est devenu commun à l'entreprise le
+        01/12, donc il ne laisse plus qu'une trace. La garantie, elle, est
+        intacte — elle vaut pour ce qui appartient encore à sa carto, et la
+        TÂCHE en est le cas.
+        """
         _connecte(client, app, scene["admin"], scene["a"])
-        assert _importer_outils(client, [scene["a"], scene["b"]],
-                                ["T91 Pied a coulisse"]).status_code == 200
+        assert _importer_taches(client, [scene["a"], scene["b"]],
+                                "T91 Chiffrer l offre",
+                                "T91 poser le devis").status_code == 200
         for eid, autre in ((scene["a"], "T91 Carto B"), (scene["b"], "T91 Carto A")):
             l = client.get(f"{API}/historique?entity_id={eid}").get_json()["lignes"][0]
-            assert l["nature"] == "outils"
+            assert l["nature"] == "taches"
             assert l["aussi"] == [autre]
 
-    def test_un_ROLE_importe_dans_deux_cartos_ne_laisse_qu_UNE_trace(self, app, client, scene):
-        """⚠️ Un rôle appartient à l'ENTREPRISE : créé pour une carto, il existe
-        pour les autres. Deux traces diraient qu'il a été ajouté deux fois."""
+    @pytest.mark.parametrize("nature", ["roles", "outils"])
+    def test_ce_qui_est_COMMUN_ne_laisse_qu_UNE_trace(self, app, client, scene, nature):
+        """⚠️ Un rôle ET un outil appartiennent à l'ENTREPRISE : créés pour une
+        carto, ils existent pour les autres. Deux traces diraient qu'ils ont
+        été ajoutés deux fois."""
         _connecte(client, app, scene["admin"], scene["a"])
-        assert _importer_roles(client, [scene["a"], scene["b"]],
-                               ["T91 Metrologie"]).status_code == 200
+        poser = _importer_roles if nature == "roles" else _importer_outils
+        assert poser(client, [scene["a"], scene["b"]],
+                     ["T91 Commun " + nature]).status_code == 200
         n = sum(len(client.get(f"{API}/historique?entity_id={e}").get_json()["lignes"])
                 for e in (scene["a"], scene["b"]))
         assert n == 1
@@ -360,7 +390,8 @@ class TestHistoriqueDesImports:
         """« Le même dépôt a servi à … » explique ce qu'on ne voit pas. Dans
         l'ensemble les deux lignes sont côte à côte : le redire est du bruit."""
         _connecte(client, app, scene["admin"], scene["a"])
-        _importer_outils(client, [scene["a"], scene["b"]], ["T91 Marbre"])
+        _importer_taches(client, [scene["a"], scene["b"]],
+                         "T91 Chiffrer l offre", "T91 relever le marbre")
         une = client.get(f"{API}/historique?entity_id={scene['a']}").get_json()
         assert une["lignes"][0]["aussi"] == ["T91 Carto B"]
         tout = client.get(f"{API}/historique?portee=tout").get_json()

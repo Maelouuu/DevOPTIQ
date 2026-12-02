@@ -255,18 +255,26 @@ class TestRoleAnalysisSummary:
         assert row["role"].startswith("Rôle temps")
         assert row["sum_daily_minutes"] == 8
 
-    def test_empty_name_defaults_to_analyse_role(self, auth_client, app, ids):
+    def test_empty_name_takes_the_ROLE_name(self, auth_client, app, ids):
         """⚠️ Le décor posait `lines: []` : depuis le 13/11 une analyse SANS
         LIGNE est refusée — elle ne pouvait apparaître nulle part, et l'écran
-        annonçait pourtant « enregistrée ». Le sujet du cas, lui, ne change
-        pas : c'est le nom par défaut."""
+        annonçait pourtant « enregistrée ».
+
+        ⚠️ RÉÉCRIT le 2026-12-02 : le défaut n'est plus un libellé générique,
+        qui nommait TOUTES les analyses pareil — deux analyses de deux rôles
+        ne se distinguaient pas dans la liste. C'est le nom du RÔLE."""
+        from Code.extensions import db
+        from Code.models.models import Role
         rid = _role(app, ids["entity_id"])
+        with app.app_context():
+            attendu = db.session.get(Role, rid).name
         analysis = _post(auth_client, "/temps/api/role_analysis",
                          {"role_id": rid, "name": "",
                           "lines": [{"activity_id": ids["activity_id"],
                                      "duration": 30, "recurrence": "annuel",
                                      "frequency": 1}]}).get_json()["id"]
-        assert auth_client.get(f"/temps/api/role_analysis/{analysis}").get_json()["role"]["name"] == "Analyse rôle"
+        lu = auth_client.get(f"/temps/api/role_analysis/{analysis}").get_json()
+        assert lu["role"]["name"] == attendu
 
     def test_une_analyse_SANS_LIGNE_est_refusee(self, auth_client, app, ids):
         """L'autre moitié du même fait : le refus, là où le cas ci-dessus

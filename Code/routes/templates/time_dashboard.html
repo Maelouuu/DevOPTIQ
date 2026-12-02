@@ -36,7 +36,6 @@
                        err_sans_role:     {{ t('time.err_sans_role')|tojson }},
                        err_ligne_sans_activite: {{ t('time.err_ligne_sans_activite')|tojson }},
                        role_saved:    {{ t('time.role_saved')|tojson }},
-                       role_analysis_defaut: {{ t('time.role_analysis_defaut')|tojson }},
                        saved_project: {{ t('time.saved_project')|tojson }},
                        saved_weakness: {{ t('time.saved_weakness')|tojson }},
                        saved_activity: {{ t('time.saved_activity')|tojson }},
@@ -439,30 +438,50 @@
     <div class="tm-cols">
       <div class="tm-saisie">
 
-        <!-- ⚠️ LE MOIS ANALYSÉ vit DANS LE FORMULAIRE, et plus dans la bande.
-             Il y était posé parce que c'est une propriété de l'analyse
-             ENTIÈRE, comme son nom, et que la bande est le seul endroit
-             commun aux quatre types. Mais la bande est un BANDEAU de titre :
-             le champ s'y lisait comme un réglage d'écran, isolé de ce qu'on
-             remplit. Il est donc ici, premier bloc de la colonne de saisie —
-             écrit UNE fois, au-dessus des quatre panneaux, donc toujours une
-             seule implémentation.
+        <!-- ⚠️ LA NAV DE L'ANALYSE vit DANS LE FORMULAIRE, et plus dans la
+             bande. Elle y était posée parce que ce qu'elle porte est une
+             propriété de l'analyse ENTIÈRE, comme son nom, et que la bande est
+             le seul endroit commun aux quatre types. Mais la bande est un
+             BANDEAU de titre : un champ s'y lisait comme un réglage d'écran,
+             isolé de ce qu'on remplit. Elle est donc ici, premier bloc de la
+             colonne de saisie — écrite UNE fois, au-dessus des quatre
+             panneaux, donc toujours une seule implémentation.
+
+             DEUX entrées, et cet ORDRE est une décision : la PORTÉE d'abord
+             (elle décide s'il y a une campagne), la CAMPAGNE ensuite. On
+             lisait l'inverse, et le mois se réglait avant qu'on sache s'il
+             s'appliquait.
+             ⚠️ La portée n'existe que pour une analyse de RÔLE : c'est le
+             seul type qui se pose « tout court ». Elle est donc masquée par
+             `[data-analyse]` (CSS) et non par du JS — l'attribut est posé par
+             `ouvrirAnalyse`, il n'y a pas de second état à tenir.
              ⚠️ Ni `<input type="month">` (Firefox ne sait pas le rendre et
              retombe sur un champ texte où il faut taper « 2026-11 »), ni deux
              menus déroulants : un MINI CALENDRIER, douze mois dans une année
              qu'on fait défiler — le même vocabulaire que le calendrier des
              séances, en miniature. -->
         <div class="tm-mois">
-          <span class="tm-mois-l" id="tm-mois-l">{{ t('time.periode_label') }}{{ aide('time.periode_aide') }}</span>
-          <div class="tm-mois-w">
-            <button type="button" id="tm-mois-b" class="tm-mois-b"
-                    aria-haspopup="dialog" aria-expanded="false">
-              <i class="fa-solid fa-calendar-days"></i>
-              <span id="tm-mois-t"></span>
-              <i class="fa-solid fa-chevron-down tm-mois-c"></i>
-            </button>
-            <div id="tm-mois-p" class="tm-mois-p" role="dialog"
-                 aria-labelledby="tm-mois-l" hidden></div>
+          <!-- 1 · LA PORTÉE — rôle seulement -->
+          <div class="tm-nav-i tm-gen-f">
+            <span class="tm-mois-l" id="tm-gen-l">{{ t('time.role_generique_label') }}{{ aide('time.role_generique_aide') }}</span>
+            <label class="tm-gen">
+              <input type="checkbox" id="role-generique">
+              <span>{{ t('time.role_generique') }}</span>
+            </label>
+          </div>
+          <!-- 2 · LA CAMPAGNE -->
+          <div class="tm-nav-i" id="tm-mois-f">
+            <span class="tm-mois-l" id="tm-mois-l">{{ t('time.periode_label') }}{{ aide('time.periode_aide') }}</span>
+            <div class="tm-mois-w">
+              <button type="button" id="tm-mois-b" class="tm-mois-b"
+                      aria-haspopup="dialog" aria-expanded="false">
+                <i class="fa-solid fa-calendar-days"></i>
+                <span id="tm-mois-t"></span>
+                <i class="fa-solid fa-chevron-down tm-mois-c"></i>
+              </button>
+              <div id="tm-mois-p" class="tm-mois-p" role="dialog"
+                   aria-labelledby="tm-mois-l" hidden></div>
+            </div>
           </div>
         </div>
 
@@ -591,24 +610,6 @@
               <div class="sc-field">
                 <label for="role-name">{{ t('time.role_analysis_label') }}</label>
                 <input id="role-name" class="input w-260" placeholder="{{ t('time.role_analysis_ph') }}" />
-              </div>
-              {# ── Le poids PAR DÉFAUT du rôle ──────────────────────────────
-                 Une analyse ordinaire répond à « que pèse ce rôle en novembre,
-                 sur cette carto » ; une analyse GÉNÉRIQUE répond à « que pèse
-                 ce rôle, tout court ».
-                 ⚠️ Un interrupteur DANS le formulaire, et non un cinquième
-                 type sur l'écran de choix : c'est la même analyse, avec ou
-                 sans mois. Un type de plus aurait doublé le formulaire.
-                 ⚠️ Coché, il MASQUE le sélecteur de mois de la barre : un
-                 champ qui ne s'applique pas ne se grise pas, il s'en va — et
-                 l'explication voyage avec l'interrupteur qui le décide. #}
-              <div class="sc-field tm-gen-f">
-                <label for="role-generique">{{ t('time.role_generique_label') }}</label>
-                <label class="tm-gen">
-                  <input type="checkbox" id="role-generique">
-                  <span>{{ t('time.role_generique') }}</span>
-                </label>
-                <span class="field-hint">{{ t('time.role_generique_aide') }}</span>
               </div>
             </div>
 

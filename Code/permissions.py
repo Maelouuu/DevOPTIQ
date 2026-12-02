@@ -199,6 +199,13 @@ DROITS_DEFAUT = {
     # ⚠️ sections d'administration des Paramètres : clé IA, URL de la base,
     # console serveur. Ouvrir cette porte donne la clé IA de l'entreprise.
     "parametres_admin":   {"user": False, "champion": False, "coordinateur": False},
+    # ⚠️ renommer, remplacer ou supprimer un outil du catalogue. Un outil est
+    # COMMUN à l'entreprise : renommer « SAP » le renomme sur toutes les
+    # cartos, le supprimer le détache de toutes les tâches qui s'en servent.
+    # CRÉER un outil et en rattacher un à une tâche restent ouverts à qui peut
+    # écrire — c'est le geste quotidien, et le palier de soumission exige un
+    # outil par activité.
+    "gere_outils":        {"user": False, "champion": False, "coordinateur": True},
 }
 
 
@@ -324,6 +331,17 @@ def can_review_carto(user=None):
 def can_access_rh(user=None):
     """Ouvrir la page Gestion RH. Coordinateur par défaut."""
     return a_le_droit("acces_rh", user)
+
+
+def can_manage_tools(user=None):
+    """Renommer, remplacer ou supprimer un outil du catalogue. Coordinateur.
+
+    ⚠️ Ne porte PAS sur la création d'un outil ni sur son rattachement à une
+    tâche : ces deux gestes restent ouverts à qui peut écrire. L'unicité
+    globale fait qu'une création ne peut qu'ajouter un nom qui n'existe pas
+    encore — elle n'engage rien ; renommer et supprimer, si.
+    """
+    return a_le_droit("gere_outils", user)
 
 
 def can_see_admin_settings(user=None):

@@ -811,6 +811,30 @@ def _duree_ligne_role(ln):
     return to_minutes(ln.get('duration') or 0, ln.get('duration_unit') or 'minutes')
 
 
+def _nom_analyse_role(nom, role_id, defaut=None):
+    """Le nom d'une analyse de rôle : celui qu'on a tapé, sinon celui du RÔLE.
+
+    Le champ est OPTIONNEL et reste vide à l'écran : personne ne retape
+    « Qualité » au-dessus d'une liste où l'on vient de choisir Qualité. Il
+    portait un libellé générique (« Analyse de rôle »), le même pour toutes :
+    deux analyses de deux rôles ne se distinguaient pas dans la liste.
+
+    ⚠️ Le défaut est calculé ICI, et pas dans le navigateur : le serveur
+    connaît le rôle, et la même règle sert alors à la création comme à la
+    modification. Un défaut posé côté client gagnerait sur celui-ci, et il
+    faudrait tenir les deux.
+    ⚠️ `Role.name` BRUT, jamais `role_i18n.nom_affiche` : c'est une donnée
+    ENREGISTRÉE, et une traduction figée dedans se lirait dans la langue de
+    celui qui a créé l'analyse, pas dans celle du lecteur. C'est aussi, au
+    caractère près, ce que la liste déroulante du formulaire affiche.
+    """
+    nom = (nom or '').strip()
+    if nom:
+        return nom
+    r = Role.query.get(role_id) if role_id else None
+    return (r.name or '').strip() if r and (r.name or '').strip() else (defaut or 'Analyse')
+
+
 @time_bp.route('/api/role_analysis', methods=['POST'])
 def api_role_analysis_create():
     ensure_time_role_schema()
@@ -818,7 +842,7 @@ def api_role_analysis_create():
     role_id = sujet_choisi(d.get('role_id'))
     if role_id is None:
         return jsonify({"ok": False, "code": "sans_role"}), 400
-    name = (d.get('name') or 'Analyse rôle').strip()
+    name = _nom_analyse_role(d.get('name'), role_id)
     lines = d.get('lines') or []
 
     # ⚠️ Une analyse SANS ligne ne peut apparaitre nulle part : le tableau de
@@ -907,9 +931,14 @@ def api_role_analysis_read_patch_delete(rid):
     R = TimeRoleAnalysis.query.get_or_404(rid)
     if request.method == 'PATCH':
         data = request.get_json(force=True) or {}
-        new_name = (data.get('name') or '').strip()
-        if new_name:
-            R.name = new_name
+        # ⚠️ La clé ABSENTE ne touche à rien (le renommage seul reste
+        # possible, et un client plus ancien ne doit rien écraser) ; la clé
+        # présente et VIDE retombe sur le nom du rôle, comme à la création.
+        # Même règle que `evidence` dans `/mastery/evaluate`.
+        if 'name' in data:
+            R.name = _nom_analyse_role(data.get('name'),
+                                       int(data['role_id']) if data.get('role_id') else R.role_id,
+                                       R.name)
         if data.get('role_id'):
             R.role_id = int(data['role_id'])
         # ⚠️ Le regime se change, et la periode SUIT : passer en generique

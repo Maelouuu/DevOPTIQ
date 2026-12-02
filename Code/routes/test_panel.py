@@ -1152,8 +1152,10 @@ def admin_clone_entity():
             db.session.delete(act)
         for r in Role.query.filter_by(entity_id=target_id).all():
             db.session.delete(r)
-        for t in Tool.query.filter_by(entity_id=target_id).all():
-            db.session.delete(t)
+        # ⚠️ On n'efface PLUS les outils de la cible : ils sont communs à
+        # l'entreprise, et `entity_id` ne dit que la carto d'origine. Les
+        # effacer retirerait du catalogue des outils que d'autres cartos
+        # emploient.
         for lk in Link.query.filter_by(entity_id=target_id).all():
             db.session.delete(lk)
         for d in Data.query.filter_by(entity_id=target_id).all():
@@ -1172,12 +1174,14 @@ def admin_clone_entity():
         role_map = {r.id: r.id for r in Role.query.all()}
         roles_repris = set()
 
-        # 2. Tools
-        for t in Tool.query.filter_by(entity_id=source_id).all():
-            nt = Tool(entity_id=target_id, name=t.name)
-            db.session.add(nt)
-            db.session.flush()
-            tool_map[t.id] = nt.id
+        # 2. Outils — communs à l'entreprise : la copie les REPREND, elle n'en
+        # fabrique pas de nouveaux. Même parti que les rôles juste au-dessus.
+        tool_map = {t.id: t.id for t in Tool.query.all()}
+        # ⚠️ Le compte rendu dit combien d'outils la copie a REPRIS, pas la
+        # taille du catalogue : `len(tool_map)` vaudrait tous les outils de
+        # l'entreprise, et l'écran annoncerait un chiffre qui ne décrit pas
+        # la copie. Même forme que `roles_repris`.
+        outils_repris = set()
 
         # 3. Activities + children
         for act in Activities.query.filter_by(entity_id=source_id).all():
@@ -1262,6 +1266,7 @@ def admin_clone_entity():
                         text("INSERT INTO task_tools (task_id, tool_id) VALUES (:t, :tl) ON CONFLICT DO NOTHING"),
                         {'t': new_task, 'tl': new_tool}
                     )
+                    outils_repris.add(new_tool)
 
         # 7. Data shapes
         for d in Data.query.filter_by(entity_id=source_id).all():
@@ -1297,7 +1302,7 @@ def admin_clone_entity():
 
         db.session.commit()
         return jsonify({'ok': True, 'source': source.name, 'target': target.name,
-                        'roles': len(roles_repris), 'tools': len(tool_map),
+                        'roles': len(roles_repris), 'tools': len(outils_repris),
                         'activities': len(activity_map), 'tasks': len(task_map),
                         'data_shapes': len(data_map), 'links': len(link_map)})
 
