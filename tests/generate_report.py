@@ -196,6 +196,8 @@ PAGE_LABELS = {
     "test_182_demarrage_reprises_et_session": "Démarrage — Reprises & Session Périmée (.json)",
     "test_183_collaborateurs_par_role":   "Compétences — Collaborateurs Rattachés par Rôle",
     "test_184_rh_ecritures_refusees":     "Gestion RH — Écritures Refusées sans Droit RH",
+    "test_185_outils_communs":            "Outils Communs à l'Entreprise (catalogue unique)",
+    "test_186_outils_communs_residuel":   "Outils Communs — Branches Résiduelles & etat_outils",
 }
 
 
