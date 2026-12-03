@@ -687,6 +687,74 @@ html, body {
 }
 .bands-tb-restore:hover { background: #4DB868; color: #06210f; }
 
+/* ── Ajouter une bande, à l'un ou l'autre bout de la liste ─────────────────
+   La rangée est AU BOUT qu'elle vise : le pointillé dit « il n'y a rien
+   encore », et la liste dit où ça se posera. */
+.bands-tb-add { padding: 3px 10px 7px; }
+.bands-tb-add-b {
+  display: flex; align-items: center; gap: 8px; width: 100%;
+  padding: 7px 9px;
+  background: rgba(77,184,104,0.08);
+  border: 1px dashed rgba(77,184,104,0.45);
+  border-radius: 8px;
+  color: #86efac;
+  font: 600 12px inherit;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.bands-tb-add-b:hover { background: rgba(77,184,104,0.18); border-color: #4DB868; color: #bbf7d0; }
+/* Dépliée, la rangée n'est plus une invitation : son trait devient plein. */
+.bands-tb-add.open .bands-tb-add-b {
+  background: rgba(77,184,104,0.2); border-style: solid; border-color: #4DB868;
+}
+.bands-tb-form { padding: 8px 2px 2px; display: flex; flex-direction: column; gap: 7px; }
+.bands-tb-sugg {
+  font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: #7a9a84;
+}
+.bands-tb-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.bands-tb-chip {
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(77,184,104,0.3);
+  border-radius: 999px;
+  color: #d6edd9; font-size: 11.5px;
+  padding: 4px 10px; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.bands-tb-chip:hover { background: rgba(77,184,104,0.22); border-color: #4DB868; }
+.bands-tb-saisie { display: flex; gap: 6px; }
+/* ⚠️ `min-width: 0` : la taille minimale automatique d'un élément flex est
+   celle de son CONTENU — un placeholder un peu long le ferait déborder. */
+.bands-tb-nom {
+  flex: 1; min-width: 0;
+  background: #0b120e;
+  border: 1px solid rgba(77,184,104,0.28);
+  border-radius: 7px;
+  color: #d6edd9; font-size: 12px;
+  padding: 5px 8px;
+}
+.bands-tb-nom:focus { outline: none; border-color: #4DB868; }
+.bands-tb-ok {
+  background: rgba(77,184,104,0.18);
+  border: 1px solid #4DB868;
+  color: #86efac;
+  cursor: pointer;
+  font-size: 12px; line-height: 1;
+  width: 26px; height: 26px;
+  border-radius: 7px;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+.bands-tb-ok:hover:not(:disabled) { background: #4DB868; color: #06210f; }
+/* ⚠️ Éteint, il garde sa FORME et change d'ENCRE : une simple opacité se lit
+   comme un décor, et on ne voit plus que c'est le bouton qui attend un nom. */
+.bands-tb-ok:disabled {
+  background: rgba(255,255,255,0.04);
+  border-color: rgba(255,255,255,0.14);
+  color: #5a6b60;
+  cursor: default;
+}
+
 .tool-btn-top.danger { color: var(--pink); }
 .tool-btn-top.danger i { color: var(--pink); }
 .tool-btn-top.danger:hover {

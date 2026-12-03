@@ -199,6 +199,7 @@ PAGE_LABELS = {
     "test_185_outils_communs":            "Outils Communs à l'Entreprise",
     "test_186_nav_campagne_et_matrice":   "Temps & RH — Nav Campagne, Nom de Rôle, Matrice",
     "test_187_outils_communs_residuel":   "Outils Communs & Gardes Résiduelles (charge, aperçu, écriture)",
+    "test_188_ajouter_une_bande":         "Carto — Ajouter une Bande (en haut, en bas)",
 }
 
 
