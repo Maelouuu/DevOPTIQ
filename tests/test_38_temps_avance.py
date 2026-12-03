@@ -285,10 +285,25 @@ class TestTimeRoleAnalysis:
         assert data["ok"] is True
         assert data["name"] == "Nouveau Nom"
 
-    def test_patch_role_analysis_empty_name_ignored(self, auth_client, ids, app):
+    def test_patch_role_analysis_empty_name_falls_back_to_role(self, auth_client, ids, app):
+        """⚠️ RÉÉCRIT le 2026-12-02 : un nom VIDÉ ne se contentait plus d'être
+        ignoré, il retombe sur le nom du RÔLE — comme à la création. Le champ
+        est optionnel, et le libellé générique d'avant nommait toutes les
+        analyses pareil.
+
+        ⚠️ La clé ABSENTE, elle, ne touche toujours à rien : le renommage seul
+        reste possible, et un client plus ancien ne doit rien écraser."""
         role_id = _create_role(app, ids["entity_id"], name="Rôle Patch Vide")
         create = _create_role_analysis(auth_client, role_id, ids["activity_id"], name="Nom Stable")
         rid = create.get_json()["id"]
+
+        sans_cle = auth_client.patch(
+            f"/temps/api/role_analysis/{rid}",
+            data=json.dumps({"periode": "2026-10"}),
+            content_type="application/json",
+        )
+        assert sans_cle.status_code == 200
+        assert sans_cle.get_json()["name"] == "Nom Stable"
 
         r = auth_client.patch(
             f"/temps/api/role_analysis/{rid}",
@@ -296,8 +311,7 @@ class TestTimeRoleAnalysis:
             content_type="application/json",
         )
         assert r.status_code == 200
-        data = r.get_json()
-        assert data["name"] == "Nom Stable"
+        assert r.get_json()["name"] == "Rôle Patch Vide"
 
     def test_delete_role_analysis_removes_it(self, auth_client, ids, app):
         role_id = _create_role(app, ids["entity_id"], name="Rôle Suppression")

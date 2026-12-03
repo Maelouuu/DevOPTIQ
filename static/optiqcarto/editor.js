@@ -5999,10 +5999,148 @@ function _setBandHeight(idx, hauteur) {
   render();
 }
 
+/* ══════════════════════════════════════════════════
+   AJOUTER UNE BANDE
+   ══════════════════════════════════════════════════ */
+
+// ⚠️ Il n'existait AUCUNE création de bande ici : le « + » de la liste
+// RESTAURE une bande masquée du gabarit, et les bandes d'une carto importée
+// viennent du Visio. Conséquence signalée par le boss : sur une carto importée
+// on ne pouvait rien ajouter du tout, et sur une carto du gabarit les six
+// bandes restaurables (marché, achats, méthodes, satisfaction, qualité,
+// talents) sont toutes SOUS « Client » — « on a bien la possibilité d'ajouter
+// des bandes en bas mais pas en haut ».
+//
+// ⚠️ Et quatre entrées de plus dans `_defaultBands()` n'y auraient RIEN
+// changé : une carto déjà en base porte ses propres bandes dans
+// `optiqcarto_data`, que la fabrique du gabarit n'atteint pas. C'est la leçon
+// de `_extractLaneFill` — on corrige la DONNÉE, pas seulement sa fabrique.
+//
+// ⚠️ Un seul endroit, et c'est la liste de la BARRE D'OUTILS : la fenêtre
+// « Configuration des bandes » (`openBandsDialog`) n'est appelée par personne
+// — mesuré — et elle ne distingue même pas les bandes masquées. Deux portes
+// pour un même geste finissent par donner deux comportements.
+
+// Le haut d'une carto AFDEC est le côté CLIENT : qui commande, qui demande,
+// qui prescrit, qui se sert du résultat. Ces quatre-là sont les acteurs que le
+// boss a nommés. ⚠️ Le bas est le côté fournisseur et n'a AUCUNE suggestion :
+// personne n'en a nommé, et on ne les invente pas.
+const SUGGESTIONS_HAUT = ['donneur_ordre', 'utilisateur_final', 'demandeur', 'prescripteur'];
+
+// ⚠️ Le serveur retrouve le rôle d'une bande par son LIBELLÉ, mais l'indexe
+// par `band.id` (`band_to_role[band['id']]`) : deux bandes du même id
+// s'écraseraient l'une l'autre.
+function _prochainIdBande() {
+  let max = -1;
+  for (const b of state.bands) {
+    const n = parseInt(b.id, 10);
+    if (Number.isFinite(n) && n > max) max = n;
+  }
+  return max + 1;
+}
+
+function _ajouterBande(position, libelle, cle) {
+  if (window.OPTIQCARTO_READONLY) return false;
+  const nom = (libelle || '').trim();
+  // ⚠️ Une bande sans libellé ne produit AUCUN rôle côté serveur
+  // (`if not name: continue`) : elle n'existerait que dans le dessin.
+  if (!nom) return false;
+  const enHaut = position === 'haut';
+  // Même forme que « Client » et « Fournisseur », les deux bandes d'ACTEUR du
+  // gabarit : blanche, 100 px. Ce sont celles avec lesquelles elle s'aligne.
+  const bande = { id: _prochainIdBande(), label: nom, color: '#FFFFFF', fontSize: 11, height: 100 };
+  // Une bande venue du catalogue garde sa `key` et suit donc la langue, comme
+  // celles du gabarit ; la renommer la détache (`delete b.key`). Un nom saisi
+  // à la main est à son auteur : pas de clé, rien ne le réécrira.
+  if (cle) bande.key = cle;
+  // ⚠️ EN HAUT, tout ce qui est dessous descend de sa hauteur — sinon elle
+  // prend la place de la première bande et ses activités changent de bande.
+  // EN BAS on ne décale RIEN : la bande allonge le ruban, et une forme restée
+  // sous la dernière y gagne une bande au lieu d'être repoussée plus loin sans
+  // en avoir aucune.
+  if (enHaut) _decalerSous(_hautDeBande(0), bande.height);
+  state.bands.splice(enHaut ? 0 : state.bands.length, 0, bande);
+  snapshot();
+  render();
+  showToast(_L('editor.band_added', nom));
+  return true;
+}
+
+// Quelle rangée d'ajout est dépliée : 'haut', 'bas', ou aucune.
+let _ajoutBandeOuvert = null;
+
+function _ligneAjoutBande(position) {
+  const ouvert = _ajoutBandeOuvert === position;
+  const row = document.createElement('div');
+  row.className = 'bands-tb-add' + (ouvert ? ' open' : '');
+  const titre = _L(position === 'haut' ? 'editor.band_add_top' : 'editor.band_add_bottom');
+  const sugg = position === 'haut' ? SUGGESTIONS_HAUT : [];
+  row.innerHTML = `
+    <button class="bands-tb-add-b" type="button">
+      <i class="fa-solid fa-plus"></i><span>${titre}</span>
+    </button>` + (ouvert ? `
+    <div class="bands-tb-form">
+      ${sugg.length ? `<div class="bands-tb-sugg">${_L('editor.band_add_sugg')}</div>
+      <div class="bands-tb-chips">${sugg.map(k =>
+        `<button class="bands-tb-chip" type="button" data-k="${k}">${_L('editor.dband.' + k)}</button>`
+      ).join('')}</div>` : ''}
+      <div class="bands-tb-saisie">
+        <input type="text" class="bands-tb-nom" autocomplete="off" placeholder="${_L('editor.band_name_ph')}">
+        <button class="bands-tb-ok" type="button" disabled title="${titre}"><i class="fa-solid fa-check"></i></button>
+      </div>
+    </div>` : '');
+
+  // ⚠️ `stopPropagation` sur tout ce qui RE-REND la liste : le clic du document
+  // referme le menu quand sa cible n'est pas dans la section, et la cible est
+  // déjà DÉTACHÉE quand l'événement remonte. Même piège que le panneau du
+  // développeur de compétences et que les lignes de bande.
+  row.querySelector('.bands-tb-add-b').addEventListener('click', ev => {
+    ev.stopPropagation();
+    _ajoutBandeOuvert = ouvert ? null : position;
+    renderBandsTbList();
+    if (!ouvert) {
+      const champ = document.querySelector('.bands-tb-add.open .bands-tb-nom');
+      if (champ) champ.focus();
+    }
+  });
+  if (!ouvert) return row;
+
+  const poser = (nom, cle) => {
+    if (!_ajouterBande(position, nom, cle)) return;
+    _ajoutBandeOuvert = null;
+    renderBandsTbList();
+    renderBandsList();
+  };
+  row.querySelectorAll('.bands-tb-chip').forEach(b => b.addEventListener('click', ev => {
+    ev.stopPropagation();
+    const k = ev.currentTarget.dataset.k;
+    poser(_L('editor.dband.' + k), k);
+  }));
+  const champ = row.querySelector('.bands-tb-nom');
+  const ok = row.querySelector('.bands-tb-ok');
+  // ⚠️ La frappe ne re-rend RIEN : elle n'allume que le bouton. Réécrire la
+  // liste à chaque touche ferait perdre le curseur du champ qu'on tape.
+  // ⚠️ Et le bouton reste ÉTEINT tant que le champ est vide, plutôt que de
+  // refuser après coup : une bande sans nom ne produit aucun rôle.
+  champ.addEventListener('input', () => { ok.disabled = !champ.value.trim(); });
+  // Les raccourcis de l'éditeur (Suppr, Ctrl+Z, « g ») rendent déjà la main
+  // quand la saisie a le focus (`_active?.tagName === 'INPUT'`).
+  champ.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter')  { ev.preventDefault(); poser(champ.value); }
+    if (ev.key === 'Escape') { ev.preventDefault(); _ajoutBandeOuvert = null; renderBandsTbList(); }
+  });
+  ok.addEventListener('click', ev => { ev.stopPropagation(); poser(champ.value); });
+  row.addEventListener('click', ev => ev.stopPropagation());
+  return row;
+}
+
 function renderBandsTbList() {
   const list = document.getElementById('bands-tb-list');
   if (!list) return;
   list.innerHTML = '';
+  // La rangée d'ajout est AU BOUT qu'elle vise : la liste EST la position, il
+  // n'y a pas de sélecteur « en haut / en bas » à régler à côté.
+  list.appendChild(_ligneAjoutBande('haut'));
   state.bands.forEach((band, i) => {
     const row = document.createElement('div');
     row.className = 'bands-tb-row' + (band.deleted ? ' deleted' : '');
@@ -6044,6 +6182,7 @@ function renderBandsTbList() {
       renderBandsList();
     });
   });
+  list.appendChild(_ligneAjoutBande('bas'));
 }
 
 function renderBandsList() {

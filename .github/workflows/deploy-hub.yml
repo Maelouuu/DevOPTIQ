@@ -98,7 +98,9 @@ jobs:
 
           LABELS = {"optiqfluent-staging": "Pilote ARaymond",
                     "devoptiq-staging": "Staging",
-                    "devoptiq": "Production"}
+                    "devoptiq": "Production",
+                    "devoptiq-demo": "DEMO OPTIQ",
+                    "devoptiq-kunz": "Démo Kunz"}
           add("Pilote ARaymond", os.environ.get("PILOT_DATABASE_URL"))
           add("Staging", os.environ.get("STAGING_DATABASE_URL"))
           add("Production", os.environ.get("PROD_DATABASE_URL"))

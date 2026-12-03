@@ -2403,24 +2403,32 @@ re = _re
 
 class TestLaPorteeDUneAnalyseDeRole:
 
-    def test_l_interrupteur_vit_dans_le_formulaire_du_ROLE(self):
+    def test_l_interrupteur_vit_dans_la_NAV_de_l_analyse(self):
         """Un interrupteur, pas un cinquième type d'analyse : c'est la même
-        analyse, avec ou sans mois."""
-        h = _lire("Code/routes/templates/time_dashboard.html")
-        i = h.index('id="subtab-role"')
-        j = h.index('id="subtab-faiblesse"') if 'id="subtab-faiblesse"' in h else len(h)
-        assert 'id="role-generique"' in h[i:j], (
-            "l'interrupteur doit être dans le formulaire du rôle")
+        analyse, avec ou sans campagne.
 
-    def test_le_selecteur_de_MOIS_se_masque_VRAIMENT(self):
-        """⚠️ `[hidden]` est une règle du NAVIGATEUR, et `.tm-mois` pose un
+        ⚠️ RÉÉCRIT le 2026-12-02 : il vivait dans le formulaire du rôle, perdu
+        dans la rangée des champs, alors qu'il DÉCIDE de la campagne posée
+        juste au-dessus. Il a rejoint la nav, en PREMIÈRE entrée — la portée
+        d'abord, la campagne ensuite."""
+        h = _lire("Code/routes/templates/time_dashboard.html")
+        nav = h.split('<div class="tm-mois">', 1)[1]
+        assert 'id="role-generique"' in nav.split('id="subtab-projet"', 1)[0], (
+            "l'interrupteur doit vivre dans la nav, au-dessus des panneaux")
+
+    def test_la_CAMPAGNE_se_masque_VRAIMENT(self):
+        """⚠️ `[hidden]` est une règle du NAVIGATEUR, et `.tm-nav-i` pose un
         `display: flex` : une classe d'auteur l'emporte. Sans la règle
         explicite, cocher « analyse générique » ne masquait rien — on
         choisissait un mois pour une analyse qui n'en porte pas. ONZIÈME
-        occurrence de ce piège dans ce dépôt."""
+        occurrence de ce piège dans ce dépôt.
+
+        ⚠️ RÉÉCRIT le 2026-12-02 : c'est l'ENTRÉE de la campagne qui se
+        masque, et plus la nav entière — l'interrupteur y vit désormais, et
+        masquer la nav le ferait disparaître avec elle."""
         css = _sans_commentaires_css(_lire("static/time.css"))
-        assert re.search(r"\.tm-mois\[hidden\]\s*\{[^}]*display:\s*none", css), (
-            "`.tm-mois` pose un display : il lui faut sa règle `[hidden]`")
+        assert re.search(r"\.tm-nav-i\[hidden\]\s*\{[^}]*display:\s*none", css), (
+            "`.tm-nav-i` pose un display : il lui faut sa règle `[hidden]`")
 
     def test_basculer_RECHARGE_les_activites(self):
         """La liste n'est pas la même d'un régime à l'autre (une carto /

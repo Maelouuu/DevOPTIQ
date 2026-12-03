@@ -191,6 +191,13 @@ PAGE_LABELS = {
     "test_92_tasks_erreurs":              "Tâches — Chemins d'erreur",
     "test_93_plan_formation":             "Plan de Formation (routes /plan)",
     "test_178_branches_residuelles":      "Branches Résiduelles (qualif, vue, bienvenue, RH, partage, éditeur)",
+    "test_180_scripts_autonomes":         "Scripts Autonomes — extract_visio en __main__",
+    "test_181_panel_branches_restantes":  "Panel de Tests — Branches Restantes (SSE, stats, synchro)",
+    "test_182_demarrage_reprises_et_session": "Démarrage — Reprises & Session Périmée (.json)",
+    "test_183_collaborateurs_par_role":   "Compétences — Collaborateurs Rattachés par Rôle",
+    "test_184_rh_ecritures_refusees":     "Gestion RH — Écritures Refusées sans Droit RH",
+    "test_186_nav_campagne_et_matrice":   "Temps & RH — Nav Campagne, Nom de Rôle, Matrice",
+    "test_188_ajouter_une_bande":         "Carto — Ajouter une Bande (en haut, en bas)",
 }
 
 

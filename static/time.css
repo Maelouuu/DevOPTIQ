@@ -1394,21 +1394,31 @@ td .input[type="number"], td select { width: 100%; max-width: 100%; }
    temps. */
 #tm-travail .tm-barre-txt { flex: 1 1 auto; }
 
-/* ⚠️ `[hidden]` est une règle du NAVIGATEUR, et la classe ci-dessous pose un
+/* ⚠️ `[hidden]` est une règle du NAVIGATEUR, et `.tm-nav-i` pose un
    `display` : une classe d'auteur l'emporte. Sans cette ligne, cocher
-   « analyse générique » ne masquait pas le sélecteur de mois — on choisissait
-   un mois pour une analyse qui n'en porte pas. ONZIÈME fois que ce piège se
-   présente dans ce dépôt ; il se déclare à côté de ce qui le cause. */
-.tm-mois[hidden] { display: none; }
+   « analyse générique » ne masquait pas la campagne — on choisissait un mois
+   pour une analyse qui n'en porte pas. ONZIÈME fois que ce piège se présente
+   dans ce dépôt ; il se déclare à côté de ce qui le cause.
+   ⚠️ Et c'est bien l'ENTRÉE qui se masque, plus la nav entière : la portée
+   vit dedans désormais, et masquer la nav emporterait l'interrupteur qu'il
+   faut pouvoir décocher. */
+.tm-nav-i[hidden] { display: none; }
 .tm-mois {
-  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 12px 26px; flex-wrap: wrap;
   margin: 0 0 12px; padding: 11px 15px;
   border: 1px solid var(--border, #e2e8f0); border-radius: 13px;
-  /* La teinte du TYPE d'analyse, comme la zone de saisie en dessous : le
-     mois appartient au formulaire, pas à l'écran. */
+  /* La teinte du TYPE d'analyse, comme la zone de saisie en dessous : la nav
+     appartient au formulaire, pas à l'écran. */
   background: color-mix(in srgb, var(--tm-c, #64748b) 5%, #fff);
   border-left: 3px solid var(--tm-c, #64748b);
 }
+/* Une entrée de la nav : son étiquette, puis ce qu'elle règle. */
+.tm-nav-i { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* ⚠️ LA PORTÉE N'EXISTE QUE POUR UNE ANALYSE DE RÔLE : c'est le seul type
+   qui se pose « tout court ». `#tm-travail` porte déjà le type
+   (`ouvrirAnalyse` pose `data-analyse`) — on le LIT plutôt que de tenir un
+   second état en JS, qui finirait par se désynchroniser. */
+#tm-travail:not([data-analyse="role"]) .tm-gen-f { display: none; }
 .tm-mois-l {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 12.5px; font-weight: 700; letter-spacing: .06em;
@@ -1883,7 +1893,6 @@ td > .tms, .cell-du > .tms, .cell-deu > .tms, .r-rec > .tms { min-width: 92px; }
    analyse, avec ou sans mois. Il vit DANS le formulaire du rôle parce que
    c'est le seul qui le porte, et son aide voyage avec lui.
    ═══════════════════════════════════════════════════════════════════════ */
-#tm-travail .tm-gen-f { min-width: 0; }
 #tm-travail .tm-gen {
   display: inline-flex; align-items: center; gap: 9px;
   padding: 7px 13px 7px 10px; border-radius: 999px; cursor: pointer;

@@ -75,6 +75,10 @@
 .acc-prod                            { --a:#c2452f; }
 .acc-pilote                          { --a:#e0a015; }
 .acc-demo                            { --a:#7b3fa0; }
+/* Démo Kunz — bleu ardoise profond, la seule teinte libre de la rangée : elle
+   doit se distinguer d'un coup d'œil de la prune de DEMO OPTIQ, qui est sa
+   voisine immédiate et sa jumelle de recette. */
+.acc-kunz                            { --a:#3a4a7a; }
 .acc-refonte                         { --a:#b5497e; }
 .acc-distrib                         { --a:#2a8b8b; }
 
