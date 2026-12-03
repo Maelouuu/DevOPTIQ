@@ -17,13 +17,7 @@ from Code.extensions import db
 from Code.models import models as m
 
 
-# ⚠️ `Tool` n'y est PLUS : un outil est commun à l'entreprise
-# (`Code/outils_communs.py`), et sa `for_active_entity` a été RETIRÉE — pas
-# laissée morte. Elle cadrait les outils sur la carto active, ce qui est
-# exactement ce qu'on vient de retirer : la laisser en place offrait à la
-# prochaine route un cadrage silencieux qui recréerait un « SAP » par carto.
-# Son absence est tenue par `test_185`.
-MODELES_PERIMETRE = ["Data", "Role", "Link", "User", "TimeProject"]
+MODELES_PERIMETRE = ["Data", "Tool", "Role", "Link", "User", "TimeProject"]
 
 
 @pytest.fixture()

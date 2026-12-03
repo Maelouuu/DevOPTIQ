@@ -683,21 +683,12 @@ class TestImporter:
                         [scene["a"], scene["b"]]).get_json()["resultats"][0]
         assert res["tasks_created"] == 2 and res["activities_updated"] == 2
         with app.app_context():
-            vus = []
             for e in (scene["a"], scene["b"]):
                 act = Activities.query.filter_by(entity_id=e, name="Chiffrer l'offre").first()
                 tache = Task.query.filter_by(activity_id=act.id, name="Estimer les heures").one()
                 assert {x.name for x in tache.tools} == {"SAP", "Excel"}
-                vus.append({x.name: x.id for x in tache.tools})
+                assert Tool.query.filter_by(entity_id=e, name="SAP").count() == 1
                 assert Competency.query.filter_by(activity_id=act.id, description="Négocier").count() == 1
-            # ⚠️ RENVERSÉ : ce cas exigeait UN « SAP » PAR CARTO
-            # (`filter_by(entity_id=e)`), c'est-à-dire exactement ce qui
-            # fabriquait les douze « SAP » du pilote. Un outil appartient à
-            # l'entreprise : il n'en existe qu'un, et les deux tâches
-            # pointent la MÊME ligne.
-            assert Tool.query.filter_by(name="SAP").count() == 1
-            assert vus[0]["SAP"] == vus[1]["SAP"]
-            assert vus[0]["Excel"] == vus[1]["Excel"]
         # rejouer ne double rien
         res = _importer(client, [{"type": "taches", "lignes": lignes}],
                         [scene["a"], scene["b"]]).get_json()["resultats"][0]

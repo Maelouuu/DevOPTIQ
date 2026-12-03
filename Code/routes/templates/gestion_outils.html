@@ -6,18 +6,7 @@
   // Le catalogue de la page, lu par gestion_outils.js. Injecte avec
   // `| tojson` : un guillemet ecrit a la main laisserait des entites HTML
   // dans le JS.
-  {# ⚠️ `peut_gerer` ne MASQUE pas une sécurité : les routes refusent de leur
-     côté (403 `droit_catalogue`). Il évite d'offrir un bouton qui échouera. #}
-  window.GO_PEUT_GERER = {{ (peut_gerer | default(false)) | tojson }};
   window.GO_I18N = {
-    js_load_usages:  {{ t('tools.js_load_usages') | tojson }},
-    js_gerer:        {{ t('tools.js_gerer') | tojson }},
-    js_sans_usage_long: {{ t('tools.js_sans_usage_long') | tojson }},
-    js_carto_1:      {{ t('tools.js_carto_1') | tojson }},
-    js_carto_n:      {{ t('tools.js_carto_n') | tojson }},
-    js_sans_carto:   {{ t('tools.js_sans_carto') | tojson }},
-    js_droit_ko:     {{ t('tools.js_droit_ko') | tojson }},
-    js_commun:       {{ t('tools.js_commun') | tojson }},
     js_load:         {{ t('tools.js_load') | tojson }},
     js_load_err:     {{ t('tools.js_load_err') | tojson }},
     js_vide:         {{ t('tools.js_vide') | tojson }},
@@ -70,11 +59,9 @@
 
   {# ⚠️ Le sous-titre NOMME l'entité active : les outils sont par entité, et
      sans elle on ne peut pas vérifier le périmètre depuis cet écran. #}
-  {# ⚠️ Le sous-titre nommait l'ENTITÉ ACTIVE (retour A05 du 30/11), parce que
-     les outils étaient cadrés sur elle. Ils sont désormais COMMUNS à
-     l'entreprise : nommer une carto ferait croire à un périmètre qui n'existe
-     plus. `tools.subtitle` le dit. #}
-  {% with banner_page='tools', banner_icon='fa-solid fa-screwdriver-wrench', banner_title=t('page.tools'), banner_sub=t('tools.subtitle'), banner_stat_id='toolsCount', banner_stat_value='—', banner_stat_label=t('tools.count_label') %}{% include "page_banner.html" %}{% endwith %}
+  {% set _sub = t('tools.subtitle') %}
+  {% if entite_active and entite_active.name %}{% set _sub = entite_active.name ~ ' · ' ~ _sub %}{% endif %}
+  {% with banner_page='tools', banner_icon='fa-solid fa-screwdriver-wrench', banner_title=t('page.tools'), banner_sub=_sub, banner_stat_id='toolsCount', banner_stat_value='—', banner_stat_label=t('tools.count_label') %}{% include "page_banner.html" %}{% endwith %}
 
   <!-- ── Section 1 : Créer un outil (toggle) ── -->
   <section class="section-card section-card--create" id="createSection" aria-labelledby="create-title">

@@ -833,20 +833,6 @@ def create_app(test_config=None):
             db.session.rollback()
             print(f"[DB] réunion des rôles: {e}")
 
-        # ⚠️ Un outil appartenait lui aussi à une CARTO : « SAP » existait
-        # autant de fois qu'il y avait de cartos qui l'emploient, et rien ne
-        # disait où il servait. Il est commun à l'entreprise — les doublons
-        # sont réunis, une seule fois. `tools/db/etat_outils.py` dit d'avance
-        # ce que cette reprise va réunir, en lecture seule.
-        try:
-            from Code.outils_communs import fusionner_doublons as _fusion_outils
-            outils_reunis = _fusion_outils()
-            if outils_reunis:
-                print(f"[DB] {outils_reunis} outil(s) en double réuni(s)")
-        except Exception as e:
-            db.session.rollback()
-            print(f"[DB] réunion des outils: {e}")
-
         try:
             from Code.entites_uniques import numeroter_doublons
             renommees = numeroter_doublons()

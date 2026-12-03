@@ -643,13 +643,14 @@ def injecter_groupes(groups: list, entity_id: int) -> dict:
 # ---------------------------------------------------------------------------
 
 def _get_or_create_tool(name: str, entity_id: int, stats: dict) -> Tool:
-    # ⚠️ Un outil est COMMUN à l'entreprise : on le cherche dans tout le
-    # catalogue, pas dans cette carto. Même forme que `_get_or_create_role`
-    # juste en dessous.
-    from Code.outils_communs import outil_par_nom
-    tool = outil_par_nom(name, creer=False)
+    tool = Tool.query.filter(
+        Tool.entity_id == entity_id,
+        func.lower(Tool.name) == name.lower(),
+    ).first()
     if not tool:
-        tool = outil_par_nom(name, entity_id=entity_id)
+        tool = Tool(name=name, entity_id=entity_id)
+        db.session.add(tool)
+        db.session.flush()
         stats['tools_created'] += 1
     return tool
 

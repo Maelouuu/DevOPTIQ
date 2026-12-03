@@ -278,82 +278,20 @@ function loadExistingTools(taskId) {
         hote.innerHTML = `<p class="tool-picker-empty">${_toolI18n('empty')}</p>`;
         return;
       }
-
-      const ligne = (tool) => {
+      hote.innerHTML = outils.map(tool => {
         const lie = dejaLies.has(String(tool.id));
-        return `<label class="tool-pick${lie ? ' tool-pick--linked' : ''}${tool.file_path ? ' tool-pick--file' : ''}" data-nom="${_toolEsc(_toolSansAccent(tool.name || ''))}">
+        return `<label class="tool-pick${lie ? ' tool-pick--linked' : ''}${tool.file_path ? ' tool-pick--file' : ''}">
           <input type="checkbox" value="${tool.id}"${lie ? ' checked disabled' : ''}>
           <i class="fa-solid ${tool.file_path ? 'fa-file-lines' : 'fa-wrench'}"></i>
           <span class="tool-pick-name">${_toolEsc(tool.name || '')}</span>
           ${lie ? `<span class="tool-pick-flag">${_toolI18n('linked')}</span>` : ''}
         </label>`;
-      };
-
-      // ⚠️ Le catalogue est celui de l'ENTREPRISE depuis que les outils sont
-      // communs (voir `Code/outils_communs.py`) : sur une instance à vingt
-      // cartos il peut faire plusieurs centaines de lignes, là où il en
-      // montrait vingt. On ne le coupe PAS — ce serait revenir à un « SAP »
-      // par carto — on pose en tête ceux qui servent DÉJÀ ici. C'est la
-      // contrepartie obligatoire de la mise en commun, et c'est exactement le
-      // reproche que le pilote a déposé sur les rôles.
-      const ici = outils.filter(o => o.ici);
-      const ailleurs = outils.filter(o => !o.ici);
-      const groupe = (liste, titre) => (liste.length ? `
-        <div class="tool-pick-g">
-          <div class="tool-pick-h">${_toolEsc(titre)}<b>${liste.length}</b></div>
-          ${liste.map(ligne).join('')}
-        </div>` : '');
-
-      // Sous le seuil, une liste à plat : deux en-têtes au-dessus de huit
-      // lignes, c'est plus de titres que de contenu.
-      const SEUIL = 12;
-      let corps;
-      if (outils.length < SEUIL || !ici.length || !ailleurs.length) {
-        corps = outils.map(ligne).join('');
-      } else {
-        corps = groupe(ici, _toolI18n('ici'))
-              + groupe(ailleurs, _toolI18n('catalogue'));
-      }
-      const chercher = outils.length < SEUIL ? '' : `
-        <input type="search" class="tool-pick-q" id="tool-pick-q-${taskId}"
-               placeholder="${_toolEsc(_toolI18n('chercher'))}"
-               aria-label="${_toolEsc(_toolI18n('chercher'))}">`;
-      hote.innerHTML = chercher + corps
-        + `<p class="tool-picker-empty tool-pick-vide" hidden>${_toolI18n('aucun_res')}</p>`;
-
-      // ⚠️ La recherche MASQUE, elle ne re-rend pas : réécrire la liste à
-      // chaque frappe ferait perdre le curseur du champ qu'on tape, et les
-      // cases déjà cochées avec lui. Et elle écoute `input`, pas `change` —
-      // sur `change` elle ne filtrerait qu'à la perte du focus, sans la
-      // moindre erreur pour le dire.
-      const q = hote.querySelector(`#tool-pick-q-${taskId}`);
-      if (q) q.addEventListener('input', () => _toolFiltrer(hote, q.value));
+      }).join('');
     })
     .catch(err => {
       console.error("Erreur loadExistingTools:", err);
       hote.innerHTML = `<p class="tool-picker-empty">${_toolI18n('error')}</p>`;
     });
-}
-
-function _toolSansAccent(v) {
-  return String(v).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase();
-}
-
-function _toolFiltrer(hote, texte) {
-  const f = _toolSansAccent(texte || '').trim();
-  let vus = 0;
-  hote.querySelectorAll('.tool-pick').forEach((el) => {
-    const ok = !f || (el.dataset.nom || '').includes(f);
-    el.hidden = !ok;
-    if (ok) vus++;
-  });
-  // Un groupe dont toutes les lignes sont masquées se masque aussi : sinon on
-  // lit son titre au-dessus de rien.
-  hote.querySelectorAll('.tool-pick-g').forEach((g) => {
-    g.hidden = !g.querySelector('.tool-pick:not([hidden])');
-  });
-  const vide = hote.querySelector('.tool-pick-vide');
-  if (vide) vide.hidden = vus > 0;
 }
 
 function _toolEsc(v) {
@@ -364,8 +302,6 @@ function _toolI18n(cle) {
   const defauts = {
     empty: 'Aucun outil enregistré.', linked: 'déjà lié',
     error: 'Chargement impossible.',
-    ici: 'Déjà dans cette carto', catalogue: "Catalogue de l'entreprise",
-    chercher: 'Chercher un outil…', aucun_res: 'Aucun outil ne correspond.',
     card_title: "Fiche de l'outil", card_name: "Nom de l'outil",
     card_desc: 'Description', card_file: "Fichier de l'outil",
     card_open: 'Ouvrir', card_remove: 'Retirer le fichier',
