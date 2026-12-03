@@ -4,7 +4,6 @@ from flask import Blueprint, request, jsonify, session
 from Code.translations import t as _t
 from Code.extensions import db
 from Code.models.models import Task, Tool, Entity, RecentEvent
-from Code.outils_communs import outil_par_nom
 from sqlalchemy import func
 
 tools_bp = Blueprint('tools', __name__, url_prefix='/tools')
@@ -32,13 +31,15 @@ def add_tools_to_task():
         if 'new_tools' in data and isinstance(data['new_tools'], list):
             for tool_name in data['new_tools']:
                 if tool_name:
-                    # ⚠️ Un outil est COMMUN à l'entreprise : on cherche son nom
-                    # dans TOUT le catalogue avant d'en créer un. Sans cela,
-                    # outiller une tâche fabriquait un second « SAP ».
-                    # `entity_id` ne dit plus que la carto d'origine.
-                    tool = outil_par_nom(tool_name,
-                                         entity_id=Entity.get_active_id())
-                    if tool is not None and tool not in task.tools:
+                    # MODIFIÉ: Vérifier si un outil du même nom existe déjà pour l'entité active
+                    tool = Tool.for_active_entity().filter(func.lower(Tool.name) == tool_name.lower()).first()
+                    if not tool:
+                        # MODIFIÉ: Créer l'outil avec l'entité active
+                        active_entity_id = Entity.get_active_id()
+                        tool = Tool(name=tool_name, entity_id=active_entity_id)
+                        db.session.add(tool)
+                        db.session.flush()  # obtenir l'id du nouvel outil
+                    if tool not in task.tools:
                         task.tools.append(tool)
                         added_tools.append({"id": tool.id, "name": tool.name})
         # Log tool-task associations
@@ -63,34 +64,10 @@ def add_tools_to_task():
 
 @tools_bp.route('/all', methods=['GET'])
 def get_all_tools():
-    """Le catalogue de l'entreprise, chaque outil disant s'il sert DÉJÀ ici.
-
-    ⚠️ C'est la contrepartie obligatoire de la mise en commun. Cette liste
-    alimente le sélecteur d'outils d'une tâche : cadrée sur la carto, elle
-    montrait 20 ou 30 lignes ; servie entière, elle en montrerait plusieurs
-    centaines sur une instance à vingt cartos. On ne la coupe pas — on serait
-    revenu à un « SAP » par carto — on MARQUE ce qui sert déjà ici, et l'écran
-    pose ces outils en tête. C'est exactement le reproche que le pilote a déjà
-    déposé sur les rôles (« Roles are visible for all »), et il n'était pas
-    question de le lui livrer une seconde fois.
-    """
-    from Code.models.models import Activities, task_tools
-    tools = Tool.query.order_by(func.lower(Tool.name)).all()
-
-    # ⚠️ UNE requête pour toute la liste, jamais une par outil.
-    ici = set()
-    eid = Entity.get_active_id()
-    if eid:
-        ici = {r[0] for r in db.session.execute(
-            db.select(task_tools.c.tool_id)
-            .join(Task, Task.id == task_tools.c.task_id)
-            .join(Activities, Activities.id == Task.activity_id)
-            .where(Activities.entity_id == eid)).all()}
-
-    return jsonify([{'id': tool.id, 'name': tool.name,
-                     'description': tool.description or '',
-                     'file_path': tool.file_path or '',
-                     'ici': tool.id in ici} for tool in tools])
+    # MODIFIÉ: Filtrer par entité active
+    tools = Tool.for_active_entity().order_by(Tool.name).all()
+    return jsonify([{'id': tool.id, 'name': tool.name, 'description': tool.description or '',
+                     'file_path': tool.file_path or ''} for tool in tools])
 
 @tools_bp.route('/delete', methods=['POST'])
 def delete_tool_from_task():

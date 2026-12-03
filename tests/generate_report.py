@@ -196,6 +196,8 @@ PAGE_LABELS = {
     "test_182_demarrage_reprises_et_session": "Démarrage — Reprises & Session Périmée (.json)",
     "test_183_collaborateurs_par_role":   "Compétences — Collaborateurs Rattachés par Rôle",
     "test_184_rh_ecritures_refusees":     "Gestion RH — Écritures Refusées sans Droit RH",
+    "test_186_nav_campagne_et_matrice":   "Temps & RH — Nav Campagne, Nom de Rôle, Matrice",
+    "test_188_ajouter_une_bande":         "Carto — Ajouter une Bande (en haut, en bas)",
 }
 
 

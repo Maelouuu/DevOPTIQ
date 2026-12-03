@@ -6,40 +6,13 @@ from flask import Blueprint, render_template, jsonify, request, abort, session
 from sqlalchemy import func
 from Code.extensions import db
 from Code.models.models import Tool, Task, Activities, task_tools, Entity
-from Code.outils_communs import outil_par_nom
-from Code.translations import t
 
 bp_tools = Blueprint("gestion_outils", __name__, url_prefix="/gestion_outils")
 
 
 def _require_auth():
     if not session.get('user_id'):
-        return jsonify({"error": t("tools.err_non_connecte")}), 401
-    return None
-
-
-def _require_catalogue():
-    """Renommer, remplacer ou supprimer un outil du catalogue de l'entreprise.
-
-    ⚠️ Depuis que les outils sont COMMUNS, ces trois gestes portent sur toutes
-    les cartos à la fois : renommer « SAP » le renomme partout, le supprimer le
-    détache de toutes les tâches qui s'en servent. C'est précisément la
-    question posée — « est-ce faisable au niveau du coordinateur ? » — et la
-    réponse est un droit réglable, page Comptes, ouvert par défaut au
-    coordinateur et à l'administrateur.
-
-    ⚠️ **CRÉER reste ouvert**, et rattacher un outil à une tâche aussi : c'est
-    le geste quotidien, le palier de soumission EXIGE un outil par activité, et
-    l'unicité globale fait qu'une création ne peut qu'ajouter un nom qui
-    n'existe pas encore. Fermer la création rendrait le palier infranchissable
-    pour un champion — le défaut déjà payé le 22/11 sur `/tools/add`.
-    """
-    from Code.permissions import can_manage_tools, current_user
-    if not session.get('user_id'):
-        return jsonify({"error": t("tools.err_non_connecte")}), 401
-    if not can_manage_tools(current_user()):
-        return jsonify({"error": t("tools.err_droit_catalogue"),
-                        "code": "droit_catalogue"}), 403
+        return jsonify({"error": "Non connecté"}), 401
     return None
 
 
@@ -48,14 +21,10 @@ def _require_catalogue():
 # -------------------------
 @bp_tools.route("/", methods=["GET"])
 def page():
-    # ⚠️ Le sous-titre nommait l'ENTITÉ ACTIVE, parce que les outils étaient
-    # cadrés sur elle et que rien à l'écran ne le disait (retour A05 du
-    # 30/11). Ce n'est plus vrai : le catalogue est celui de l'entreprise, et
-    # continuer à nommer une carto ferait croire à un périmètre qui n'existe
-    # plus. Il dit donc ce qui est désormais juste.
-    from Code.permissions import can_manage_tools, current_user
-    return render_template("gestion_outils.html",
-                           peut_gerer=can_manage_tools(current_user()))
+    # ⚠️ Les outils sont PAR ENTITÉ (`Tool.for_active_entity`), et rien à
+    # l'écran ne disait laquelle : on ne pouvait pas vérifier le périmètre
+    # depuis cette page. Le sous-titre du bandeau le nomme.
+    return render_template("gestion_outils.html", entite_active=Entity.get_active())
 
 
 # -------------------------
@@ -63,14 +32,10 @@ def page():
 # -------------------------
 @bp_tools.route("/api/tools", methods=["GET"])
 def list_tools():
-    # ⚠️ Le catalogue est celui de l'ENTREPRISE : un outil n'appartient plus à
-    # une carto (voir `Code/outils_communs.py`). C'est ce qui permet de
-    # renommer SAP une fois pour toutes.
-    tools = Tool.query.order_by(func.lower(Tool.name)).all()
+    # MODIFIÉ: Filtrer par entité active
+    tools = Tool.for_active_entity().order_by(func.lower(Tool.name)).all()
 
-    # Précharger les usages: tasks + activity + la CARTO où l'usage se trouve.
-    # ⚠️ Sans la carto, la liste des usages d'un outil commun ne dit plus où
-    # l'on va agir : « Contrôler la pièce » existe peut-être dans trois cartos.
+    # Précharger les usages: tasks + activity
     usages_by_tool = {t.id: [] for t in tools}
     if tools:
         tool_ids = [t.id for t in tools]
@@ -82,15 +47,11 @@ def list_tools():
                 Task.name.label("task_name"),
                 Activities.id.label("activity_id"),
                 Activities.name.label("activity_name"),
-                Activities.entity_id.label("entity_id"),
-                Entity.name.label("entity_name"),
             )
             .join(Task, Task.id == task_tools.c.task_id)
             .join(Activities, Activities.id == Task.activity_id)
-            .outerjoin(Entity, Entity.id == Activities.entity_id)
             .filter(task_tools.c.tool_id.in_(tool_ids))
-            .order_by(func.lower(Entity.name), func.lower(Activities.name),
-                      func.lower(Task.name))
+            .order_by(func.lower(Activities.name), func.lower(Task.name))
             .all()
         )
         for r in rows:
@@ -98,9 +59,7 @@ def list_tools():
                 "task_id": r.task_id,
                 "task_name": r.task_name,
                 "activity_id": r.activity_id,
-                "activity_name": r.activity_name,
-                "entity_id": r.entity_id,
-                "entity_name": r.entity_name or "",
+                "activity_name": r.activity_name
             })
 
     # ⚠️ Le NOM LISIBLE de la pièce jointe. La fiche n'affichait que le chemin
@@ -154,22 +113,19 @@ def create_tool():
     file_path = (payload.get("file_path") or "").strip() or None
 
     if not name:
-        return jsonify({"error": t("tools.err_nom_requis")}), 400
+        return jsonify({"error": "Le nom de l'outil est requis."}), 400
 
-    # ⚠️ Unicité dans toute l'ENTREPRISE, et par la normalisation du module :
-    # « SAP » et « sap » sont le même outil. On REFUSE au lieu de réutiliser —
-    # on vient de taper ce nom, un outil qui s'appelle autrement serait
-    # introuvable (même règle que le nom d'une carto).
-    if outil_par_nom(name, creer=False) is not None:
-        return jsonify({"error": t("tools.err_nom_pris"),
-                        "code": "nom_pris"}), 409
+    # MODIFIÉ: Unicité par entité active
+    exists = Tool.for_active_entity().filter(func.lower(Tool.name) == func.lower(name)).first()
+    if exists:
+        return jsonify({"error": "Un outil avec ce nom existe déjà."}), 409
 
-    # `entity_id` dit la carto d'ORIGINE — elle ne filtre plus rien.
-    tool = Tool(name=name, description=description, file_path=file_path,
-                entity_id=Entity.get_active_id())
+    # MODIFIÉ: Créer l'outil avec l'entité active
+    active_entity_id = Entity.get_active_id()
+    tool = Tool(name=name, description=description, file_path=file_path, entity_id=active_entity_id)
     db.session.add(tool)
     db.session.commit()
-    return jsonify({"message": t("tools.ok_cree"), "id": tool.id}), 201
+    return jsonify({"message": "Outil créé.", "id": tool.id}), 201
 
 
 # -------------------------
@@ -177,13 +133,6 @@ def create_tool():
 # -------------------------
 @bp_tools.route("/api/tools/<int:tool_id>", methods=["PUT"])
 def update_tool(tool_id):
-    # ⚠️⚠️ PAS de garde de catalogue sur TOUTE la route, et c'est mesuré : la
-    # fiche d'un outil ouverte depuis une TÂCHE (`openToolCard`, tasks.js)
-    # passe par ce PUT pour y déposer la notice. La fermer ferait qu'un outil
-    # déjà enregistré ne pourrait plus jamais recevoir de fichier — le défaut
-    # que cette fiche avait précisément corrigé. Le droit porte sur le NOM, et
-    # seulement quand il CHANGE vraiment (voir plus bas) : le nom est
-    # l'identité de l'outil dans toute l'entreprise, la notice est du contenu.
     auth_error = _require_auth()
     if auth_error:
         return auth_error
@@ -196,23 +145,16 @@ def update_tool(tool_id):
     if new_name is not None:
         new_name = new_name.strip()
         if not new_name:
-            return jsonify({"error": t("tools.err_nom_vide")}), 400
+            return jsonify({"error": "Le nom ne peut pas être vide."}), 400
 
-        # ⚠️ Le droit n'est exigé que si le nom CHANGE : la fiche d'outil
-        # d'une tâche renvoie le même nom à chaque dépôt de notice, et refuser
-        # là serait refuser un geste qui ne touche à rien.
-        if new_name != tool.name:
-            refus = _require_catalogue()
-            if refus:
-                return refus
-
-        # ⚠️ Unicité dans toute l'entreprise, hors l'outil courant. Renommer
-        # « SAP » le renomme PARTOUT — c'est le but de la mise en commun, et
-        # c'est aussi pourquoi ce geste demande le droit.
-        autre = outil_par_nom(new_name, creer=False)
-        if autre is not None and autre.id != tool.id:
-            return jsonify({"error": t("tools.err_nom_pris"),
-                            "code": "nom_pris"}), 409
+        # MODIFIÉ: Vérifier unicité par entité active (hors l'outil courant)
+        exists = (
+            Tool.for_active_entity()
+            .filter(func.lower(Tool.name) == func.lower(new_name), Tool.id != tool.id)
+            .first()
+        )
+        if exists:
+            return jsonify({"error": "Un autre outil avec ce nom existe déjà."}), 409
 
         tool.name = new_name
 
@@ -240,26 +182,18 @@ def tool_usages(tool_id):
             Task.name.label("task_name"),
             Activities.id.label("activity_id"),
             Activities.name.label("activity_name"),
-            Activities.entity_id.label("entity_id"),
-            Entity.name.label("entity_name"),
         )
         .join(task_tools, task_tools.c.task_id == Task.id)
         .join(Activities, Activities.id == Task.activity_id)
-        .outerjoin(Entity, Entity.id == Activities.entity_id)
         .filter(task_tools.c.tool_id == tool.id)
-        .order_by(func.lower(Entity.name), func.lower(Activities.name),
-                  func.lower(Task.name))
+        .order_by(func.lower(Activities.name), func.lower(Task.name))
         .all()
     )
-    # ⚠️ La CARTO de chaque usage. Un outil commun sert dans plusieurs cartos :
-    # sans elle, « détacher de 12 tâches » ne dit pas où l'on agit.
     usages = [{
         "task_id": r.task_id,
         "task_name": r.task_name,
         "activity_id": r.activity_id,
-        "activity_name": r.activity_name,
-        "entity_id": r.entity_id,
-        "entity_name": r.entity_name or "",
+        "activity_name": r.activity_name
     } for r in rows]
     return jsonify({
         "tool": {"id": tool.id, "name": tool.name},
@@ -272,7 +206,7 @@ def tool_usages(tool_id):
 # -------------------------
 @bp_tools.route("/api/tools/<int:tool_id>/replace", methods=["POST"])
 def replace_tool(tool_id):
-    auth_error = _require_catalogue()
+    auth_error = _require_auth()
     if auth_error:
         return auth_error
     tool_src = Tool.query.get_or_404(tool_id)
@@ -281,14 +215,14 @@ def replace_tool(tool_id):
     task_ids_filter = payload.get("task_ids")  # optionnel : liste de task_id ciblés
 
     if not replacement_id:
-        return jsonify({"error": t("tools.err_rempl_requis")}), 400
+        return jsonify({"error": "replacement_id est requis."}), 400
 
     tool_dst = Tool.query.get(replacement_id)
     if not tool_dst:
-        return jsonify({"error": t("tools.err_rempl_introuvable")}), 404
+        return jsonify({"error": "Outil de remplacement introuvable."}), 404
 
     if tool_src.id == tool_dst.id:
-        return jsonify({"error": t("tools.err_rempl_soi")}), 400
+        return jsonify({"error": "Impossible de remplacer un outil par lui-même."}), 400
 
     # Trouver toutes les tasks liées à src
     all_linked = [
@@ -333,7 +267,7 @@ def replace_tool(tool_id):
 # -------------------------
 @bp_tools.route("/api/tools/<int:tool_id>", methods=["DELETE"])
 def delete_tool(tool_id):
-    auth_error = _require_catalogue()
+    auth_error = _require_auth()
     if auth_error:
         return auth_error
     tool = Tool.query.get_or_404(tool_id)
@@ -366,7 +300,7 @@ def delete_tool(tool_id):
     count_usages = db.session.query(task_tools).filter(task_tools.c.tool_id == tool.id).count()
     if count_usages > 0 and not force_detach:
         return jsonify({
-            "error": t("tools.err_utilise"),
+            "error": "Cet outil est utilisé. Fournir force_detach=true pour détacher et supprimer.",
             "usages_count": count_usages
         }), 409
 

@@ -14898,6 +14898,117 @@ deux écrans anglais**.
 
 ---
 
+### AJOUTER UNE BANDE, EN HAUT COMME EN BAS (2026-12-03)
+
+Correctif remonté par le boss : « dans les bandes on a bien la possibilité
+d'ajouter des bandes en bas mais pas en haut ; normalement en haut on doit
+pouvoir avoir la possibilité d'ajouter "donneur d'ordre", "utilisateur final",
+"Demandeur", "Prescripteur" ».
+
+#### ⚠️⚠️ Il n'existait AUCUNE création de bande — et le « + » n'en est pas une
+
+Mesuré avant de corriger : pas un `bands.push` dans `editor.js`,
+`openBandsDialog()` n'est appelée par **personne**, et `btn-add-band` n'est
+plus qu'un **fantôme** — son CSS (`.btn-add-band`, 2026) et un bouton vide dans
+`cartography_viewer.html` pour satisfaire le câblage sans garde. L'archéologie
+donne la date : le bouton SVG « ＋ Ajouter une bande » et son jumeau HTML sont
+partis le **16/05/2026** (`1f08262810`), le catalogue ordonné qui savait
+insérer une bande à sa place (`_activateBand`, `BAND_CATALOG`) le **19/05**
+(`ae4026eae8`). Il ne restait que la peau.
+
+Ce que le boss appelle « ajouter en bas », c'est donc le « + » de la liste, qui
+**RESTAURE une bande masquée du gabarit** — et les six masquées (marché,
+achats, méthodes, satisfaction, qualité, talents) sont toutes **SOUS
+« Client »**. Rien à ajouter au-dessus, nulle part.
+
+⚠️ **Et quatre entrées de plus dans `_defaultBands()` n'y auraient RIEN
+changé** : une carto déjà en base porte ses propres bandes dans
+`optiqcarto_data`, que la fabrique du gabarit n'atteint pas — et le boss
+travaille sur une carto **importée**. C'est la leçon de `_extractLaneFill` : on
+corrige la DONNÉE, pas seulement sa fabrique. Éprouvé au banc sur la vraie
+carto FluidClip, 18 bandes venues du Visio.
+
+#### Les décisions
+
+- **La rangée d'ajout est AU BOUT qu'elle vise** : une en tête de la liste, une
+  en pied. La liste EST la position — pas de sélecteur « en haut / en bas » à
+  régler à côté de ce qu'on nomme.
+- **Les quatre acteurs ne sont proposés qu'EN HAUT.** Le haut d'une carto AFDEC
+  est le côté CLIENT : qui commande, qui demande, qui prescrit, qui se sert du
+  résultat. ⚠️ Le bas est le côté fournisseur et n'a **aucune** suggestion :
+  personne n'en a nommé, et on ne les invente pas — il garde sa saisie libre.
+- ⚠️ **EN HAUT, tout ce qui est dessous descend de la hauteur de la bande**
+  (`_decalerSous`), sinon elle prend la place de la première et ses activités
+  changent de bande. C'est l'invariant I2 de la promenade de `test_174`, et le
+  défaut que `_restoreBand` avait payé le 29/11. **EN BAS on ne décale RIEN** :
+  la bande allonge le ruban, et une forme restée sous la dernière y gagne une
+  bande au lieu d'être repoussée plus loin sans en avoir aucune.
+- **Elle a la forme de « Client » et de « Fournisseur »** — blanche, 100 px,
+  police 11 : les deux bandes d'ACTEUR du gabarit, celles avec lesquelles elle
+  s'aligne.
+- ⚠️ **Une bande venue du catalogue garde sa `key`** et suit donc la langue,
+  exactement comme celles du gabarit (`_applyTemplateI18n`) : le pilote
+  anglophone lit « Ordering party ». La renommer la détache (`delete b.key`).
+  Un nom saisi à la main est à son auteur : pas de clé, rien ne le réécrira.
+  ⚠️ Conséquence, et elle est SYSTÉMIQUE, pas introduite ici : le serveur
+  dérive le rôle du LIBELLÉ, donc deux comptes de deux langues qui enregistrent
+  la carto dérivent deux rôles. C'est déjà vrai de « Client », « Vente » et des
+  dix-sept autres bandes du gabarit depuis toujours ; y échapper demanderait de
+  figer le libellé dans la langue de celui qui a posé la bande, c'est-à-dire de
+  montrer « Donneur d'ordre » au pilote anglophone. On reste cohérent avec le
+  gabarit : le jour où ce défaut se corrige, ces bandes se corrigent avec lui.
+- ⚠️ **Une bande sans libellé est REFUSÉE**, et le bouton reste **éteint** tant
+  que le champ est vide plutôt que de refuser après coup : côté serveur,
+  `if not name: continue` — elle ne produirait AUCUN rôle et n'existerait que
+  dans le dessin.
+- ⚠️ **L'id doit être unique** : le serveur retrouve le rôle d'une bande par
+  son LIBELLÉ mais l'indexe par `band.id` (`band_to_role[band['id']]`), et deux
+  bandes du même id s'écraseraient l'une l'autre.
+- ⚠️ **Un seul endroit, et c'est la liste de la BARRE D'OUTILS.** La fenêtre
+  « Configuration des bandes » (`openBandsDialog`, `#bands-list`) n'est appelée
+  par personne — mesuré — et ne distingue même pas les bandes masquées. Deux
+  portes pour un même geste finissent par donner deux comportements.
+- ⚠️ **La lecture seule se refuse elle-même** : masquer un bouton ne désarme
+  pas ce qu'il appelle.
+
+#### Trois pièges, tous déjà connus
+
+- ⚠️ **`stopPropagation` sur tout ce qui RE-REND la liste** : le clic du
+  document referme le menu quand sa cible n'est pas dans la section, et la
+  cible est déjà DÉTACHÉE quand l'événement remonte — poser une bande re-rend
+  la liste. Même piège que le panneau du développeur de compétences et que les
+  lignes de bande elles-mêmes. ⚠️ Le cliquet garde la PROPRIÉTÉ (« aucun clic
+  n'atteint le document »), tenue par DEUX garde-fous : pour le vérifier rouge,
+  il faut retirer les deux.
+- ⚠️ **La frappe ne re-rend RIEN** : elle n'allume que le bouton. Réécrire la
+  liste à chaque touche ferait perdre le curseur du champ qu'on tape — le piège
+  déjà payé sur les cartes du plan de formation et sur l'autre sens de l'import.
+- ⚠️ **Le cliquet lit aussi les COMMENTAIRES** (douzième occurrence) : celui
+  qui interdit les clés assemblées cite forcément la forme qu'il interdit.
+  `_sans_commentaires_js` les retire avant de chercher.
+
+#### Mesures
+
+`tests/test_188_ajouter_une_bande.py` (**26 cas**, NEUF) — ils EXÉCUTENT
+l'éditeur dans Chromium (harnais de `test_173`) et sautent là où il n'est pas
+installé. **22 défauts remis un par un, 22 cliquets tombés** — dont un qui ne
+gardait rien au premier essai (voir le `stopPropagation` ci-dessus).
+⚠️ Un cas a dû être RÉÉCRIT en chemin : il appelait `undo()`, qui termine par
+`updateProps()` et lit le panneau de propriétés que le scaffold ne porte pas.
+Il garde désormais l'HISTORIQUE — que le geste y soit ENTRÉ — ce que `undo()`
+en fera ensuite étant son affaire.
+
+Éprouvé au banc (`tools/devrun_import.py`, carto FluidClip importée, 1600 px)
+dans les deux langues, **sur capture** : « Ajouter une bande en haut / en bas »
+et « Côté client » d'un côté, « Add a band at the top / bottom » et « Customer
+side » de l'autre ; la bande posée depuis le catalogue arrive « Donneur
+d'ordre » en français et « Ordering party » en anglais ; **aucune activité ne
+change de bande**, l'ajout en bas n'en déplace aucune, le menu reste ouvert
+après le clic, zéro erreur console, zéro débordement horizontal.
+
+`editor.js` et `style.css` resynchronisés dans le dépôt OptiqCarto.
+
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

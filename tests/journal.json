@@ -2,21 +2,21 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "01/12/2026",
+    "updated_at": "03/12/2026",
     "steps": [
       {
         "id": "coverage",
         "title": "Couverture des pages Flask",
         "status": "in_progress",
         "progress": 99,
-        "note": "Ce run : 186 → ~170 lignes manquantes (extract_visio, test_panel, app.py, test_models). Le reste est surtout PostgreSQL-only, scripts hors app ou code mort signalé (cartography_editor 539-553, gardes gestion_rh masquées)."
+        "note": "Ce run : 181 → ~160 lignes manquantes (outils_communs à 100 %, charge_travail, apercu_competences, ecriture, carto_access, time_view). Le reste : PostgreSQL-only, scripts hors app, code mort signalé."
       },
       {
         "id": "green",
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte sous coverage : 5653 réussis, 43 sautés, 0 échec (+4 tests unitaires TestPatch vérifiés à part)."
+        "note": "Suite complète verte : 5760 réussis, 43 sautés, 0 échec."
       },
       {
         "id": "isolation",
@@ -49,6 +49,24 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-03T03:32:52",
+      "date": "03/12/2026 · 03:32",
+      "author": "routine",
+      "title": "Outils communs et gardes résiduelles : 27 tests, 0 patch",
+      "summary": "Suite déjà entièrement verte au départ : tout le temps est allé à la couverture. Le module des outils communs (livré le 01/12) passe de 88 % à 100 %, et six autres modules perdent leurs dernières branches non testées.",
+      "new_tests": 27,
+      "tests_fixed": 0,
+      "patches": 0,
+      "page": "Outils communs",
+      "highlights": [
+        "Outils communs : recherche par nom, description complétée sans jamais écraser une saisie, fusion des doublons sans effet sur un outil unique",
+        "Charge de travail : une analyse générique vide ne masque plus la précédente (vérifié) ; le pourcentage suit la langue du lecteur",
+        "Gardes défensives couvertes : aperçu des compétences, porte d écriture, droit de remplissage, analyse générique sans carto ouverte",
+        "Suite complète : 5760 réussis, 0 échec ; ~160 lignes restantes"
+      ],
+      "next": "outils_communs.index_par_nom et le paramètre index ne sont appelés nulle part dans l application : proposer de les brancher sur l import ou de les retirer. Ensuite : competences.py (dates texte), gestion_rh (6 lignes), cartography_editor 539-553 (code mort signalé)."
+    },
     {
       "at": "2026-12-01T03:33:19",
       "date": "01/12/2026 · 03:33",
