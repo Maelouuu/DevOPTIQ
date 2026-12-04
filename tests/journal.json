@@ -2,21 +2,21 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "03/12/2026",
+    "updated_at": "04/12/2026",
     "steps": [
       {
         "id": "coverage",
         "title": "Couverture des pages Flask",
         "status": "in_progress",
         "progress": 99,
-        "note": "Ce run : 181 → ~160 lignes manquantes (outils_communs à 100 %, charge_travail, apercu_competences, ecriture, carto_access, time_view). Le reste : PostgreSQL-only, scripts hors app, code mort signalé."
+        "note": "Python : ~160 lignes manquantes, toutes code mort (gardes doublées par before_request), PostgreSQL-only ou scripts hors app. L effort passe sur le JavaScript exécuté."
       },
       {
         "id": "green",
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 5760 réussis, 43 sautés, 0 échec."
+        "note": "Suite complète verte : 5917 réussis, 1 sauté, 0 échec."
       },
       {
         "id": "isolation",
@@ -42,13 +42,32 @@
       {
         "id": "optiqcarto",
         "title": "Couverture de l'éditeur OptiqCarto (JS)",
-        "status": "todo",
-        "progress": 0,
-        "note": "Tester static/optiqcarto/editor.js : formes, bandes, connexions, import VSDX."
+        "status": "in_progress",
+        "progress": 46,
+        "note": "Couverture CDP de Chromium sur editor.js : 117 fonctions nommées sur 217 encore jamais exécutées (149 sur 204 avant le 04/12). Faits : bandes, contrôle de carto et corrections, alignement, suppression, groupes/piles, renvois, géométrie des coudes."
       }
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-04T03:27:39",
+      "date": "04/12/2026 · 03:27",
+      "author": "routine",
+      "title": "Éditeur carto exécuté : contrôle, corrections, gestes — 89 tests, 0 patch",
+      "summary": "Suite verte au départ (5764 réussis, 0 échec) : toute la capacité va à la couverture. Côté Python il ne reste que ~160 lignes (code mort, PostgreSQL-only, scripts) : ce run attaque la zone aveugle d editor.js. Mesure par la couverture de précision de Chromium : 149 fonctions nommées sur 204 n étaient jamais exécutées ; 117 après ce run.",
+      "new_tests": 89,
+      "tests_fixed": 0,
+      "patches": 0,
+      "page": "editeur_controle_et_gestes",
+      "highlights": [
+        "Diagnosticien de carto exécuté de bout en bout : isolées, renvois orphelins, hors-bande, doublons, chevauchements ; panneau, aperçu, cases à cocher, application, annulation",
+        "Corrections vérifiées : recentrage dans la bande la plus proche, renommage en sautant les noms pris, suppression du renvoi ET de ses flèches, coudes Visio conservés hors formes déplacées",
+        "Gestes : aligner/répartir (8 modes), supprimer (flèches et groupes nettoyés), défaire/refaire, lecture seule respectée",
+        "Groupes et piles : les 5 refus de pile et leur message, cadre et ports d un groupe ; renvoi miroir automatique idempotent",
+        "Attention environnement : sans le paquet Python playwright à la version du Chromium installé (1.63.0), les 64 tests Chromium SAUTENT en silence"
+      ],
+      "next": "Continuer editor.js : agencement auto (_computeAutoArrange, OptiqArrange), minicarte, calques (_activateCalque/_saveCalque avec fetch mocké), création en masse (_openBulkModal/_createBulkShapes), export SVG. Puis vsdx_importer.js."
+    },
     {
       "at": "2026-12-03T03:32:52",
       "date": "03/12/2026 · 03:32",
