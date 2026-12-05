@@ -975,5 +975,42 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-01T03:21:20"
+  },
+  {
+    "patch_uid": "2026-12-05-outils-retirer-fichier-null",
+    "title": "Outils : retirer le fichier joint depuis la page ne faisait rien",
+    "node_ids": [
+      "tests/test_190_outils_page_executee.py::TestGestionOutilsEdition::test_retirer_le_fichier_puis_enregistrer_le_detache",
+      "tests/test_190_outils_page_executee.py::TestGestionOutilsContratFichier::test_null_ou_vide_detache_le_fichier[None]"
+    ],
+    "page_slug": "outils_page_executee",
+    "failure_reason": "Après « retirer le fichier » puis Enregistrer dans la modale de la page Outils, le fichier restait en base (assert \"/static/docs/notice_perceuse.pdf\" is None), alors que la page affichait « mis à jour ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "gestion_outils.js envoie {\"file_path\": null} pour retirer le fichier ; update_tool() testait `payload.get(\"file_path\") is not None` et ignorait donc la demande. Seule la fiche tâche (tasks.js), qui envoie \"\", pouvait détacher un fichier.",
+    "fix_description": "update_tool() décide sur la PRÉSENCE de la clé : `\"file_path\" in payload` → valeur nulle ou vide = détachement ; clé absente = inchangé.",
+    "files_changed": [
+      "Code/routes/gestion_outils.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-05T03:39:51"
+  },
+  {
+    "patch_uid": "2026-12-05-outils-option-double-echappee",
+    "title": "Outils : nom double-échappé dans la liste des remplaçants",
+    "node_ids": [
+      "tests/test_190_outils_page_executee.py::TestGestionOutilsGestion::test_le_nom_cree_dans_la_modale_n_est_pas_double_echappe"
+    ],
+    "page_slug": "outils_page_executee",
+    "failure_reason": "Un outil créé depuis la modale de gestion sous le nom « R&D <T190> » apparaissait comme « R&amp;D &lt;T190&gt; » dans la liste « Remplacer par ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "createToolInModal() faisait opt.textContent = escapeHTML(name) : textContent n'interprète pas le HTML, l'échappement s'affichait donc tel quel.",
+    "fix_description": "opt.textContent = name — textContent est déjà sûr contre l'injection.",
+    "files_changed": [
+      "static/js/gestion_outils.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-05T03:39:56"
   }
 ]

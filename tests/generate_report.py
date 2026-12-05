@@ -201,6 +201,7 @@ PAGE_LABELS = {
     "test_187_outils_communs_residuel":   "Outils Communs & Gardes Résiduelles (charge, aperçu, écriture)",
     "test_188_ajouter_une_bande":         "Carto — Ajouter une Bande (en haut, en bas)",
     "test_189_editeur_controle_et_gestes": "Carto — Contrôle de Carto, Corrections, Aligner, Grouper (exécuté)",
+    "test_190_outils_page_executee":      "Outils — Page Exécutée dans le Navigateur (JS réel)",
 }
 
 

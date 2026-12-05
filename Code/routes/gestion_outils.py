@@ -220,9 +220,11 @@ def update_tool(tool_id):
         new_desc = new_desc.strip() or None
         tool.description = new_desc
 
-    new_file = payload.get("file_path")
-    if new_file is not None:
-        tool.file_path = new_file.strip() or None
+    # ⚠️ La CLÉ présente décide, pas sa valeur : la page Outils envoie
+    # `file_path: null` quand on retire le fichier — tester `is not None`
+    # gardait le fichier et répondait « mis à jour ». Clé absente = inchangé.
+    if "file_path" in payload:
+        tool.file_path = (payload.get("file_path") or "").strip() or None
 
     db.session.commit()
     return jsonify({"message": "Outil mis à jour.", "file_path": tool.file_path})
