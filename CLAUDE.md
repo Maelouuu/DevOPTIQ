@@ -15009,6 +15009,326 @@ après le clic, zéro erreur console, zéro débordement horizontal.
 `editor.js` et `style.css` resynchronisés dans le dépôt OptiqCarto.
 
 
+### LA CELLULE D'IDENTITÉ DE LA NAV, et le POIDS d'un rôle (2026-12-05)
+
+Deux demandes d'un coup, chacune avec son défaut mesuré.
+
+#### ⚠️⚠️ La cellule n'était rendue NULLE PART — un NameError avalé
+
+« Rajouter en haut à droite de la nav bar, accessible dans toutes les pages
+(uniquement absente dans l'outil), une cellule qui affiche le nom de
+l'utilisateur et l'entité active. »
+
+`Code/app.py` → `_identite()`, injecté par le processeur de contexte sous
+`compte` ; la cellule est rendue par le SERVEUR dans `header_buttons.html`.
+Le premier jet lisait `session` — qui n'est **pas importée au niveau module**
+de `Code/app.py` (seul `inject_translation` l'importe localement). Le
+NameError tombait dans le `except` qui protège le rendu de la page, et la
+cellule n'existait **sur aucun écran**, sans une ligne de journal. C'est
+exactement la famille déjà écrite ici : *un NameError dans le `try` d'une
+route devient un repli silencieux*.
+
+⚠️ **Et c'est le cliquet qui l'a trouvé, parce qu'il REND les pages.** Un
+contrôle qui lit le gabarit l'aurait déclaré bon : le gabarit était juste.
+
+- ⚠️⚠️ **La LISTE des cartos n'arrive qu'au CLIC.** `readable_entities`
+  appelle `can_read` entité par entité ; la mettre dans le processeur de
+  contexte, c'est la payer sur **chaque page** pour un panneau que presque
+  personne n'ouvre. La cellule ne coûte que deux lectures par clé primaire,
+  déjà dans la carte d'identité de la requête. Un cliquet espionne
+  `readable_entities` pendant un rendu et exige **zéro appel**.
+- ⚠️ **Absente de l'ÉDITEUR sans rien faire** : ni l'éditeur ni le viewer
+  n'incluent cette barre. C'est ce qui le garantit, pas une condition dans
+  un gabarit.
+- ⚠️⚠️ **Le panneau est posé sur le BODY en `position: fixed`** :
+  `.card-nav` est en `overflow: hidden` (c'est ce qui tient son contour
+  arrondi et le halo des cartes au survol) et le découperait au ras. D'où la
+  conversion de zoom — `body.pg` porte `zoom: .8`, un enfant du body en
+  `fixed` voit ses coordonnées MULTIPLIÉES par ce zoom alors que
+  `getBoundingClientRect()` les rend déjà en pixels d'écran. **Huitième fois**
+  que ce piège se présente. Mesuré après : **0,0 px** d'écart avec le bord
+  droit du bouton, 8 px en dessous.
+  ℹ️ La page Carte n'est pas zoomée : `zoomBody()` y rend 1 et le même code
+  vaut.
+- **Changer de carto RECHARGE la page** — les données en dépendent — mais on
+  revient exactement là où l'on était. `sessionStorage` retient la page ET la
+  position ; au retour, on ne replace que si c'est **la même page** et si la
+  trace a moins de 30 s (un retour en arrière une demi-heure plus tard ne
+  doit pas faire sauter le défilement de quelqu'un qui n'a rien demandé).
+  ⚠️ Beaucoup de pages se remplissent par `fetch` : à `DOMContentLoaded` le
+  document est trop court pour qu'on puisse y défiler. On réessaie pendant
+  1,5 s — et le **geste de l'utilisateur l'emporte toujours** (`wheel`,
+  `touchstart`, `keydown` coupent le replacement).
+  Mesuré : 900 px avant, 669 après sur une page plus courte — c'est-à-dire
+  son maximum, ce qui est juste.
+- ⚠️ `stopPropagation` sur le bouton : sans lui, le clic du document que
+  `ouvrir` vient de brancher refermerait le panneau dans la même foulée.
+- ⚠️ **Le cliquet de `test_94`** (« le nom de l'entité ne s'écrit qu'une
+  fois ») est RÉÉCRIT, pas affaibli : il retire la nav avant de compter. Il
+  visait deux éléments de PAGE qui se répétaient à 60 px l'un de l'autre ; la
+  cellule de nav est une commande de l'application, pas un contenu de page —
+  et c'est la seule façon de changer de carto.
+
+#### Le POIDS d'un rôle, là où on le coche
+
+« Dans la page RH, lorsque l'on ajoute un rôle à un user, afficher le poids
+des rôles — que l'on sache si le rôle ajouté a un poids important ou non, ou
+même s'il possède un poids. »
+
+`/gestion_rh/api/tableau` sert `poids` avec chaque rôle, lu par
+`charge_travail.poids_des_roles()` — **la même source que la page Rôles**,
+donc le même chiffre des deux côtés (un cliquet les compare).
+
+- ⚠️ **« Non pesé » n'est pas « zéro »** : un rôle sans analyse de temps ne
+  demande pas rien, on ne sait pas ce qu'il demande — et cela se corrige en
+  le pesant (page Temps), pas en lui ajoutant des gens. La pastille le dit,
+  en creux et en pointillé.
+- ⚠️ **Une seule échelle de chaleur** : `RHCharge.niveau` est exposée et lue
+  par `gestion_rh.js`. Deux barèmes pour une même part de temps plein
+  finiraient par ne plus dire la même chose du même rôle.
+- ⚠️ `flex-shrink: 0` et `nowrap` : c'est le NOM du rôle qui cède, jamais le
+  chiffre — on vient le lire pour décider.
+- Coût : `poids_des_roles` lit tout en bloc (`selectinload`), **+0 requête**
+  pour huit rôles pesés de plus.
+  ℹ️ `api_tableau` coûte par ailleurs ~7 requêtes de plus pour 8 rôles de
+  plus, et c'est **antérieur** (mesuré). Le cliquet vise donc ce qu'on a
+  ajouté, pas la route entière : il tomberait le jour où quelqu'un corrige
+  ce coût-là.
+
+⚠️ **Un cliquet qui ne gardait rien, et c'est le DÉCOR qui le voulait** :
+celui du coût ajoutait des rôles MUETS, or `poids_des_roles` ne touche que
+les rôles pesés — il restait vert en remettant une requête par analyse. Il
+ajoute désormais des rôles PESÉS.
+
+#### ⚠️⚠️ Un fichier de tests rend la base telle qu'il l'a TROUVÉE
+
+Deux rouges en suite COMPLÈTE venaient d'ici, et aucun des deux ne parlait du
+sujet :
+
+- `test_31` attendait « Test User » et lisait **« Jean Dupont »** — le compte
+  PARTAGÉ renommé pour éprouver la cellule, et jamais rendu ;
+- `test_51` comptait **28 noms de carto pour 26 distincts** — mes entités
+  s'appelaient toutes « Carto du poids 1 » et n'étaient jamais effacées.
+
+Les deux passaient seuls. C'est la règle déjà écrite pour `test_82`,
+`test_83` et `test_141`, et **le symptôme ne désigne jamais sa cause** : on
+lit un nom qui n'est pas le bon dans un fichier qui parle du journal
+d'activité. Une fixture `autouse` rend le nom et efface les entités, et
+chaque entité porte une marque UNIQUE.
+
+⚠️ Même famille dans `test_192`, trouvée autrement : il effaçait ses activités
+mais laissait ses **TÂCHES**. SQLite réemploie le rowid libéré, si bien que la
+tâche orpheline se rattachait à l'activité du fichier SUIVANT — `test_169`
+comptait deux lignes pour une.
+
+Tests : `tests/test_191_nav_identite_et_poids.py` (26 cas) ; **25 défauts
+remis un par un, 25 cliquets tombés**.
+
+---
+
+### LE PARTAGE DE CARTO, REPRIS : qui crée, qui dessine, qui valide (2026-12-05)
+
+Demandé en ces termes :
+
+> « Il faut que les entités soient créées uniquement par les coordinateurs et
+> les admins. Le coordinateur crée une entité, la partage à un champion ; le
+> champion crée la carto, la soumet au coordinateur qui valide ; une fois
+> validé la carto devient publique et ouverte au champion en question et au
+> coordinateur. Il faut pouvoir attribuer une carto à des champions de
+> manière indépendante, et pas à tout un rôle ou tout un statut direct.
+> Ajouter dans la page map un bouton pour les champions soumettre la carto. »
+
+`Code/carto_validation.py` porte la règle. Trois états sur l'entité
+(`Entity.carto_etat`) : **`creation` → `soumis` → `valide`**.
+
+#### ⚠️⚠️ Ce n'est PAS le socle, et les deux se SUIVENT
+
+`socle_activites.py` répond à « où en est le remplissage des FICHES » ;
+celui-ci à la question d'avant : « où en est le DIAGRAMME ». Une carto neuve
+naît en `creation` avec son socle en `saisie` — mais **le socle dort tant que
+la carto n'est pas commune** (`en_saisie` exige `is_shared`). Valider la
+carte la rend commune, donc réveille le socle. Le dessin d'abord, les fiches
+ensuite : la séquence tombe juste sans qu'on ait rien à coordonner.
+
+#### L'accès NOMMÉ — `EntityUserAccess`
+
+C'est l'autre moitié de `EntityRoleAccess`, et elle répond à une autre
+question. Un RÔLE ouvre la carto à qui le tiendra demain ; un COMPTE nommé
+l'ouvre à cette personne et à personne d'autre.
+
+- ⚠️ **Elle ouvre la carto COMMUNE OU NON** — c'est tout son intérêt :
+  pendant la création la carto n'est pas commune, et c'est pourtant là qu'un
+  champion doit pouvoir la dessiner.
+- ⚠️⚠️ **Une ligne ici RESTREINT la carto.** Sans cette règle, « commune sans
+  aucun rôle coché » veut dire « ouverte à tous » : confier la carte à un
+  champion nommé l'ouvrirait du même coup à toute l'entreprise, l'exact
+  contraire de ce qu'on demande.
+- ⚠️ `readable_entities` filtre en SQL sur « à lui, sans propriétaire, ou
+  commune » : les cartos CONFIÉES entrent dans les candidates, sinon celle
+  qu'on vient de confier n'apparaîtrait nulle part — ni dans la liste, ni
+  dans le sélecteur de la nav.
+- ⚠️ On règle par **PAIRE** (carto, compte), jamais « voici la liste
+  entière » : deux personnes qui règlent l'accès en même temps s'effaceraient
+  l'une l'autre. C'est la règle déjà tenue par la matrice des accès.
+- ⚠️ Supprimer une carto efface ces lignes : c'est une clé étrangère vers
+  `entities`, donc PostgreSQL refuserait la suppression — et SQLite non, le
+  défaut ne se verrait qu'en production.
+
+#### Créer une carto est réservé — `cree_cartos`
+
+Neuvième ligne du tableau des droits (page Comptes), ouverte par défaut au
+**coordinateur** et à l'administrateur. Une entité engage toute
+l'organisation — elle porte des rôles communs, des activités, des accès — et
+son créateur en devient le validateur. ⚠️ Le défaut EST ce que la demande
+décrit ; une entreprise peut l'ouvrir au champion, mais rien ne bouge sans
+décision explicite.
+
+#### Le champion DESSINE, et c'est la seule fois
+
+⚠️ `can_edit` rend vrai, pendant la création, pour le champion à qui la carte
+est **confiée nommément** (et qui a `propose_carto`). C'est la SEULE
+situation où un champion écrit le diagramme sans passer par une proposition.
+⚠️ Cela **renverse** la note de `can_fill` écrite en novembre — « le rendre
+vrai pour un champion lui donnerait la carte elle-même, qui vient du
+coordinateur et n'est pas à remplir ». Elle supposait que le coordinateur
+dessine ; la demande dit l'inverse, et c'est elle qui tranche.
+
+#### ⚠️⚠️ Pendant l'examen, PERSONNE n'écrit
+
+Pas même le propriétaire. Ce qui est soumis est ce qui est examiné : laisser
+le dessin bouger sous les yeux de qui le regarde, c'est lui faire valider
+autre chose que ce qu'il a vu. Pour corriger, on valide puis on modifie, ou
+on renvoie la carte à son auteur.
+
+⚠️ **Et le MOTIF du refus compte.** `/cartography/api/save` disait « cette
+carto est commune : proposez la modification » — faux deux fois, puisqu'elle
+n'est pas encore commune et qu'il n'y a rien à proposer. Un **troisième**
+motif, `carte_en_examen`, passe avant les deux autres : *on ne corrige pas un
+refus qu'on ne comprend pas*.
+
+#### Qui valide — et le trou qu'un cliquet a trouvé
+
+« Au coordinateur qui lui a créé l'entité » : c'est le **propriétaire**, plus
+l'administrateur (sans lui, une entité dont le propriétaire a quitté
+l'entreprise resterait soumise pour toujours), plus le cas d'une entité SANS
+propriétaire. Et il faut le droit de valider : posséder une entité ne fait
+pas de quelqu'un un arbitre.
+
+⚠️⚠️ **Ce filet ne servait à rien, et c'est un cliquet qui l'a montré** :
+`can_read` refuse une carto PRIVÉE à qui n'en est pas propriétaire,
+administrateur compris — l'admin ne pouvait donc même pas REGARDER la carte
+qu'il doit trancher. Une carte **SOUMISE** s'ouvre désormais à qui doit la
+trancher. ⚠️ Le coût est une lecture d'attribut : `en_examen` rend faux tout
+de suite pour les 99 % de cartos qui ne sont pas à l'examen.
+
+#### Valider rend la carto COMMUNE — sans l'ouvrir en grand
+
+⚠️⚠️ `is_shared` passe à vrai, et le régime normal reprend (une modification,
+une demande). Mais une carto commune sans aucune restriction est ouverte à
+TOUS : si la carte n'avait été confiée à personne, on y inscrit son
+**propriétaire** — sinon la validation ÉLARGIRAIT l'accès au moment précis où
+on la rend officielle.
+
+⚠️ Validation acceptée depuis `creation` aussi : un coordinateur qui dessine
+sa propre carte n'a personne à qui la soumettre, et attendre une soumission
+qui ne viendra jamais le laisserait coincé. Le palier reste exigé.
+
+#### Le palier : une carte VIDE ne se soumet pas
+
+Un diagramme enregistré, et au moins une activité qui en découle. ⚠️ On ne
+compte NI garant, NI tâche, NI outil : c'est le palier du SOCLE, qui vient
+après, et le confondre avec celui-ci demanderait au champion de tout remplir
+avant même que la carte soit validée. ⚠️ Appliqué au SERVEUR, pas seulement
+par le bouton — un bouton éteint n'est pas une sécurité.
+
+#### ⚠️⚠️ La reprise, sans laquelle la livraison est un recul
+
+Le défaut de la colonne est `creation`, et **toutes les lignes existantes
+l'héritent** : sans reprise, des cartes validées depuis des mois
+repasseraient en création, le bouton « Soumettre » s'afficherait partout et
+le régime des propositions sauterait. Marqueur en BASE, **une seule fois** —
+rejouée, elle remettrait en création la carte qu'un champion est en train de
+dessiner (le défaut de `migrer_anciens_champions`).
+
+#### Les écrans
+
+- **Page Carte** : un bandeau AMBRE — la couleur de la gouvernance dans cette
+  application — rendu par le SERVEUR, avec trois visages (je dessine / j'ai
+  soumis / je tranche). Le champ du mot se déplie DANS le bandeau, jamais en
+  fenêtre : une modale par-dessus cacherait justement la carte sur laquelle
+  on décide. Plus une file « n cartes attendent votre validation », toutes
+  cartos confondues — une carte soumise n'était vue qu'en activant sa carto,
+  donc souvent jamais.
+  ⚠️ Le mot est EXIGÉ pour un renvoi (et l'écran le dit AVANT de partir),
+  facultatif pour une soumission et une validation.
+- **Page Partage** : un sous-bloc « Confiée à » dans la section ① — et il
+  s'affiche **même sur une carto non commune**. Il dit en toutes lettres que
+  confier la carto la RESTREINT : c'est le piège de cet écran.
+  ⚠️ La recherche MASQUE, elle ne re-rend pas (le curseur du champ qu'on
+  tape), et elle écoute `input`, pas `change`.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cva-saisie` et `.sh-nommes-l`
+  posent un `display`, leurs `[hidden]` sont déclarés à la main. **Onzième
+  fois** que ce piège se présente.
+
+#### Deux pièges d'outillage, à ne pas refaire
+
+- ⚠️ **L'outil d'écriture retire les espaces de fin** : une ancre multiligne
+  qui traverse une ligne vide INDENTÉE ne correspond jamais au fichier. Les
+  ancres tiennent sur une ligne, ou portent la ligne suivante quand elles ne
+  sont pas uniques (`{% if has_optiqcarto %}` apparaît quatre fois).
+- ⚠️ **Ne jamais jouer la suite pendant qu'on édite** : trois rouges relevés
+  ainsi étaient des artefacts de la mesure, pas des défauts — `test_31` et
+  `test_51` repassaient verts sans rien changer.
+
+#### Cinq défauts trouvés APRÈS coup — trois à l'écran, deux par la suite
+
+- ⚠️⚠️ **Le valideur se soumettait sa carte à lui-même.** `valider()` accepte
+  depuis `creation` — « un coordinateur qui dessine sa propre carte n'a
+  personne à qui la soumettre » — mais le bandeau ne lui offrait que
+  « Soumettre ». En création, qui VALIDE voit « Valider » ; qui ne fait que
+  dessiner voit « Soumettre ».
+- ⚠️⚠️ **`.sh-nommes-l span` visait TOUTES les balises span** — l'avatar
+  compris, qui se retrouvait étiré en **ellipse pleine largeur**. On vise ce
+  qu'on veut, jamais une balise que deux choses emploient. **Vu sur CAPTURE,
+  invisible à la mesure.**
+- ⚠️ **« Cette carto est privée : vous seul y accédez » devient FAUX** dès
+  qu'on l'a confiée — et c'est le cas le plus courant sur cet écran. La
+  phrase ne s'écrit que s'il n'y a personne.
+- ⚠️ **Le motif d'accès disait « ouverte à tous »** pour quelqu'un qui est là
+  par son NOM : l'exact contraire de ce qu'un compte nommé veut dire. Un
+  motif `nomme` passe AVANT le palier et avant « ouverte à tous ».
+- ⚠️⚠️ **Le droit `cree_cartos` n'avait ni libellé ni place dans
+  `ORDRE_DROITS`** : le filtre du rendu le jetait en silence, et il aurait
+  été réglable par personne. C'est `test_185` qui l'a vu — un cliquet qui
+  tient l'invariant « tout droit du tableau s'affiche » attrape le droit
+  qu'on ajoute six mois plus tard.
+
+⚠️ **Et un cliquet d'un autre fichier visait un PRÉFIXE, pas la garantie.**
+`test_162` exigeait que chaque motif de refus commence par `porte.` ; le gel
+de la carte vit sous `carte.err_en_examen` et respecte pourtant la règle. Il
+vérifie désormais que la clé RÉSOUT **dans les deux langues** — l'intention
+(« le refus passe par le catalogue, jamais par une phrase en dur »), pas son
+orthographe.
+
+#### ⚠️ Deux cliquets qui ne gardaient rien, et pourquoi
+
+- « le dessin bouge pendant l'examen » et « le champion valide sa propre
+  carte » restaient VERTS avec la garde retirée : chacun s'arrêtait à une
+  barrière posée **plus tôt** (le motif de `/api/save`, et le fait que le
+  champion n'est ni propriétaire ni administrateur). Deux cas neufs visent
+  ce que ces gardes tiennent VRAIMENT : le gel des DONNÉES (porte
+  d'écriture) et du RENOMMAGE (`can_edit` seul), et un propriétaire qui
+  n'est pas arbitre.
+- ⚠️ **Le décor laissait des tâches orphelines** : SQLite réemploie le rowid
+  libéré par l'activité effacée, si bien que la tâche se rattachait à
+  l'activité du fichier SUIVANT — `test_169` comptait deux lignes pour une,
+  et il passait tout seul. Un fichier de tests rend la base INTACTE, tâches
+  et données comprises.
+
+Tests : `tests/test_192_carte_creation_validation.py` (42 cas).
+
+---
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

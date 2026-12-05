@@ -481,7 +481,7 @@
   /* ⚠️ Un droit ABSENT de cette liste ne s'affiche PAS (le filtre ci-dessous
      le jette en silence) : tout droit ajouté à `DROITS_DEFAUT` doit venir ici
      aussi, et un cliquet compare les deux listes. */
-  const ORDRE_DROITS = ['propose_carto', 'edit_carto', 'review_carto', 'manage_acces',
+  const ORDRE_DROITS = ['cree_cartos', 'propose_carto', 'edit_carto', 'review_carto', 'manage_acces',
                         'gere_outils',
                         'acces_rh', 'cree_comptes', 'modifie_comptes', 'parametres_admin'];
   /* Les droits dont la portée dépasse l'écran où on les règle : la ligne porte
@@ -489,6 +489,7 @@
   const AVERTIT = {
     parametres_admin: 'droit_parametres_admin_warn',
     gere_outils:      'droit_gere_outils_warn',
+    cree_cartos:      'droit_cree_cartos_warn',
   };
   let DR = null;
 

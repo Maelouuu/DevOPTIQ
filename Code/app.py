@@ -304,6 +304,7 @@ def create_app(test_config=None):
                 'role_status_label': _role_st_label,
                 'role_status_class': _role_st_class,
                 'propose_activites': _propose_activites(),
+                'compte': _identite(),
                 'bienvenue': _etat_bienvenue(lang)}
 
     def _etat_bienvenue(lang):
@@ -321,6 +322,47 @@ def create_app(test_config=None):
             return {'montrer': False, 'signature': '', 'portes': [],
                     'attentes': [], 'nouveautes': [], 'palier': None,
                     'phrase_palier': '', 'prenom': ''}
+
+    def _identite():
+        """Qui est connecté, et dans quelle carto il travaille — pour la nav.
+
+        ⚠️⚠️ Rendu sur CHAQUE page de l'application : on ne charge donc AUCUNE
+        liste ici. Le nom et la carto active coûtent deux lectures par clé
+        primaire — déjà dans la carte d'identité de la session pour toute page
+        qui lit l'entité active. La LISTE des cartos, elle, passe par
+        `readable_entities`, qui appelle `can_read` entité par entité : elle
+        n'arrive qu'au CLIC, par `/activities/api/entities`.
+
+        ⚠️ Un échec ne doit jamais empêcher la page de s'afficher : la nav est
+        partout, et une cellule d'identité absente vaut mieux qu'un 500.
+        """
+        try:
+            from flask import session as _sess
+            from Code.models.models import Entity, User
+            from Code.permissions import famille_statut
+            uid = _sess.get('user_id')
+            if not uid:
+                return None
+            u = db.session.get(User, uid)
+            if u is None:
+                return None
+            nom = ("%s %s" % (u.first_name or "", u.last_name or "")).strip()
+            nom = nom or (u.email or "")
+            # Les initiales se prennent sur le NOM. ⚠️ Une adresse commence
+            # souvent par un prénom entier : sans découper sur le point,
+            # « jean.dupont@… » rendrait « J » seul.
+            morceaux = [m for m in nom.replace('@', ' ').replace('.', ' ').split() if m]
+            ini = "".join(m[0] for m in morceaux[:2]).upper() or "?"
+            entite = Entity.get_active(uid)
+            return {
+                'nom': nom,
+                'initiales': ini,
+                'palier': famille_statut(u.status),
+                'entite': ({'id': entite.id, 'nom': entite.name}
+                           if entite is not None else None),
+            }
+        except Exception:
+            return None
 
     def _propose_activites():
         """Ce compte doit-il PROPOSER ses modifications d'activité ?
@@ -645,13 +687,32 @@ def create_app(test_config=None):
                 _conn.commit()
         except Exception:
             pass
+        # LA CARTE : où en est sa création. Même forme que le socle, et même
+        # exigence — la REPRISE qui suit (plus bas) est indispensable : sans
+        # elle, les cartos en service repartiraient en « création », avec le
+        # bouton « Soumettre la carto » affiché partout.
+        _safe_add_column("entities", "carto_etat", "VARCHAR(10) DEFAULT 'creation'")
+        _safe_add_column("entities", "carto_par_id", "INTEGER")
+        _safe_add_column("entities", "carto_le", "TIMESTAMP")
+        _safe_add_column("entities", "carto_message", "TEXT")
+        _safe_add_column("entities", "carto_retour", "TEXT")
+        try:
+            with _init_conn() as _conn:
+                _conn.execute(_text(
+                    "UPDATE entities SET carto_etat = 'creation' "
+                    "WHERE carto_etat IS NULL"))
+                _conn.commit()
+        except Exception:
+            pass
         # Une colonne que le modèle interroge et qui manque casse toute la page.
         # _safe_add_column est muet par construction (il ignore « déjà là ») :
         # on vérifie donc, et on le dit fort.
         _verifier_colonnes({"entities": ["is_shared", "statuts_regles",
                                          "socle_etat", "socle_par_id",
                                          "socle_le", "socle_message",
-                                         "socle_retour"],
+                                         "socle_retour", "carto_etat",
+                                         "carto_par_id", "carto_le",
+                                         "carto_message", "carto_retour"],
                             "carto_change_requests": ["author_seen_at"]})
         # Statut Garant : l'import carto l'écrivait en minuscule, la page Rôles
         # cherchait 'Garant' — un rôle garant d'après la carte n'apparaissait
@@ -872,6 +933,31 @@ def create_app(test_config=None):
         except Exception as e:
             db.session.rollback()
             print(f"[DB] reprise du socle des cartos: {e}")
+
+        # ⚠️⚠️ L'ÉTAT DE LA CARTE des cartos DÉJÀ en base. Le défaut de la
+        # colonne est 'creation' : sans cette reprise, des cartes validées
+        # depuis des mois repasseraient en création, le bouton « Soumettre »
+        # s'afficherait partout et le régime des propositions sauterait.
+        # Une seule fois, marqueur en base — rejouée, elle remettrait en
+        # création la carte qu'un champion est en train de dessiner.
+        try:
+            from Code.carto_validation import reprendre_cartos
+            reprises = reprendre_cartos()
+            if reprises:
+                print(f"[DB] {reprises} carto(s) existante(s) : carte validée")
+        except Exception as e:
+            db.session.rollback()
+            print(f"[DB] reprise de l'état des cartes: {e}")
+
+        # L'accès NOMMÉ à une carto : une table neuve, créée comme les
+        # autres au démarrage (`create_all` la couvre déjà sur une base
+        # vierge ; ceci la rattrape sur une base en service).
+        try:
+            from Code.models.models import EntityUserAccess
+            EntityUserAccess.__table__.create(db.engine, checkfirst=True)
+            print("[DB] Table entity_user_access prête")
+        except Exception as e:
+            print(f"[DB] entity_user_access check: {e}")
 
         try:
             from Code.models.models import RecentEvent

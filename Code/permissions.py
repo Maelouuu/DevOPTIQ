@@ -188,6 +188,11 @@ DROITS_DEFAUT = {
     "review_carto":       {"user": False, "champion": False, "coordinateur": True},
     # régler qui accède à une carto commune
     "manage_acces":       {"user": False, "champion": False, "coordinateur": True},
+    # ⚠️ CRÉER une cartographie. Demandé le 2026-12-05 : « il faut que les
+    # entités soient créées uniquement par les coordinateurs et les admins ».
+    # Une entité engage toute l'organisation — elle porte des rôles communs,
+    # des activités, des accès — et son créateur en devient le validateur.
+    "cree_cartos":        {"user": False, "champion": False, "coordinateur": True},
     # ouvrir la page Gestion RH
     "acces_rh":           {"user": False, "champion": False, "coordinateur": True},
     # créer des comptes depuis la page Comptes
@@ -259,6 +264,16 @@ def droits_effectifs():
         ligne["admin"] = True          # verrouillé — voir plus haut
         table[droit] = ligne
     return table
+
+
+def can_create_cartos(user=None):
+    """Ce compte crée-t-il une cartographie ?
+
+    ⚠️ Passe par le tableau des droits : une entreprise peut l'ouvrir au
+    champion. Le défaut — coordinateur et administrateur — est ce que la
+    demande du 2026-12-05 décrit.
+    """
+    return a_le_droit("cree_cartos", user)
 
 
 def a_le_droit(droit, user=None):

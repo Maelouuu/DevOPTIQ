@@ -950,6 +950,27 @@
         ouvrirMenuDev(b); }));
   }
 
+  /* Le POIDS d'un rôle, là où on le coche.
+     ⚠️ « Non pesé » n'est pas « zéro » : un rôle sans analyse de temps ne
+     demande pas rien — on ne sait pas ce qu'il demande, et cela se corrige
+     en le pesant (page Temps), pas en lui ajoutant des gens.
+     ⚠️ La chaleur vient de `RHCharge.niveau`, l'échelle du damier : un
+     second barème dirait deux choses de la même part de temps plein. */
+  function pastillePoids(r) {
+    const w = r.poids;
+    if (!w) {
+      return `<span class="grh-poids est-muet"
+                title="${esc(L('poids_non_d'))}">${esc(L('poids_non'))}</span>`;
+    }
+    const niv = (w.part != null && window.RHCharge && window.RHCharge.niveau)
+      ? window.RHCharge.niveau(w.part) : null;
+    const dit = L('poids_d').replace('{h}', w.heures || '')
+                            .replace('{p}', w.part_txt || '—');
+    return `<span class="grh-poids${niv == null ? '' : ' n' + niv}"
+              title="${esc(dit)}"><b>${esc(w.heures || '')}</b>${
+      w.part_txt ? `<span>${esc(w.part_txt)}</span>` : ''}</span>`;
+  }
+
   // Une ligne de la fiche : tient-il ce rôle, et qui l'y suit.
   // ⚠️ Le sélecteur n'apparaît que sur un rôle RÉELLEMENT tenu : le lien
   // `user_roles` qui porterait le développeur n'existe pas avant, et la route
@@ -967,6 +988,7 @@
             ${r.ouvre_carto && D.entite && D.entite.is_shared
               ? `<span>${esc(L('opens_map'))}</span>` : ''}
           </span>
+          ${pastillePoids(r)}
           <input type="checkbox" class="grh-pick" data-paire="${p.id}:${r.id}"
                  ${tenu ? 'checked' : ''}>
         </label>

@@ -111,6 +111,31 @@
 
     </div>
 
+    <!-- Qui je suis, et dans quelle carto je travaille.
+         ⚠️ Posée ICI, hors de `.card-scroll` et SANS la classe `nav-card` :
+         dans cette barre, un `nav-card` est une PAGE. Celle-ci n'en est pas
+         une — elle dit où l'on est, et son bouton change de carto. C'est la
+         zone qui ne défile pas : la place des commandes qui ne mènent
+         nulle part.
+         ⚠️ Elle est absente de l'ÉDITEUR et du viewer sans rien faire : ni
+         l'un ni l'autre n'inclut cette barre. -->
+    {% if compte %}
+    <div class="nav-moi" id="nav-moi">
+      <span class="nav-moi-id" title="{{ compte.nom }}">
+        <span class="nav-moi-av" aria-hidden="true">{{ compte.initiales }}</span>
+        <span class="nav-moi-nom">{{ compte.nom }}</span>
+      </span>
+      <button type="button" class="nav-moi-carto" id="nav-moi-carto"
+              aria-expanded="false" aria-haspopup="dialog"
+              title="{{ t('nav.me_change') }}">
+        <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
+        <span class="nav-moi-carto-n">{{ compte.entite.nom if compte.entite
+                                        else t('nav.me_no_carto') }}</span>
+        <i class="fa-solid fa-chevron-down nav-moi-ch" aria-hidden="true"></i>
+      </button>
+    </div>
+    {% endif %}
+
     <!-- Revoir la fenêtre de bienvenue.
          ⚠️ Posé ICI, hors de `.card-scroll`, et SANS la classe `nav-card` :
          dans cette barre, un `nav-card` est une PAGE. La fenêtre n'en est pas
@@ -135,6 +160,23 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/cardnav.js') }}"></script>
+{# ⚠️ `| tojson`, jamais `"{{ t(...) }}"` : le navigateur ne décode pas les
+   entités HTML dans un `<script>`, et « c&#39;est » s'afficherait tel quel.
+   ⚠️ L'accesseur rend la CLÉ quand elle manque — jamais un repli français,
+   qui ne se verrait pas. #}
+<script>
+  window.NAVID_I18N = {
+    titre:   {{ t('nav.me_change')   | tojson }},
+    lecture: {{ t('nav.me_lecture')  | tojson }},
+    vide:    {{ t('nav.me_vide')     | tojson }},
+    seule:   {{ t('nav.me_seule')    | tojson }},
+    err:     {{ t('nav.me_err')      | tojson }},
+    active:  {{ t('nav.me_active')   | tojson }},
+    act_1:   {{ t('nav.me_act_1')    | tojson }},
+    act_n:   {{ t('nav.me_act_n')    | tojson }},
+  };
+</script>
+<script src="{{ url_for('static', filename='js/nav_identite.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pulse.js') }}" defer></script>
 
 {# ⚠️ Les libellés des alertes CRUD vivent ICI, pas dans display_list.html.

@@ -118,6 +118,41 @@ class Entity(db.Model):
     socle_message = db.Column(db.Text, nullable=True)
     socle_retour = db.Column(db.Text, nullable=True)
 
+    # ── LA CARTE : où en est sa CRÉATION ─────────────────────────────────
+    #
+    # Le socle, juste au-dessus, répond à « où en est le remplissage des
+    # fiches ». Celle-ci répond à la question d'AVANT : « où en est le
+    # DIAGRAMME ».
+    #
+    #   'creation'  un coordinateur a créé l'entité et l'a confiée à un
+    #               champion, qui dessine ou importe la carte. Elle n'est
+    #               ouverte qu'à lui et à son coordinateur.
+    #   'soumis'    le champion a déclaré la carte finie. Plus personne n'y
+    #               touche : le coordinateur examine un état FIXE.
+    #   'valide'    le coordinateur a validé. La carto devient COMMUNE et
+    #               le régime normal reprend — une modification, une demande.
+    #
+    # ⚠️ Les deux états se SUIVENT et ne se mélangent jamais : une carto
+    # neuve naît 'creation' + socle 'saisie', mais le socle DORT tant que la
+    # carto n'est pas commune (`en_saisie` exige `is_shared`). C'est la
+    # validation de la carte qui la rend commune, donc qui réveille le
+    # socle. Le diagramme d'abord, les fiches ensuite.
+    #
+    # ⚠️⚠️ Le défaut est 'creation' pour une carto NEUVE — et les cartos
+    # DÉJÀ en base sont en service : `carto_validation.reprendre_cartos()`
+    # les passe à 'valide' une fois pour toutes, au démarrage. Sans elle,
+    # cette livraison remettrait en création des cartes validées depuis des
+    # mois, et le bouton « Soumettre » s'afficherait partout.
+    carto_etat = db.Column(db.String(10), default='creation', nullable=False,
+                           server_default='creation')
+    # Qui a soumis la carte (et à qui la décision s'annonce).
+    carto_par_id = db.Column(db.Integer, db.ForeignKey('users.id'),
+                             nullable=True)
+    carto_le = db.Column(db.DateTime, nullable=True)
+    # Le mot du champion à l'envoi, et celui du coordinateur en retour.
+    carto_message = db.Column(db.Text, nullable=True)
+    carto_retour = db.Column(db.Text, nullable=True)
+
     # Timestamps
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -1182,6 +1217,38 @@ class EntityRoleAccess(db.Model):
 
     __table_args__ = (
         db.UniqueConstraint('entity_id', 'role_id', name='uq_entity_role_access'),
+    )
+
+
+class EntityUserAccess(db.Model):
+    """Carto confiée à un compte NOMMÉMENT.
+
+    C'est l'autre moitié de `EntityRoleAccess`, et elle répond à une autre
+    question. Un RÔLE ouvre la carto à qui le tiendra demain — ce qu'on veut
+    d'une carto en service. Un COMPTE nommé l'ouvre à cette personne et à
+    personne d'autre : ce qu'il faut pour confier la création d'une carte à
+    un champion précis.
+
+    ⚠️ Elle ouvre la carto que l'entité soit COMMUNE ou NON. Pendant la
+    création, la carto n'est pas encore commune : le grain de l'accès ne peut
+    donc pas dépendre de `is_shared`.
+
+    ⚠️⚠️ Et une ligne ici RESTREINT la carto. Sans cela, « commune sans
+    aucun rôle coché » veut dire « ouverte à tous » : confier une carto à un
+    champion nommé et la voir s'ouvrir à toute l'entreprise serait l'exact
+    contraire de ce qu'on demande.
+    """
+    __tablename__ = 'entity_user_access'
+
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    entity_id = db.Column(db.Integer, db.ForeignKey('entities.id'),
+                          nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey('users.id'),
+                        nullable=False, index=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+
+    __table_args__ = (
+        db.UniqueConstraint('entity_id', 'user_id', name='uq_entity_user_access'),
     )
 
 

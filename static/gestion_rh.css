@@ -2742,3 +2742,35 @@ a.ch-sans-p.est-porte:hover {
   background: #fff; color: var(--ink, #0f172a);
   box-shadow: 0 1px 3px -1px rgba(15, 23, 42, .22);
 }
+
+
+/* ── Le POIDS d'un rôle, dans le panneau où on le coche ──────────────────
+   ⚠️ `flex-shrink: 0` et `nowrap` : c'est le NOM du rôle qui cède, jamais le
+   chiffre — on vient le lire pour décider. Sur deux lignes, la pastille
+   ferait grandir toute la ligne.
+   ⚠️ La rampe `--ch-*` est déclarée sur `:root` (voir plus bas) : ce panneau
+   est une fenêtre, il ne descend d'aucun bloc. */
+.grh-poids {
+    flex-shrink: 0;
+    display: inline-flex; align-items: baseline; gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+    background: var(--card-2, #f8fafc);
+    border: 1px solid var(--border, #e2e8f0);
+    color: var(--ink-2, #334155);
+}
+.grh-poids b { font-size: 12.5px; font-weight: 700; }
+.grh-poids > span { font-size: 11px; opacity: 0.82; }
+.grh-poids.est-muet {
+    font-size: 11px; font-style: italic;
+    color: var(--faint, #94a3b8);
+    background: transparent;
+    border-style: dashed;
+}
+.grh-poids.n0 { background: var(--ch-0); color: var(--ch-0-i); border-color: transparent; }
+.grh-poids.n1 { background: var(--ch-1); color: var(--ch-1-i); border-color: transparent; }
+.grh-poids.n2 { background: var(--ch-2); color: var(--ch-2-i); border-color: transparent; }
+.grh-poids.n3 { background: var(--ch-3); color: var(--ch-3-i); border-color: transparent; }
+.grh-poids.n4 { background: var(--ch-4); color: var(--ch-4-i); border-color: transparent; }
+.grh-poids.n5 { background: var(--ch-5); color: var(--ch-5-i); border-color: transparent; }

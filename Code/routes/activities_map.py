@@ -238,6 +238,35 @@ def _peut_regler_acces():
         return False
 
 
+def _etat_de_la_carte(entity):
+    """L'état de la carte active, ou None. Un échec n'empêche pas la page."""
+    try:
+        from Code.carto_validation import etat as _etat
+        if entity is None:
+            return None
+        e = _etat(entity)
+        return e if e.get("actif") else None
+    except Exception:
+        return None
+
+
+def _cartes_a_valider():
+    """Combien de cartes d'AUTRES entités attendent la décision de ce compte.
+
+    ⚠️ Toutes cartos confondues, comme le bandeau des propositions : une
+    carte soumise n'était vue qu'en activant la carto — donc souvent jamais.
+    """
+    try:
+        from Code.carto_validation import a_valider
+        from Code.permissions import current_user
+        user = current_user() if session.get('user_id') else None
+        if user is None:
+            return []
+        return [{"id": e.id, "nom": e.name} for e in a_valider(user)]
+    except Exception:
+        return []
+
+
 def _examen_en_attente():
     """Le bandeau « modifications proposées » : {n, cartos, carto} ou None.
 
@@ -421,6 +450,11 @@ def activities_map_page():
         # l'accès (la route refuse de son côté — le masquage n'est pas un droit).
         peut_regler_acces=bool(_peut_regler_acces()),
         examen=_examen_en_attente(),
+        # ⚠️ L'état de la CARTE, rendu par le SERVEUR : un bandeau qui
+        # apparaît une image plus tard se lit comme un défaut. Rien à voir
+        # avec le socle (page Activités), qui porte sur les FICHES.
+        etat_carte=_etat_de_la_carte(active_entity),
+        cartes_a_valider=_cartes_a_valider(),
     )
 
 
@@ -549,6 +583,19 @@ def get_entity_details(entity_id):
 def create_entity():
     data = request.get_json()
     
+    # ⚠️⚠️ CRÉER une carto est RÉSERVÉ. Demandé le 2026-12-05 : « il faut que
+    # les entités soient créées uniquement par les coordinateurs et les
+    # admins ». Une entité engage toute l'organisation — elle porte des rôles
+    # communs, des activités, des accès — et son créateur en devient le
+    # validateur. Le droit passe par le tableau des droits (page Comptes) :
+    # une entreprise peut l'ouvrir au champion.
+    if not session.get('user_id'):
+        return jsonify({"error": "Non connecté"}), 401
+    from Code.permissions import can_create_cartos
+    if not can_create_cartos():
+        return jsonify({"error": _t('map.err_cree_reserve'),
+                        "code": "cree_reserve"}), 403
+
     if not data or not data.get("name"):
         return jsonify({"error": _t('map.err_name_required')}), 400
     
@@ -719,9 +766,14 @@ def delete_entity(entity_id):
         # effacer une carto commune échouerait.
         from Code.models.models import (ActivityChangeRequest, CartoChangeRequest,
                                         EntityRoleAccess, EntityStatusAccess,
+                                        EntityUserAccess,
                                         ImportRecord)
         EntityRoleAccess.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         EntityStatusAccess.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
+        # ⚠️ L'accès NOMMÉ aussi : c'est une clé étrangère vers `entities`,
+        # donc PostgreSQL refuserait la suppression — et SQLite non, le
+        # défaut ne se verrait qu'en production.
+        EntityUserAccess.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         CartoChangeRequest.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         ActivityChangeRequest.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         ImportRecord.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)

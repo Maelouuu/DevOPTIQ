@@ -5883,3 +5883,138 @@ body.a-carto-scene { margin-bottom: 0; }
   border-color: #ec4899;
   box-shadow: 0 0 0 3px rgba(236, 72, 153, .14);
 }
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LE BANDEAU DE LA CARTE — où elle en est, et ce qu'on en fait
+
+   ⚠️ AMBRE, et pas l'accent de la page : c'est la couleur de la gouvernance
+   dans cette application (propositions, socle). Prendre le rose de la page
+   Carte rangerait ce bandeau parmi ses contenus, alors qu'il parle de ce
+   qui ARRIVE à la carte.
+   ⚠️ Enfant FLEX de la scène : sans `flex: none` il se laisse écraser quand
+   la place manque, et l'alerte devient illisible au moment où elle compte.
+   C'est le défaut déjà payé par le bandeau d'examen.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.cva {
+  flex: none;
+  margin: 0 0 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid #f3cf93;
+  background: linear-gradient(135deg, #fffaf1, #fef5e6);
+  box-shadow: 0 1px 2px rgba(120, 72, 12, .07),
+              0 5px 14px rgba(120, 72, 12, .07);
+  font-family: var(--pg-font, 'DM Sans', sans-serif);
+}
+.cva--file { border-color: #dbe3ef; background: linear-gradient(135deg, #f8fafc, #f1f5f9); }
+
+.cva-h { display: flex; align-items: center; gap: 12px; }
+
+.cva-ic {
+  flex-shrink: 0;
+  width: 34px; height: 34px;
+  border-radius: 11px;
+  display: grid; place-items: center;
+  background: #b45309; color: #fff;
+  font-size: 14px;
+  box-shadow: 0 1px 4px rgba(120, 72, 12, .25);
+}
+.cva--file .cva-ic { background: #475569; box-shadow: none; }
+
+.cva-t { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.cva-t strong {
+  font-size: 14.5px; font-weight: 700;
+  color: #7c2d12;
+}
+.cva--file .cva-t strong { color: #1e293b; }
+.cva-t > span {
+  font-size: 12.5px;
+  color: #92400e;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cva--file .cva-t > span { color: var(--muted, #64748b); }
+
+.cva-a { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+
+/* Les boutons : le rapport INVERSÉ déjà tranché ailleurs — l'action porte
+   une pastille PASTEL sur un fond vif, le geste secondaire une pastille
+   vive sur un fond clair. */
+.cva-b {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 0 13px 0 5px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #e3cfb0;
+  background: #fff;
+  color: #7c2d12;
+  font-family: inherit;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  transition: background .14s ease, box-shadow .14s ease;
+}
+.cva-b:hover { background: #fdf6ec; }
+.cva-b-ic {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: #b45309; color: #fff;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.cva-b--plein {
+  border-color: transparent;
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(120, 72, 12, .3);
+}
+.cva-b--plein:hover { background: linear-gradient(135deg, #e08a16, #c2600b); }
+.cva-b--plein .cva-b-ic { background: rgba(255, 255, 255, .24); }
+/* ⚠️ Éteint, il garde sa FORME et son encre : à `opacity: .5` un bouton se
+   lit comme un décor, et on ne comprend pas qu'il attend quelque chose. */
+.cva-b:disabled { cursor: not-allowed; filter: saturate(.35); }
+.cva--file .cva-b { border-color: #cbd5e1; color: #1e293b; }
+.cva--file .cva-b-ic { background: #475569; }
+
+.cva-manque, .cva-retour, .cva-mot {
+  margin: 9px 0 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.cva-manque { background: rgba(180, 83, 9, .09); color: #7c2d12; }
+.cva-retour { background: rgba(190, 24, 93, .08); color: #831843; }
+.cva-mot    { background: rgba(255, 255, 255, .8); color: #78350f; }
+.cva-retour b, .cva-mot b { display: block; margin-bottom: 2px; }
+
+/* ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cva-saisie` pose un
+   `display`, une classe d'auteur l'emporte. Onzième fois que ce piège se
+   présente dans cette application. */
+.cva-saisie { display: grid; gap: 7px; margin-top: 10px; }
+.cva-saisie[hidden] { display: none; }
+.cva-saisie label {
+  font-size: 11.5px; font-weight: 700;
+  letter-spacing: .03em; text-transform: uppercase;
+  color: #92400e;
+}
+.cva-saisie textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid #e3cfb0;
+  background: #fff;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: var(--ink, #0f172a);
+  resize: vertical;
+}
+.cva-saisie textarea:focus { outline: 2px solid #d97706; outline-offset: 1px; }
+.cva-saisie textarea.est-vide { border-color: #dc2626; background: #fef2f2; }
+.cva-saisie-a { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 900px) {
+  .cva-h { flex-wrap: wrap; }
+  .cva-a { width: 100%; justify-content: flex-end; }
+}

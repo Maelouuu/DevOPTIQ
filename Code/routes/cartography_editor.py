@@ -24,6 +24,7 @@ from flask import (
 )
 
 from Code.extensions import db
+from Code.translations import t as _t
 from Code.ai_key import get_openai_key
 from Code.prompts import get_prompt, prompts_available
 from Code.models.models import (
@@ -789,6 +790,19 @@ def api_save():
         return jsonify({"error": "Aucune entité active"}), 400
 
     from Code.carto_access import can_edit as _can_edit, can_propose as _can_propose
+    from Code.carto_validation import en_examen as _carte_en_examen
+    # ⚠️⚠️ Un TROISIÈME motif, et il passe AVANT les deux autres. Pendant
+    # l'examen de la CARTE, personne n'écrit — pas même son propriétaire.
+    # Sans ce motif, le refus disait « cette carto est commune : proposez la
+    # modification » : faux deux fois, puisqu'elle n'est pas encore commune
+    # et qu'il n'y a rien à proposer. On ne corrige pas un refus qu'on ne
+    # comprend pas.
+    if _carte_en_examen(entity):
+        return jsonify({
+            "error": _t('carte.err_en_examen'),
+            "code": "carte_en_examen",
+            "entity_id": entity.id,
+        }), 403
     if not _can_edit(entity):
         # Le masquage côté interface n'est pas une sécurité : on refuse ici aussi.
         # ⚠️ Deux refus DIFFÉRENTS : proposer une modification est un droit

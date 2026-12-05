@@ -1,4 +1,5 @@
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify, session
+from flask import (Blueprint, current_app, jsonify, redirect, render_template,
+                   request, session, url_for)
 from Code.extensions import db
 from Code.models.models import User, Role, UserRole, Entity, EntrepriseSettings
 from Code.role_i18n import on_role_name_saved
@@ -569,9 +570,24 @@ def api_tableau():
             titulaires.setdefault(ur.role_id, []).append(ur.user_id)
 
     from Code.role_i18n import nom_affiche
+    # ⚠️ Le POIDS part avec les rôles : on l'affiche là où on coche le rôle,
+    # donc il doit arriver avec la même lecture. `poids_des_roles` est à coût
+    # FIXE (trois requêtes) — c'est ce qui autorise à le servir ici, sur une
+    # page qui se recharge à chaque visite.
+    # ⚠️ Le poids GÉNÉRIQUE, et lui seul : « ce que ce rôle demande », sans
+    # mois ni carto. Un rôle qui n'en a pas rend NUL, jamais zéro — et
+    # l'écran dit « non pesé », ce qui ne se corrige pas comme un zéro.
+    try:
+        from Code.charge_travail import poids_des_roles
+        poids_role = poids_des_roles()
+    except Exception:
+        current_app.logger.exception("[RH] poids des roles illisible")
+        poids_role = {}
+
     roles_json = [{
         'id': r.id,
         'name': nom_affiche(r),
+        'poids': poids_role.get(r.id),
         # Le développeur de compétences n'est pas une bande de la carto : il ne
         # se supprime pas, et l'interface doit le dire au lieu de proposer une
         # corbeille qui ne marchera pas.

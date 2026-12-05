@@ -423,6 +423,111 @@
         <span class="cex-bandeau-cta">{{ t('examen.ouvrir') }} <i class="fa-solid fa-arrow-right"></i></span>
       </button>
       {% endif %}
+      {# ═════════════════════════════════════════════════════════════════
+         LA CARTE : où elle en est, et ce qu'on en fait.
+         ⚠️ Rendu par le SERVEUR, comme le bandeau des propositions
+         juste au-dessus : un bandeau qui apparaît une image plus tard se
+         lit comme un défaut.
+         ⚠️ AMBRE : la couleur de la gouvernance dans cette application
+         (propositions, socle). Prendre l'accent de la page rangerait ce
+         bandeau parmi ses contenus, alors qu'il parle de ce qui ARRIVE à
+         la carte.
+         ⚠️ Rien à voir avec le socle (page Activités) : celui-ci porte sur
+         le DIAGRAMME, et il s'éteint dès que la carte est validée. #}
+      {% if etat_carte %}
+      <div class="cva" id="cva-bandeau" data-etat="{{ etat_carte.etat }}"
+           data-entite="{{ etat_carte.entity_id }}">
+        <div class="cva-h">
+          <span class="cva-ic">
+            <i class="fa-solid {{ 'fa-pen-ruler' if etat_carte.etat == 'creation' else 'fa-hourglass-half' }}"></i>
+          </span>
+          <span class="cva-t">
+            <strong>{{ t('carte.b_creation_t') if etat_carte.etat == 'creation' else t('carte.b_soumis_t') }}</strong>
+            <span>{{ t('carte.b_creation_d') if etat_carte.etat == 'creation' else t('carte.b_soumis_d') }}</span>
+          </span>
+          <span class="cva-a">
+            {% if etat_carte.etat == 'creation' and etat_carte.je_valide %}
+            {# ⚠️ Celui qui VALIDE ne se soumet pas sa propre carte : il n'a
+               personne à qui l'envoyer. `valider()` accepte d'ailleurs
+               depuis 'creation', exactement pour ce cas. #}
+            <button type="button" class="cva-b cva-b--plein" id="cva-valider"
+                    {{ 'disabled' if not (etat_carte.palier and etat_carte.palier.complet) }}>
+              <span class="cva-b-ic"><i class="fa-solid fa-check"></i></span>
+              <span>{{ t('carte.b_valider') }}</span>
+            </button>
+            {% elif etat_carte.etat == 'creation' and etat_carte.je_dessine %}
+            <button type="button" class="cva-b cva-b--plein" id="cva-soumettre"
+                    {{ 'disabled' if not (etat_carte.palier and etat_carte.palier.complet) }}>
+              <span class="cva-b-ic"><i class="fa-solid fa-paper-plane"></i></span>
+              <span>{{ t('carte.b_soumettre') }}</span>
+            </button>
+            {% elif etat_carte.etat == 'soumis' and etat_carte.je_valide %}
+            <button type="button" class="cva-b" id="cva-renvoyer">
+              <span class="cva-b-ic"><i class="fa-solid fa-rotate-left"></i></span>
+              <span>{{ t('carte.b_renvoyer') }}</span>
+            </button>
+            <button type="button" class="cva-b cva-b--plein" id="cva-valider">
+              <span class="cva-b-ic"><i class="fa-solid fa-check"></i></span>
+              <span>{{ t('carte.b_valider') }}</span>
+            </button>
+            {% endif %}
+          </span>
+        </div>
+
+        {% if etat_carte.etat == 'creation' and etat_carte.palier and not etat_carte.palier.complet %}
+        <p class="cva-manque">
+          <i class="fa-solid fa-circle-info"></i> {{ t('carte.b_manque_d') }}
+        </p>
+        {% endif %}
+
+        {# Le mot du coordinateur : c'est ce qui rend un refus utile. #}
+        {% if etat_carte.etat == 'creation' and etat_carte.retour %}
+        <p class="cva-retour">
+          <b>{{ t('carte.b_retour_t') }}</b> <q>{{ etat_carte.retour }}</q>
+        </p>
+        {% endif %}
+
+        {% if etat_carte.etat == 'soumis' and etat_carte.message %}
+        <p class="cva-mot"><b>{{ etat_carte.par }}</b> <q>{{ etat_carte.message }}</q></p>
+        {% endif %}
+
+        {# Le champ du mot, déplié par le JS au moment où il sert.
+           ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cva-saisie` pose un
+           `display`, son `[hidden]` est déclaré à la main dans la feuille. #}
+        <div class="cva-saisie" id="cva-saisie" hidden>
+          <label for="cva-mot" id="cva-mot-l"></label>
+          <textarea id="cva-mot" rows="2"></textarea>
+          <div class="cva-saisie-a">
+            <button type="button" class="cva-b" id="cva-annuler">{{ t('carte.b_annuler') }}</button>
+            <button type="button" class="cva-b cva-b--plein" id="cva-ok"></button>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# Les cartes d'AUTRES cartos qui attendent une décision de ce compte.
+         ⚠️ Toutes cartos confondues, comme la file des propositions : une
+         carte soumise n'était vue qu'en activant sa carto — donc souvent
+         jamais. #}
+      {% if cartes_a_valider %}
+      <div class="cva cva--file" id="cva-file">
+        <div class="cva-h">
+          <span class="cva-ic"><i class="fa-solid fa-inbox"></i></span>
+          <span class="cva-t">
+            <strong>{% if cartes_a_valider|length == 1 %}{{ t('carte.b_attente_1') }}{% else %}{{ t('carte.b_attente_n') | replace('{n}', cartes_a_valider|length) }}{% endif %}</strong>
+            <span>{{ cartes_a_valider | map(attribute='nom') | join(' · ') }}</span>
+          </span>
+          <span class="cva-a">
+            <button type="button" class="cva-b" id="cva-file-ouvrir"
+                    data-entite="{{ cartes_a_valider[0].id }}">
+              <span>{{ t('carte.b_ouvrir') }}</span>
+              <span class="cva-b-ic"><i class="fa-solid fa-arrow-right"></i></span>
+            </button>
+          </span>
+        </div>
+      </div>
+      {% endif %}
+
       {% if has_optiqcarto %}
       <!-- Viewer OptiqCarto actif -->
       <div class="carto-viewer-card">
@@ -685,5 +790,21 @@
 })();
 </script>
 
+{# ⚠️ `| tojson`, jamais `"{{ t(...) }}"` : le navigateur ne décode pas les
+   entités HTML dans un `<script>`. L'accesseur rend la CLÉ quand elle
+   manque — jamais un repli français, qui ne se verrait pas. #}
+<script>
+  window.CARTE_I18N = {
+    mot_soumettre: {{ t('carte.b_mot_soumettre') | tojson }},
+    mot_renvoyer:  {{ t('carte.b_mot_renvoyer')  | tojson }},
+    mot_valider:   {{ t('carte.b_mot_valider')   | tojson }},
+    soumettre:     {{ t('carte.b_soumettre')     | tojson }},
+    valider:       {{ t('carte.b_valider')       | tojson }},
+    renvoyer:      {{ t('carte.b_renvoyer')      | tojson }},
+    envoyer:       {{ t('carte.b_envoyer')       | tojson }},
+    err:           {{ t('carte.b_err')           | tojson }},
+  };
+</script>
+<script src="{{ url_for('static', filename='js/carto_validation.js') }}"></script>
 <!-- shape-click géré dans activities_map.js (initCrossCartoMode) pour respecter le mode connexion -->
 

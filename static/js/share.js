@@ -185,6 +185,8 @@
     brancherRoles(gele);
     brancherPersonnes(gele);
     brancherChangements();
+    brancherDelegation();
+    brancherNommes();
   }
 
   /* ── En-tête de la carto ──────────────────────────────────────────────── */
@@ -266,10 +268,60 @@
 
   /* ── 1 · Accès : les rôles, avec leurs titulaires ─────────────────────── */
 
+  /* ── Confiée à : des comptes NOMMÉS ──────────────────────────────────
+     ⚠️ Ce sous-bloc s'affiche que la carto soit commune ou NON — et c'est
+     tout son intérêt : pendant la création elle ne l'est pas, et c'est
+     pourtant là qu'on la confie à un champion.
+     ⚠️ Et l'écran dit ce que cela CHANGE : un compte nommé RESTREINT la
+     carto. Tant qu'il n'y a ni compte nommé ni rôle coché, une carto
+     commune est ouverte à tous — cocher peut donc retirer l'accès à des
+     gens qui l'avaient. C'est le piège de cet écran, il est écrit. */
+  function blocNommes(gele) {
+    const nommes = etat.comptes_nommes || [];
+    const tous = etat.accounts || [];
+    const ids = new Set(nommes.map(n => n.id));
+    const compte = nommes.length === 1
+      ? L('nommes_1') : L('nommes_n').replace('{n}', nommes.length);
+    const puces = !nommes.length
+      ? `<p class="sh-empty">${esc(L('nommes_vide'))}</p>`
+      : `<div class="sh-nommes">${nommes.map(n => `
+          <span class="sh-nomme">${avatar(n)}<b>${esc(n.name)}</b>
+            ${gele ? '' : `<button type="button" class="sh-nomme-x"
+               data-nomme="${n.id}" data-ouvert="0"
+               aria-label="${esc(L('removeHolder'))}"><i class="fa-solid fa-xmark"></i></button>`}
+          </span>`).join('')}</div>`;
+    const ajout = gele ? '' : `
+      <div class="sh-nommes-add">
+        <input type="search" id="sh-nommes-q" class="sh-nommes-q"
+               placeholder="${esc(L('nommes_cherche'))}">
+        <div class="sh-nommes-list" id="sh-nommes-list">
+          ${tous.filter(u => !ids.has(u.id)).map(u => `
+            <button type="button" class="sh-nommes-l" data-nomme="${u.id}"
+                    data-ouvert="1" data-q="${esc((u.name + ' ' + u.email).toLowerCase())}">
+              ${avatar(u)}<span class="sh-nommes-txt"><b>${esc(u.name)}</b><i>${esc(u.email)}</i></span>
+              <i class="fa-solid fa-plus"></i>
+            </button>`).join('')}
+        </div>
+      </div>`;
+    return `
+      <div class="sh-sub">
+        <h4 class="sh-sub-t">${esc(L('nommes_t'))} <span>${esc(compte)}</span></h4>
+        <p class="sh-lead">${esc(L('nommes_d'))}</p>
+        ${puces}${ajout}
+        <p class="sh-note"><i class="fa-solid fa-triangle-exclamation"></i>
+          ${esc(L('nommes_warn'))}</p>
+      </div>`;
+  }
+
   function blocAcces(gele) {
     if (!etat.is_shared) {
-      return section('fa-users', L('sharepage_step1'), `
-        <p class="sh-note"><i class="fa-solid fa-lock"></i> ${esc(L('privateHint'))}</p>`);
+      return section('fa-users', L('sharepage_step1'),
+        blocNommes(gele)
+        /* ⚠️ « Cette carto est privée : vous seul y accédez » devient FAUX
+           dès qu'on l'a confiée à quelqu'un — et c'est le cas le plus
+           courant sur cet écran. On ne l'écrit que s'il n'y a personne. */
+        + ((etat.comptes_nommes || []).length ? ''
+           : `<p class="sh-note"><i class="fa-solid fa-lock"></i> ${esc(L('privateHint'))}</p>`));
     }
     const roles = etat.roles || [];
     const corps = !roles.length
@@ -278,8 +330,25 @@
          ${etat.open_to_all ? `<p class="sh-note sh-note--ok">
             <i class="fa-solid fa-earth-europe"></i> ${esc(L('openToAll'))}</p>` : ''}`;
     return section('fa-users', L('sharepage_step1'),
-      `<p class="sh-lead">${esc(L('rolesHint'))}</p>${corps}`,
+      blocNommes(gele)
+      + `<div class="sh-sub"><h4 class="sh-sub-t">${esc(L('roles_t'))}</h4>
+         <p class="sh-lead">${esc(L('rolesHint'))}</p>${corps}</div>`,
       gele ? `<span class="sh-readonly"><i class="fa-solid fa-lock"></i> ${esc(L('readonly'))}</span>` : '');
+  }
+
+  /* ⚠️ Branché par DÉLÉGATION sur le corps de la page : `charger()` redessine
+     tout, et des écouteurs posés sur les boutons disparaîtraient avec eux. */
+  function brancherDelegation() {
+    const hote = document.getElementById('sh-main');
+    if (!hote || hote.dataset.nommeFait) return;
+    hote.dataset.nommeFait = '1';
+    hote.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-nomme]');
+      if (!b) return;
+      e.preventDefault();
+      e.stopPropagation();
+      basculerNomme(parseInt(b.dataset.nomme, 10), b.dataset.ouvert === '1');
+    });
   }
 
   function carteRole(r, gele) {
@@ -450,6 +519,10 @@
     admin: ['reasonAdmin', 'fa-shield-halved'],
     champion: ['reasonChampion', 'fa-award'],
     all: ['reasonAll', 'fa-earth-europe'],
+    /* ⚠️ Il manquait : quelqu'un à qui la carto est CONFIÉE y accédait sous
+       le motif « ouverte à tous » — l'exact contraire de ce qu'un compte
+       nommé veut dire. */
+    nomme: ['reasonNamed', 'fa-user-check'],
     role: ['reasonRole', 'fa-id-badge'],
   };
 
@@ -634,6 +707,40 @@
   }
 
   /* ── Charpente ────────────────────────────────────────────────────────── */
+
+  /* Confier la carto à un compte, ou la lui retirer — par PAIRE.
+     ⚠️ Jamais « voici la liste entière » : deux personnes qui règlent
+     l'accès en même temps s'effaceraient l'une l'autre. */
+  async function basculerNomme(userId, ouvert) {
+    try {
+      const r = await fetch(`/cartography/api/access/${etat.entity_id}`
+                            + `/comptes/${userId}`,
+        { method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ouvert: ouvert }) });
+      if (!r.ok) throw new Error('refus');
+      await charger();
+    } catch (_) { alert(L('nommes_err')); }
+  }
+
+  /* ⚠️ La recherche MASQUE, elle ne re-rend pas : réécrire la liste à chaque
+     frappe ferait perdre le curseur du champ qu'on tape. Et elle écoute
+     `input`, pas `change` — sur `change` elle n'agirait qu'à la perte du
+     focus, sans la moindre erreur pour le dire. */
+  function brancherNommes() {
+    const q = document.getElementById('sh-nommes-q');
+    if (!q) return;
+    q.addEventListener('input', () => {
+      const t = sansAccents(q.value.trim().toLowerCase());
+      document.querySelectorAll('.sh-nommes-l').forEach((b) => {
+        b.hidden = !!t && !sansAccents(b.dataset.q || '').includes(t);
+      });
+    });
+  }
+
+  function sansAccents(s) {
+    return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
 
   function section(icone, titre, corps, extra, classeCorps) {
     return `

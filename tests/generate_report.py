@@ -202,6 +202,8 @@ PAGE_LABELS = {
     "test_188_ajouter_une_bande":         "Carto — Ajouter une Bande (en haut, en bas)",
     "test_189_editeur_controle_et_gestes": "Carto — Contrôle de Carto, Corrections, Aligner, Grouper (exécuté)",
     "test_190_outils_page_executee":      "Outils — Page Exécutée dans le Navigateur (JS réel)",
+    "test_191_nav_identite_et_poids":     "Nav — Cellule d'Identité & Poids des Rôles",
+    "test_192_carte_creation_validation": "Carto — Création, Attribution Nommée & Validation",
 }
 
 

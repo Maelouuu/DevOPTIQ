@@ -1,0 +1,746 @@
+# -*- coding: utf-8 -*-
+"""LA CARTE : qui la crée, à qui on la confie, qui la soumet, qui la valide.
+
+Demandé le 2026-12-05 :
+
+    « pour le partage de carto il faut reprendre le tout : il faut que les
+    entités soient créées uniquement par les coordinateurs et les admins ;
+    le coordinateur crée une entité, la partage à un champion ; le champion
+    crée la carto, la soumet au coordinateur qui valide ; une fois validé la
+    carto devient publique et ouverte au champion en question et au
+    coordinateur. Il faut pouvoir attribuer une carto à des champions de
+    manière indépendante, et pas à tout un rôle ou tout un statut direct.
+    Ajouter dans la page map un bouton pour les champions soumettre la
+    carto, cela permettra d'envoyer la carto à valider au coordinateur qui
+    lui a créé l'entité. »
+
+⚠️⚠️ Ce n'est PAS le socle (`tests/test_169_socle_saisie.py`). Le socle porte
+sur les FICHES (garant, tâche, outil) et ne commence qu'une fois la carte
+validée ; celui-ci porte sur le DIAGRAMME, et il s'éteint quand le socle
+s'allume. Les deux se suivent et ne se mélangent jamais.
+"""
+import io
+import os
+import re
+
+import pytest
+
+from Code.extensions import db
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+HTML_MAP = "Code/routes/templates/activities_map.html"
+HTML_SHARE = "Code/routes/templates/share.html"
+JS_VALID = "static/js/carto_validation.js"
+JS_SHARE = "static/js/share.js"
+CSS_MAP = "static/cartography.css"
+CSS_SHARE = "static/share.css"
+
+#: Un diagramme MINIMAL qui produit vraiment une activité.
+#: ⚠️ `type: 'process'` : les autres formes ('special', 'start-end') sont des
+#: renvois ou des sous-activités visuelles et ne dérivent aucune ligne.
+DIAGRAMME = {
+    "shapes": [{"id": "s1", "label": "Une activité", "x": 0, "y": 0,
+                "w": 120, "h": 60, "type": "process", "band": 1}],
+    "connections": [], "groups": [],
+    "bands": [{"id": 1, "label": "Client", "height": 300, "color": "#eee"}],
+}
+
+
+def _lire(chemin):
+    p = os.path.join(RACINE, chemin)
+    if not os.path.isfile(p):
+        pytest.skip("absent de l'arbre d'image : %s" % chemin)
+    return io.open(p, encoding="utf-8").read()
+
+
+def _sans_commentaires_js(js):
+    """⚠️ Un cliquet qui cherche une chaîne s'attrape sur le COMMENTAIRE qui
+    l'explique. Quinzième occurrence dans ce dépôt."""
+    js = re.sub(r"/\*.*?\*/", "", js, flags=re.S)
+    return re.sub(r"^\s*//.*$", "", js, flags=re.M)
+
+
+def _sans_commentaires_css(css):
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+
+
+def _sans_commentaires_html(h):
+    h = re.sub(r"<!--.*?-->", "", h, flags=re.S)
+    return re.sub(r"\{#.*?#\}", "", h, flags=re.S)
+
+
+def _declare(css, selecteur, propriete):
+    """Cette propriété est-elle déclarée pour ce sélecteur, où que ce soit ?
+
+    ⚠️ Pas « la dernière règle » : la dernière peut vivre dans un `@media`,
+    et un cliquet qui ne lit qu'elle accuse une règle qui ne s'applique
+    presque jamais."""
+    motif = re.compile(r"(?m)^\s*" + re.escape(selecteur) + r"\s*\{([^}]*)\}")
+    corps = motif.findall(css)
+    assert corps, "règle introuvable : %s" % selecteur
+    return any(propriete in c for c in corps)
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Le décor : quatre comptes, une entité neuve
+# ═══════════════════════════════════════════════════════════════════════════
+
+@pytest.fixture
+def scene(app):
+    """Un coordinateur propriétaire, un champion, un autre champion, un user.
+
+    ⚠️ Chaque appel se donne SES comptes et SON entité : écrire dans le décor
+    commun s'équilibre peut-être à la ligne près, mais l'entité ACTIVE ne
+    revient pas toute seule — et le défaut se lit alors trois fichiers plus
+    loin. La leçon de `test_141`.
+    """
+    from Code import security
+    from Code.models.models import Entity, User
+    marque = "t192-%d" % (abs(hash(os.urandom(8))) % 10 ** 7)
+    ids = {}
+    with app.app_context():
+        for cle, statut in (("coord", "coordinateur"), ("champ", "champion"),
+                            ("autre", "champion"), ("user", "user"),
+                            ("coord2", "coordinateur"), ("admin", "administrateur")):
+            u = User(email="%s-%s@t192.local" % (cle, marque),
+                     password=security.hash_password("x"),
+                     first_name=cle.title(), last_name="T192", status=statut)
+            db.session.add(u)
+            db.session.flush()
+            ids[cle] = u.id
+        e = Entity(name="Carte %s" % marque, owner_id=ids["coord"])
+        db.session.add(e)
+        db.session.commit()
+        ids["entite"] = e.id
+        ids["marque"] = marque
+    yield ids
+    with app.app_context():
+        from Code.models.models import (Activities, ActivityChangeRequest,
+                                        Data, EntityUserAccess, Link, Role,
+                                        Task)
+        EntityUserAccess.query.filter_by(entity_id=ids["entite"]).delete()
+        ActivityChangeRequest.query.filter_by(entity_id=ids["entite"]).delete()
+        Link.query.filter_by(entity_id=ids["entite"]).delete()
+        # ⚠️⚠️ Les TÂCHES aussi, et les DONNÉES. Sans cela SQLite réemploie le
+        # rowid libéré par l'activité effacée : la tâche orpheline se
+        # rattachait à l'activité du fichier SUIVANT, qui comptait alors deux
+        # lignes pour une. Mesuré sur `test_169`, qui passait tout seul.
+        acts = [a.id for a in
+                Activities.query.filter_by(entity_id=ids["entite"]).all()]
+        if acts:
+            Task.query.filter(Task.activity_id.in_(acts)).delete(
+                synchronize_session=False)
+            Data.query.filter(Data.producer_activity_id.in_(acts)).update(
+                {"producer_activity_id": None}, synchronize_session=False)
+        Data.query.filter_by(entity_id=ids["entite"]).delete()
+        Activities.query.filter_by(entity_id=ids["entite"]).delete()
+        Role.query.filter_by(entity_id=ids["entite"]).delete()
+        ent = db.session.get(Entity, ids["entite"])
+        if ent is not None:
+            db.session.delete(ent)
+        for cle in ("coord", "champ", "autre", "user", "coord2", "admin"):
+            u = db.session.get(User, ids[cle])
+            if u is not None:
+                db.session.delete(u)
+        db.session.commit()
+
+
+def _cli(app, uid):
+    """Un client PROPRE par compte.
+
+    ⚠️ `client` et `auth_client` sont le MÊME objet en portée session : un
+    test qui pose sa propre identité dessus déconnecterait les suivants."""
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["user_id"] = uid
+        s["user_email"] = "x"
+    return c
+
+
+def _dessiner(cli, eid):
+    """Le champion enregistre un diagramme qui produit une activité."""
+    with cli.session_transaction() as s:
+        s["active_entity_id"] = eid
+    return cli.post("/cartography/api/save",
+                    json={"entity_id": eid, "diagram": DIAGRAMME})
+
+
+def _confier(app, eid, uid):
+    from Code.models.models import EntityUserAccess
+    with app.app_context():
+        db.session.add(EntityUserAccess(entity_id=eid, user_id=uid))
+        db.session.commit()
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ① Créer une carto est réservé
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestCreerUneCartoEstReserve:
+
+    def test_un_champion_et_un_user_ne_creent_pas(self, app, scene):
+        for cle in ("champ", "user"):
+            r = _cli(app, scene[cle]).post("/activities/api/entities",
+                                           json={"name": "Carte interdite %s" % cle})
+            assert r.status_code == 403, cle
+            assert r.get_json().get("code") == "cree_reserve"
+
+    def test_le_coordinateur_cree(self, app, scene):
+        from Code.models.models import Entity
+        nom = "Carte permise %s" % scene["marque"]
+        r = _cli(app, scene["coord"]).post("/activities/api/entities",
+                                           json={"name": nom})
+        assert r.status_code == 200, r.get_json()
+        with app.app_context():
+            e = Entity.query.filter_by(name=nom).first()
+            assert e is not None
+            db.session.delete(e)
+            db.session.commit()
+
+    def test_le_droit_est_reglable_et_son_defaut_est_celui_demande(self):
+        """⚠️ Le défaut du tableau EST ce que la demande décrit : « créées
+        uniquement par les coordinateurs et les admins ». Une entreprise peut
+        l'ouvrir au champion, mais rien ne bouge sans décision explicite."""
+        from Code.permissions import DROITS_DEFAUT
+        ligne = DROITS_DEFAUT["cree_cartos"]
+        assert ligne["coordinateur"] is True
+        assert ligne["champion"] is False
+        assert ligne["user"] is False
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ② Confier la carto à des comptes NOMMÉS
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestConfierNommement:
+
+    def test_avant_le_champion_ne_la_voit_pas(self, app, scene):
+        r = _cli(app, scene["champ"]).post(
+            "/activities/api/entities/%d/activate" % scene["entite"])
+        assert r.status_code == 404
+
+    def test_une_carto_confiee_s_ouvre_meme_NON_commune(self, app, scene):
+        """⚠️ C'est tout l'intérêt : pendant la création la carto n'est pas
+        commune, et c'est pourtant là qu'un champion doit pouvoir la
+        dessiner. Un accès qui dépendrait de `is_shared` ne servirait à
+        rien."""
+        from Code.models.models import Entity
+        with app.app_context():
+            assert db.session.get(Entity, scene["entite"]).is_shared is False
+        _confier(app, scene["entite"], scene["champ"])
+        r = _cli(app, scene["champ"]).post(
+            "/activities/api/entities/%d/activate" % scene["entite"])
+        assert r.status_code == 200
+
+    def test_elle_entre_dans_la_liste_du_champion(self, app, scene):
+        """⚠️ `readable_entities` filtre en SQL sur « à lui, sans
+        propriétaire, ou commune » : sans les cartos confiées, celle qu'on
+        vient de confier n'apparaîtrait nulle part — ni dans la liste, ni
+        dans le sélecteur de la nav."""
+        _confier(app, scene["entite"], scene["champ"])
+        r = _cli(app, scene["champ"]).get("/activities/api/entities")
+        assert r.status_code == 200
+        assert any(e["id"] == scene["entite"] for e in r.get_json())
+
+    def test_un_compte_nomme_RESTREINT_la_carto(self, app, scene):
+        """⚠️⚠️ Sans cette règle, « commune sans aucun rôle coché » veut dire
+        « ouverte à tous » : confier la carte à un champion l'ouvrirait du
+        même coup à toute l'entreprise — l'exact contraire de ce qu'on
+        demande."""
+        from Code.carto_access import can_read
+        from Code.models.models import Entity, User
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.is_shared = True
+            db.session.commit()
+            # Sans personne de nommé : la carto commune est ouverte à tous.
+            assert can_read(e, db.session.get(User, scene["autre"])) is True
+        _confier(app, scene["entite"], scene["champ"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            assert can_read(e, db.session.get(User, scene["champ"])) is True
+            assert can_read(e, db.session.get(User, scene["autre"])) is False
+            assert can_read(e, db.session.get(User, scene["user"])) is False
+
+    def test_on_regle_par_PAIRE_jamais_la_liste_entiere(self, app, scene):
+        """⚠️ Deux personnes qui règlent l'accès en même temps s'effaceraient
+        l'une l'autre, et un compte oublié dans l'envoi fermerait un accès
+        que personne n'a décidé de fermer."""
+        from Code.carto_access import entity_user_ids
+        c = _cli(app, scene["coord"])
+        base = "/cartography/api/access/%d/comptes/" % scene["entite"]
+        assert c.post(base + str(scene["champ"]), json={"ouvert": True}).status_code == 200
+        assert c.post(base + str(scene["autre"]), json={"ouvert": True}).status_code == 200
+        with app.app_context():
+            assert entity_user_ids(scene["entite"]) == {scene["champ"], scene["autre"]}
+        assert c.post(base + str(scene["autre"]), json={"ouvert": False}).status_code == 200
+        with app.app_context():
+            assert entity_user_ids(scene["entite"]) == {scene["champ"]}
+
+    def test_seul_qui_regle_l_acces_confie(self, app, scene):
+        _confier(app, scene["entite"], scene["champ"])
+        r = _cli(app, scene["champ"]).post(
+            "/cartography/api/access/%d/comptes/%d"
+            % (scene["entite"], scene["autre"]), json={"ouvert": True})
+        assert r.status_code == 403
+
+    def test_supprimer_la_carto_efface_les_lignes(self, app, scene):
+        """⚠️ C'est une clé étrangère vers `entities` : PostgreSQL refuserait
+        la suppression, et SQLite non — le défaut ne se verrait qu'en
+        production."""
+        from Code.models.models import EntityUserAccess
+        _confier(app, scene["entite"], scene["champ"])
+        r = _cli(app, scene["coord"]).delete(
+            "/activities/api/entities/%d" % scene["entite"])
+        assert r.status_code in (200, 204), r.get_json()
+        with app.app_context():
+            assert EntityUserAccess.query.filter_by(
+                entity_id=scene["entite"]).count() == 0
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ③ Le champion dessine, puis soumet
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLeChampionDessineEtSoumet:
+
+    def test_le_champion_nomme_ECRIT_le_diagramme(self, app, scene):
+        """⚠️ C'est la SEULE situation où un champion écrit le diagramme sans
+        passer par une proposition : la carte lui est confiée, et c'est tout
+        l'objet de ce régime."""
+        _confier(app, scene["entite"], scene["champ"])
+        assert _dessiner(_cli(app, scene["champ"]), scene["entite"]).status_code == 200
+
+    def test_un_champion_NON_nomme_n_ecrit_pas(self, app, scene):
+        _confier(app, scene["entite"], scene["champ"])
+        c = _cli(app, scene["autre"])
+        with c.session_transaction() as s:
+            s["active_entity_id"] = scene["entite"]
+        assert c.post("/cartography/api/save",
+                      json={"entity_id": scene["entite"],
+                            "diagram": DIAGRAMME}).status_code != 200
+
+    def test_un_user_nomme_n_ecrit_pas(self, app, scene):
+        """⚠️ Le droit consulté est `propose_carto` : un `user` consulte et ne
+        modifie rien, et ce régime ne change pas la grammaire du produit."""
+        _confier(app, scene["entite"], scene["user"])
+        c = _cli(app, scene["user"])
+        with c.session_transaction() as s:
+            s["active_entity_id"] = scene["entite"]
+        assert c.post("/cartography/api/save",
+                      json={"entity_id": scene["entite"],
+                            "diagram": DIAGRAMME}).status_code == 403
+
+    def test_une_carte_VIDE_ne_se_soumet_pas(self, app, scene):
+        """⚠️ Le palier est appliqué au SERVEUR, pas seulement par le bouton :
+        un bouton éteint n'est pas une sécurité, et une entité vide soumise à
+        l'examen ne demande rien à personne."""
+        _confier(app, scene["entite"], scene["champ"])
+        r = _cli(app, scene["champ"]).post(
+            "/cartography/api/carto/%d/soumettre" % scene["entite"], json={})
+        assert r.status_code == 409
+        assert r.get_json()["code"] == "palier"
+
+    def test_le_champion_soumet(self, app, scene):
+        from Code.models.models import Entity
+        _confier(app, scene["entite"], scene["champ"])
+        c = _cli(app, scene["champ"])
+        _dessiner(c, scene["entite"])
+        r = c.post("/cartography/api/carto/%d/soumettre" % scene["entite"],
+                   json={"message": "Prête."})
+        assert r.status_code == 200, r.get_json()
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            assert e.carto_etat == "soumis"
+            assert e.carto_par_id == scene["champ"]
+            assert e.carto_message == "Prête."
+
+    def test_pendant_l_examen_PERSONNE_n_ecrit(self, app, scene):
+        """⚠️⚠️ Pas même le propriétaire : ce qui est soumis est ce qui est
+        examiné. Laisser le dessin bouger sous les yeux de qui le regarde,
+        c'est lui faire valider autre chose que ce qu'il a vu."""
+        _confier(app, scene["entite"], scene["champ"])
+        c = _cli(app, scene["champ"])
+        _dessiner(c, scene["entite"])
+        c.post("/cartography/api/carto/%d/soumettre" % scene["entite"], json={})
+        for cle in ("champ", "coord"):
+            cc = _cli(app, scene[cle])
+            with cc.session_transaction() as s:
+                s["active_entity_id"] = scene["entite"]
+            r = cc.post("/cartography/api/save",
+                        json={"entity_id": scene["entite"], "diagram": DIAGRAMME})
+            assert r.status_code == 403, cle
+            # ⚠️ Et le MOTIF compte : « cette carto est commune, proposez la
+            # modification » serait faux deux fois — elle n'est pas commune,
+            # et il n'y a rien à proposer. On ne corrige pas un refus qu'on
+            # ne comprend pas.
+            assert r.get_json()["code"] == "carte_en_examen", cle
+
+    def test_pendant_l_examen_on_ne_RENOMME_pas_non_plus(self, app, scene):
+        """⚠️ Le gel vit dans `can_edit`, et c'est lui SEUL qui tient les
+        gestes qui ne passent ni par `/cartography/api/save` ni par la porte
+        d'écriture : renommer la carto, la supprimer, y importer un Visio.
+
+        ⚠️ Les deux autres cliquets de ce bloc ne gardaient PAS cette garde —
+        chacun s'arrête à une barrière posée plus tôt. Mesuré : le gel de
+        `can_edit` retiré, ils restaient verts tous les deux.
+        """
+        from Code.models.models import Entity
+        _confier(app, scene["entite"], scene["champ"])
+        c = _cli(app, scene["champ"])
+        _dessiner(c, scene["entite"])
+        co = _cli(app, scene["coord"])
+        # Avant la soumission, le propriétaire renomme.
+        assert co.patch("/activities/api/entities/%d" % scene["entite"],
+                        json={"name": "Carte renommée %s" % scene["marque"]}
+                        ).status_code == 200
+        c.post("/cartography/api/carto/%d/soumettre" % scene["entite"], json={})
+        r = co.patch("/activities/api/entities/%d" % scene["entite"],
+                     json={"name": "Pendant %s" % scene["marque"]})
+        assert r.status_code != 200, r.data[:200]
+        with app.app_context():
+            assert "Pendant" not in db.session.get(Entity, scene["entite"]).name
+
+    def test_pendant_l_examen_les_DONNEES_aussi_sont_gelees(self, app, scene):
+        """⚠️ Le gel de `can_edit` est une SECONDE ligne, et c'est elle qui
+        tient les FICHES : `Code/ecriture.py` consulte `can_edit`/`can_fill`
+        pour toute écriture d'activité. Le cliquet d'à côté ne l'éprouvait
+        pas — il passait par `/cartography/api/save`, que le motif
+        `carte_en_examen` arrête AVANT. Mesuré : il restait vert avec le gel
+        retiré.
+
+        Toute la carto est figée pendant l'examen, pas seulement son dessin.
+        """
+        from Code.models.models import Activities
+        _confier(app, scene["entite"], scene["champ"])
+        c = _cli(app, scene["champ"])
+        _dessiner(c, scene["entite"])
+        with app.app_context():
+            act = Activities.query.filter_by(entity_id=scene["entite"]).first()
+            assert act is not None
+            aid = act.id
+        # Avant la soumission, l'écriture passe.
+        assert c.post("/tasks/add", json={"activity_id": aid, "name": "Avant"}).status_code in (200, 201)
+        c.post("/cartography/api/carto/%d/soumettre" % scene["entite"], json={})
+        r = c.post("/tasks/add", json={"activity_id": aid, "name": "Pendant"})
+        assert r.status_code == 409, r.data[:200]
+        import json as _j
+        assert _j.loads(r.data)["code"] == "carte_en_examen"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ④ Le coordinateur tranche
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _soumise(app, scene):
+    _confier(app, scene["entite"], scene["champ"])
+    c = _cli(app, scene["champ"])
+    _dessiner(c, scene["entite"])
+    c.post("/cartography/api/carto/%d/soumettre" % scene["entite"], json={})
+    return c
+
+
+class TestLeCoordinateurTranche:
+
+    def test_le_champion_ne_valide_pas(self, app, scene):
+        c = _soumise(app, scene)
+        r = c.post("/cartography/api/carto/%d/valider" % scene["entite"], json={})
+        assert r.status_code == 403
+        assert r.get_json()["code"] == "pas_valideur"
+
+    def test_posseder_une_entite_ne_fait_pas_un_arbitre(self, app, scene):
+        """⚠️ Il faut le droit de VALIDER (`review_carto`, tableau des
+        droits) : être propriétaire ne suffit pas.
+
+        ⚠️ Le cliquet d'à côté (« le champion ne valide pas ») ne gardait
+        PAS cette garde : le champion n'est ni propriétaire ni
+        administrateur, donc il était refusé de toute façon. Mesuré — il
+        restait vert avec `can_review_carto` retiré. Ici le propriétaire EST
+        un champion : c'est le seul chemin qui éprouve la garde.
+        """
+        from Code.models.models import Entity, User
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.owner_id = scene["champ"]
+            e.optiqcarto_data = "{}"
+            from Code.models.models import Activities
+            db.session.add(Activities(name="A192b", entity_id=e.id))
+            db.session.commit()
+        from Code.carto_validation import peut_valider
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            assert peut_valider(e, db.session.get(User, scene["champ"])) is False
+
+    def test_le_coordinateur_QUI_A_CREE_valide(self, app, scene):
+        """« au coordinateur qui lui a créé l'entité » : c'est le
+        PROPRIÉTAIRE."""
+        _soumise(app, scene)
+        r = _cli(app, scene["coord"]).post(
+            "/cartography/api/carto/%d/valider" % scene["entite"], json={})
+        assert r.status_code == 200, r.get_json()
+
+    def test_un_AUTRE_coordinateur_ne_valide_pas(self, app, scene):
+        """⚠️ 404 et non 403, et c'est MIEUX : la carte ne lui est pas
+        confiée, elle n'est pas encore commune, et il n'a pas à trancher
+        dessus — il ne la voit donc même pas. Un refus qui ne révèle pas
+        l'existence de l'objet vaut mieux qu'un refus qui la révèle."""
+        _soumise(app, scene)
+        r = _cli(app, scene["coord2"]).post(
+            "/cartography/api/carto/%d/valider" % scene["entite"], json={})
+        assert r.status_code in (403, 404), r.get_json()
+
+    def test_l_administrateur_valide_quand_meme(self, app, scene):
+        """⚠️ Sans lui, une entité dont le propriétaire a quitté l'entreprise
+        resterait soumise pour toujours."""
+        _soumise(app, scene)
+        r = _cli(app, scene["admin"]).post(
+            "/cartography/api/carto/%d/valider" % scene["entite"], json={})
+        assert r.status_code == 200, r.get_json()
+
+    def test_renvoyer_SANS_un_mot_est_refuse(self, app, scene):
+        """⚠️ Le mot est ce qui rend un refus utile : sans lui, le champion ne
+        sait pas ce qu'il doit reprendre."""
+        _soumise(app, scene)
+        r = _cli(app, scene["coord"]).post(
+            "/cartography/api/carto/%d/renvoyer" % scene["entite"], json={})
+        assert r.status_code == 409
+        assert r.get_json()["code"] == "sans_mot"
+
+    def test_renvoyer_remet_en_creation_avec_le_mot(self, app, scene):
+        from Code.models.models import Entity
+        c = _soumise(app, scene)
+        r = _cli(app, scene["coord"]).post(
+            "/cartography/api/carto/%d/renvoyer" % scene["entite"],
+            json={"retour": "Il manque la bande Achats."})
+        assert r.status_code == 200
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            assert e.carto_etat == "creation"
+            assert e.carto_retour == "Il manque la bande Achats."
+        # Et le champion reprend vraiment la main.
+        assert _dessiner(c, scene["entite"]).status_code == 200
+
+    def test_valider_rend_la_carto_COMMUNE(self, app, scene):
+        from Code.models.models import Entity
+        _soumise(app, scene)
+        _cli(app, scene["coord"]).post(
+            "/cartography/api/carto/%d/valider" % scene["entite"], json={})
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            assert e.carto_etat == "valide"
+            assert e.is_shared is True
+
+    def test_validee_elle_n_est_PAS_ouverte_a_tous(self, app, scene):
+        """⚠️⚠️ « ouverte au champion en question et au coordinateur ». Une
+        carto commune sans restriction est ouverte à TOUS : c'est le compte
+        nommé qui la tient fermée."""
+        from Code.carto_access import can_read
+        from Code.models.models import Entity, User
+        _soumise(app, scene)
+        _cli(app, scene["coord"]).post(
+            "/cartography/api/carto/%d/valider" % scene["entite"], json={})
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            assert can_read(e, db.session.get(User, scene["champ"])) is True
+            assert can_read(e, db.session.get(User, scene["coord"])) is True
+            assert can_read(e, db.session.get(User, scene["autre"])) is False
+            assert can_read(e, db.session.get(User, scene["user"])) is False
+
+    def test_valider_sans_personne_de_nomme_y_inscrit_le_proprietaire(self, app, scene):
+        """⚠️ Sinon elle s'ouvrirait EN GRAND au moment précis où on la
+        valide : commune + aucun compte nommé + aucun rôle coché = ouverte à
+        tous. On ne laisse pas une validation élargir l'accès."""
+        from Code.carto_access import entity_user_ids
+        from Code.carto_validation import valider
+        from Code.models.models import Entity, User
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.optiqcarto_data = "{}"
+            from Code.models.models import Activities
+            db.session.add(Activities(name="A192", entity_id=e.id))
+            db.session.commit()
+            ok, code = valider(e, db.session.get(User, scene["coord"]))
+            assert ok, code
+            assert entity_user_ids(scene["entite"]) == {scene["coord"]}
+
+    def test_la_file_du_valideur_est_la_source_unique(self, app, scene):
+        """Le chiffre annoncé et ce qui s'ouvre ne peuvent pas diverger."""
+        _soumise(app, scene)
+        r = _cli(app, scene["coord"]).get("/cartography/api/carto/a_valider")
+        assert r.status_code == 200
+        cartes = r.get_json()["cartes"]
+        assert any(c["entity_id"] == scene["entite"] for c in cartes)
+        # Le champion, lui, n'a rien à trancher.
+        r2 = _cli(app, scene["champ"]).get("/cartography/api/carto/a_valider")
+        assert r2.get_json()["cartes"] == []
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑤ La reprise : les cartos EN SERVICE ne repartent pas en création
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLaReprise:
+
+    def test_les_cartos_existantes_passent_a_valide(self, app, scene):
+        """⚠️⚠️ Sans elle, cette livraison remettrait EN CRÉATION toutes les
+        cartes en service : le défaut de la colonne est 'creation', et les
+        lignes existantes l'héritent."""
+        from Code.carto_validation import reprendre_cartos
+        from Code.models.models import Entity
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.carto_etat = "creation"
+            db.session.commit()
+            reprendre_cartos(force=True)
+            assert db.session.get(Entity, scene["entite"]).carto_etat == "valide"
+
+    def test_elle_ne_se_joue_QU_UNE_fois(self, app, scene):
+        """⚠️ Rejouée à chaque démarrage, elle validerait la carte qu'un
+        champion est en train de dessiner : on ouvrirait la création le matin
+        et le redéploiement du soir la fermerait."""
+        from Code.carto_validation import reprendre_cartos
+        from Code.models.models import Entity
+        with app.app_context():
+            reprendre_cartos(force=True)          # pose le marqueur
+            e = db.session.get(Entity, scene["entite"])
+            e.carto_etat = "creation"
+            db.session.commit()
+            assert reprendre_cartos() == 0
+            assert db.session.get(Entity, scene["entite"]).carto_etat == "creation"
+
+    def test_le_marqueur_vit_en_BASE(self):
+        """⚠️ Pas en mémoire : une instance qui redémarre, se duplique ou se
+        redéploie doit lire la même réponse."""
+        from Code.carto_validation import CLE_REPRISE, reprendre_cartos
+        from Code.models.models import AppSetting
+        reprendre_cartos(force=True)
+        assert db.session.get(AppSetting, CLE_REPRISE) is not None
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑥ Les écrans
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLeBandeauDeLaPageCarte:
+
+    def test_il_est_rendu_par_le_SERVEUR(self, app, scene):
+        """⚠️ Un bandeau qui apparaît une image plus tard se lit comme un
+        défaut. C'est le gabarit qui le pose, pas un `fetch`."""
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        assert "{% if etat_carte %}" in h
+        assert 'id="cva-bandeau"' in h
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        assert "/etat" not in js, "le bandeau ne doit pas se recharger tout seul"
+
+    def test_le_bouton_de_soumission_n_existe_que_pour_qui_dessine(self):
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        bloc = h[h.index('id="cva-bandeau"'):]
+        bloc = bloc[:bloc.index('id="cva-saisie"')]
+        i = bloc.index('id="cva-soumettre"')
+        avant = bloc[:i]
+        assert "etat_carte.je_dessine" in avant
+        assert "etat_carte.je_valide" in bloc
+
+    def test_le_champ_du_mot_se_deplie_DANS_le_bandeau(self):
+        """⚠️ Jamais en fenêtre : une modale par-dessus cacherait justement la
+        carte sur laquelle on décide."""
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        assert 'id="cva-saisie"' in h
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        assert "saisie.hidden = false" in js
+        assert "optiqConfirm" not in js and "prompt(" not in js
+
+    def test_hidden_est_declare_a_la_main(self):
+        """⚠️ `[hidden]` est une règle du NAVIGATEUR : une classe d'auteur qui
+        pose un `display` l'emporte. Onzième fois que ce piège se présente."""
+        css = _sans_commentaires_css(_lire(CSS_MAP))
+        assert ".cva-saisie[hidden]" in css
+        css2 = _sans_commentaires_css(_lire(CSS_SHARE))
+        assert ".sh-nommes-l[hidden]" in css2
+
+    def test_le_renvoi_exige_un_mot_AVANT_de_partir(self):
+        """On le dit tout de suite, plutôt que de laisser le serveur refuser
+        après coup."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        assert "enCours === 'renvoyer' && !mot" in js
+
+    def test_le_catalogue_est_injecte_en_tojson(self):
+        h = _lire(HTML_MAP)
+        bloc = h[h.index("window.CARTE_I18N"):]
+        bloc = bloc[:bloc.index("</script>")]
+        assert bloc.count("| tojson") >= 8
+        assert '"{{ t(' not in bloc
+
+
+class TestLeBlocConfieeA:
+
+    def test_il_s_affiche_meme_sur_une_carto_NON_commune(self):
+        """⚠️ C'est tout son intérêt : pendant la création elle ne l'est pas,
+        et c'est pourtant là qu'on la confie."""
+        js = _sans_commentaires_js(_lire(JS_SHARE))
+        i = js.index("function blocAcces(")
+        bloc = js[i:i + 900]
+        j = bloc.index("if (!etat.is_shared)")
+        assert "blocNommes(gele)" in bloc[j:j + 320], bloc[j:j + 320]
+
+    def test_on_regle_par_PAIRE(self):
+        js = _sans_commentaires_js(_lire(JS_SHARE))
+        i = js.index("async function basculerNomme(")
+        corps = js[i:i + 700]
+        assert "/comptes/${userId}" in corps
+        assert "JSON.stringify({ ouvert: ouvert })" in corps
+
+    def test_la_recherche_MASQUE_et_ecoute_input(self):
+        """⚠️ Réécrire la liste à chaque frappe ferait perdre le curseur du
+        champ qu'on tape. Et sur `change` elle n'agirait qu'à la perte du
+        focus, sans la moindre erreur pour le dire."""
+        js = _sans_commentaires_js(_lire(JS_SHARE))
+        i = js.index("function brancherNommes(")
+        corps = js[i:i + 600]
+        assert "addEventListener('input'" in corps
+        assert "addEventListener('change'" not in corps
+        assert "b.hidden = " in corps
+
+    def test_l_ecran_dit_que_confier_RESTREINT(self):
+        """Le piège de cet écran : cocher peut retirer l'accès à des gens qui
+        l'avaient. Il est écrit."""
+        js = _sans_commentaires_js(_lire(JS_SHARE))
+        i = js.index("function blocNommes(")
+        assert "nommes_warn" in js[i:i + 2600]
+
+
+class TestLesDeuxLangues:
+
+    CLES = ["map.err_cree_reserve", "carte.err_palier", "carte.err_sans_mot",
+            "carte.err_en_examen", "carte.err_pas_valideur",
+            "carte.b_creation_t", "carte.b_soumettre", "carte.b_valider",
+            "carte.b_renvoyer", "carte.b_attente_1", "carte.b_attente_n",
+            "carte.b_manque_d", "carte.b_retour_t", "share.nommes_t",
+            "share.nommes_warn", "share.nommes_1", "share.nommes_n",
+            "share.roles_t"]
+
+    def test_chaque_cle_existe_dans_les_deux_langues(self):
+        """⚠️ On lit les DICTIONNAIRES, pas `t()` : une clé absente de
+        l'anglais retombe silencieusement sur le français."""
+        from Code.translations import TRANSLATIONS
+        for cle in self.CLES:
+            for lang in ("fr", "en"):
+                assert cle in TRANSLATIONS[lang], "%s absente de %s" % (cle, lang)
+            assert TRANSLATIONS["en"][cle] != TRANSLATIONS["fr"][cle], cle
+
+    def test_le_pluriel_a_ses_deux_formes(self):
+        from Code.translations import TRANSLATIONS
+        for lang in ("fr", "en"):
+            assert "{n}" not in TRANSLATIONS[lang]["carte.b_attente_1"]
+            assert "{n}" in TRANSLATIONS[lang]["carte.b_attente_n"]
+            assert "{n}" not in TRANSLATIONS[lang]["share.nommes_1"]
+            assert "{n}" in TRANSLATIONS[lang]["share.nommes_n"]
+
+    def test_aucune_cle_n_est_assemblee_dans_les_gabarits(self):
+        """⚠️ Une clé construite échappe au contrôle de couverture, et le jour
+        où un cas s'ajoute sa phrase s'afficherait en clair."""
+        for g in (HTML_MAP, HTML_SHARE):
+            s = _sans_commentaires_html(_lire(g))
+            assert not re.search(r"t\('carte\.[a-z_]*'\s*[~+]", s), g
+            assert not re.search(r"t\('share\.nommes_'\s*[~+]", s), g

@@ -262,6 +262,32 @@ with app.app_context():
                           "et outille chaque tache.")
     db.session.commit()
 
+    # ⚠️ Les quatre cartos ci-dessus sont des cartos EN SERVICE : sur une
+    # instance reelle, la reprise du demarrage les a validees. Ici elles
+    # naissent APRES create_app, donc en creation — et le bandeau de la
+    # carte s'afficherait sur chacune. On les valide a la main.
+    for _e in (ent, ent2, ent3, ent4):
+        _e.carto_etat = "valide"
+    db.session.commit()
+
+    # ⚠️ Une carto CONFIEE nommement au champion, en CREATION : sans elle on
+    # ne voit jamais le regime de creation — la reprise du demarrage valide
+    # toutes les cartos existantes.
+    from Code.models.models import EntityUserAccess as _EUA
+    ent5 = Entity(name="Carte confiee (en creation)", owner_id=coord.id,
+                  optiqcarto_data=json.dumps(diagram))
+    db.session.add(ent5)
+    db.session.flush()
+    db.session.add(_EUA(entity_id=ent5.id, user_id=champion.id))
+    db.session.commit()
+    _sync_carto_to_db(ent5, diagram)
+    ent5.carto_etat = "creation"
+    ent5.is_shared = False
+    db.session.commit()
+    print(f"[devrun] carte      : #{ent5.id} « {ent5.name} » confiee a "
+          f"{champion.email} (creation)")
+    print(f"[devrun] bascule carte : /devrun/carte/<creation|soumis|valide>")
+
     print(f"[devrun] base      : {db_path}")
     print(f"[devrun] carto     : {len(diagram.get('shapes', []))} formes, "
           f"{len(diagram.get('connections', []))} connexions — commune, ouverte à tous")
@@ -317,6 +343,37 @@ def _devrun_socle(etat):
     ent.socle_etat = etat
     db.session.commit()
     return redirect("/activities/view")
+
+
+@app.route("/devrun/carte/<etat>")
+def _devrun_carte(etat):
+    """Basculer l'etat de la CARTE de l'entite active.
+
+    ⚠️ Rien a voir avec `/devrun/socle/<etat>` : le socle porte sur les
+    FICHES, celui-ci sur le DIAGRAMME. Les deux se suivent.
+    """
+    from flask import redirect, session
+    from Code.carto_validation import ETATS
+    from Code.models.models import Entity
+
+    if etat not in ETATS:
+        return "etat inconnu : %s (%s)" % (etat, ", ".join(ETATS)), 400
+    eid = session.get("active_entity_id")
+    e = db.session.get(Entity, eid) if eid else None
+    if e is None:
+        return "aucune entite active", 400
+    e.carto_etat = etat
+    if etat == "soumis":
+        e.carto_par_id = e.carto_par_id or session.get("user_id")
+        e.carto_le = _dt.utcnow()
+        e.carto_message = e.carto_message or (
+            "La carte est prete : j'ai repris les trois bandes amont.")
+    if etat == "creation":
+        e.is_shared = False
+        e.carto_retour = e.carto_retour or (
+            "Il manque la bande Achats, et deux fleches partent dans le vide.")
+    db.session.commit()
+    return redirect("/activities/map")
 
 
 @app.route("/devrun/carto/<int:entity_id>")
