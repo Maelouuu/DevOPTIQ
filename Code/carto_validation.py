@@ -377,6 +377,39 @@ def marquer_consigne_vue(entity, user):
     return True
 
 
+def confiees_non_lues(user, sauf_id=None):
+    """Les cartes qu'on vous a confiées et que vous n'avez pas encore ouvertes.
+
+    ⚠⚠ Sans ce bandeau, « il n'y a aucun moyen d'en être informé à part si
+    on active l'entité » : la fenêtre de la consigne ne s'ouvre que sur la
+    carto ACTIVE, et la fenêtre de bienvenue ne paraît qu'une fois.
+
+    ⚠ `sauf_id` écarte la carto active : là, c'est la fenêtre qui parle, et
+    annoncer en bandeau ce qu'une fenêtre dit par-dessus ferait deux fois la
+    même chose.
+
+    ⚠ « Pas encore ouverte » se lit sur `consigne_vue_le` : c'est le seul
+    marqueur qui distingue « on vient de me la confier » de « je la dessine
+    depuis trois jours ».
+    """
+    from Code.models.models import Entity, EntityUserAccess, User
+    if user is None:
+        return []
+    q = (db.session.query(Entity, EntityUserAccess.consigne_vue_le)
+         .join(EntityUserAccess, EntityUserAccess.entity_id == Entity.id)
+         .filter(EntityUserAccess.user_id == user.id,
+                 Entity.carto_etat == ETAT_CREATION,
+                 EntityUserAccess.consigne_vue_le.is_(None)))
+    if sauf_id:
+        q = q.filter(Entity.id != sauf_id)
+    out = []
+    for e, _vue in q.order_by(Entity.carto_consigne_le.desc()).all():
+        qui = (db.session.get(User, e.carto_consigne_par_id)
+               if getattr(e, "carto_consigne_par_id", None) else None)
+        out.append({"id": e.id, "nom": e.name, "par": _nom(qui)})
+    return out
+
+
 def a_dessiner(user):
     """Les cartes qu'on a confiées à CE compte et qui attendent son dessin.
 

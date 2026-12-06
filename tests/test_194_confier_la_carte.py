@@ -42,6 +42,7 @@ HTML_CONFIER = "Code/routes/templates/carto_confier_modal.html"
 HTML_CONSIGNE = "Code/routes/templates/carto_consigne_popup.html"
 JS_MAP = "static/js/activities_map.js"
 JS_VALID = "static/js/carto_validation.js"
+CSS_CARTO = "static/cartography.css"
 
 DIAGRAMME = {
     "shapes": [{"id": "s1", "label": "Une activité", "x": 0, "y": 0,
@@ -68,6 +69,44 @@ def _sans_commentaires_js(js):
 def _sans_commentaires_html(h):
     h = re.sub(r"<!--.*?-->", "", h, flags=re.S)
     return re.sub(r"\{#.*?#\}", "", h, flags=re.S)
+
+
+def _sans_commentaires_css(css):
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+
+
+def _regles(css, selecteur):
+    """TOUTES les règles qui portent exactement ce sélecteur.
+
+    ⚠️⚠️ Pas « la dernière » : elle peut vivre dans un `@media`, et un cliquet
+    qui ne lit qu'elle accuse une règle qui ne s'applique presque jamais.
+    Mesuré dans `test_191` sur `.card-nav`, qui finit par un repli étroit."""
+    motif = re.compile(r"(?m)^\s*" + re.escape(selecteur) + r"\s*\{([^}]*)\}")
+    trouve = motif.findall(css)
+    assert trouve, "règle introuvable : %s" % selecteur
+    return trouve
+
+
+def _declare(css, selecteur, propriete):
+    return any(propriete in corps for corps in _regles(css, selecteur))
+
+
+def _corps_js(js, entete):
+    """Le corps de la fonction qui commence par `entete`, bornée sur SON
+    accolade. ⚠️ Jamais une fenêtre de n caractères : un commentaire glissé
+    dedans déplace tout, et le cliquet lit la fonction d'à côté."""
+    i = js.index(entete)
+    j = js.index("{", i)
+    p, k = 0, j
+    while k < len(js):
+        if js[k] == "{":
+            p += 1
+        elif js[k] == "}":
+            p -= 1
+            if p == 0:
+                return js[j:k + 1]
+        k += 1
+    raise AssertionError("accolade jamais refermée : %s" % entete)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -683,3 +722,409 @@ class TestLesLibelles:
             assert js.count(id_) == 2, (
                 "%s doit être dans la garde ET dans l'observateur (vu %d fois)"
                 % (id_, js.count(id_)))
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  9 · La phrase qu'on demande de RETIRER
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLaPhraseInutileEstPartie:
+    """« Il faut y supprimer : Nothing is official yet. When it is ready,
+    send it to your coordinator. »
+
+    ⚠️ Elle redisait ce que le titre (« Cette carte est en création ») et le
+    bouton (« Soumettre la carte ») disent déjà."""
+
+    def test_la_cle_a_quitte_les_DEUX_langues(self):
+        from Code.translations import TRANSLATIONS
+        for lang in ("fr", "en"):
+            assert "carte.b_creation_d" not in TRANSLATIONS[lang], (
+                "la phrase est encore au catalogue en %s" % lang)
+
+    def test_et_plus_aucun_gabarit_ne_la_LIT(self):
+        """⚠️ Une clé qu'on retire sans retirer son lecteur s'affiche TELLE
+        QUELLE à l'écran, sans rien lever."""
+        gab = _lire(HTML_MAP)
+        assert "b_creation_d" not in gab, (
+            "le gabarit lit encore une clé qui n'existe plus")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  10 · « Soumettre » passe au VERT
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLeBoutonDeSoumissionEstVERT:
+    """« Il faut également faire un bouton soumettre qui passe en vert, c'est
+    plus visuel. »
+
+    ⚠️ Le SEUL vert de ce bandeau : c'est le geste qu'on vient faire, et
+    l'ambre de la gouvernance ne le distinguait pas des réglages voisins."""
+
+    def test_le_bouton_porte_la_classe_verte(self):
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        i = h.index('id="cva-soumettre"')
+        debut = h.rindex("<button", 0, i)
+        assert "cva-b--vert" in h[debut:i], (
+            "« Soumettre » n'est pas vert")
+
+    def test_et_le_vert_est_DECLARE(self):
+        css = _sans_commentaires_css(_lire(CSS_CARTO))
+        corps = " ".join(_regles(css, ".cva-b--vert"))
+        assert "linear-gradient" in corps and "#" in corps, (
+            "la classe verte ne peint rien")
+
+    def test_lui_SEUL_est_vert_dans_ce_bandeau(self):
+        """⚠️ Deux verts côte à côte, c'est aucun geste mis en avant."""
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        assert h.count("cva-b--vert") == 1, (
+            "le vert est posé %d fois : il doit désigner UN geste"
+            % h.count("cva-b--vert"))
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  11 · La section se REPLIE, et devient un bouton
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLaSectionSeReplie:
+    """« L'affichage du message n'est pas très beau et prend pas mal de
+    place ; dans notre cas le message est court mais s'il est long cela
+    prendrait encore plus d'espace. Il serait donc bon de mettre une flèche
+    en bas de section permettant de réduire la section, et de l'agrandir
+    uniquement si l'on a besoin de consulter. Dans l'idéal une animation qui
+    retire progressivement la section et la transforme en bouton comme le
+    bouton expand the settings, même forme mais marron pas vert, qui vient se
+    placer entre le bouton vert et la section à sa gauche. »"""
+
+    def test_la_fleche_est_EN_BAS_de_la_section(self):
+        """⚠️ En haut, elle inviterait à fermer avant d'avoir regardé.
+
+        ⚠️ On vise les CLASSES des trois paragraphes : `cva-mot` nomme aussi
+        l'id du champ de saisie, qui vit APRÈS la flèche — un cliquet qui
+        lirait celui-là passerait au vert la flèche remontée en tête."""
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        i = h.index('id="cva-replier"')
+        for classe in ('class="cva-consigne"', 'class="cva-retour"',
+                       'class="cva-mot"'):
+            assert h.index(classe) < i, (
+                "la flèche de repli précède %s : elle doit suivre tout ce "
+                "qu'on vient lire" % classe)
+
+    def test_le_bouton_marron_vit_HORS_du_pliable_des_reglages(self):
+        """⚠️⚠️ Dans `cs-actions`, replier les réglages l'emporterait avec
+        eux — et la section serait alors irrécupérable."""
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        i = h.index('id="cva-rond"')
+        j = h.index('id="cs-actions"')
+        assert i < j, (
+            "le bouton marron est dans le pliable des réglages")
+
+    def test_il_a_la_MEME_geometrie_que_son_voisin_vert(self):
+        """⚠️ Deux disques de tailles différentes côte à côte se liraient
+        comme un défaut. Le cliquet compare au lieu d'épingler une taille :
+        une valeur épinglée tombe au premier réglage, une égalité survit."""
+        css = _sans_commentaires_css(_lire(CSS_CARTO))
+        for prop in ("width:", "height:"):
+            a = [c for c in _regles(css, ".cva-rond") if prop in c]
+            b = [c for c in _regles(css, ".cs-plier") if prop in c]
+            assert a and b, "%s n'est pas déclaré des deux côtés" % prop
+            assert "--cs-rond" in a[0], (
+                "le bouton marron ne lit pas la constante de son voisin")
+
+    def test_il_est_MARRON_et_pas_vert(self):
+        css = _sans_commentaires_css(_lire(CSS_CARTO))
+        corps = " ".join(_regles(css, ".cva-rond"))
+        assert "linear-gradient" in corps, "il ne peint rien"
+        # ⚠️ Les verts du voisin ne doivent PAS s'y retrouver : c'est à sa
+        # couleur qu'on reconnaît ce qu'il rouvre.
+        for vert in ("#34d399", "#15803d", "#4ade80"):
+            assert vert not in corps, (
+                "le bouton de la section reprend un vert du bouton Soumettre")
+
+    def test_il_est_rendu_MASQUE_et_non_absent(self):
+        """⚠️ Un bouton créé à la volée n'aurait ni ses libellés traduits ni
+        sa place dans la rangée. Le JS l'allume, il ne le fabrique pas."""
+        h = _sans_commentaires_html(_lire(HTML_MAP))
+        i = h.index('id="cva-rond"')
+        fin = h.index(">", i)
+        assert "hidden" in h[i:fin], (
+            "le bouton n'est pas rendu masqué")
+
+    def test_son_hidden_est_DECLARE_a_la_main(self):
+        """⚠️ `[hidden]` est une règle du NAVIGATEUR : la règle pose un
+        `display: grid`, qui l'emporte. Douzième occurrence de ce piège."""
+        css = _sans_commentaires_css(_lire(CSS_CARTO))
+        assert _declare(css, ".cva-rond", "display: grid")
+        assert "cva-rond[hidden]" in css, (
+            "le bouton masqué resterait affiché")
+        assert "cva[hidden]" in css, (
+            "la section masquée ne sortirait pas du flux")
+
+    def test_le_chevron_passe_AU_DESSUS_des_pseudo_elements(self):
+        """⚠️ Ils sont positionnés : ils peindraient par-dessus un contenu
+        qui ne l'est pas."""
+        css = _sans_commentaires_css(_lire(CSS_CARTO))
+        corps = " ".join(_regles(css, ".cva-rond > i"))
+        assert "z-index" in corps and "position: relative" in corps, (
+            "le chevron serait masqué par le verre du bouton")
+
+    def test_la_hauteur_est_MESUREE(self):
+        """⚠️⚠️ `height: auto` ne s'anime pas. C'est tout le motif — et c'est
+        aussi pourquoi on repose `auto` à la fin : figée à la hauteur d'un
+        message, la section couperait celui qu'on allonge."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        corps = _corps_js(js, "function replier(")
+        assert "scrollHeight" in corps, (
+            "le repli n'anime rien : il faut mesurer la hauteur")
+        ouvre = _corps_js(js, "function deplier(")
+        assert "scrollHeight" in ouvre
+        assert "style.height = ''" in ouvre, (
+            "`auto` n'est pas rendu : la section resterait figée")
+
+    def test_elle_est_repliee_par_defaut_une_fois_SOUMISE(self):
+        """« Une fois la carto soumise, la section doit être par défaut
+        réduite lorsque l'on attend le retour du coordinateur. »"""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        corps = _corps_js(js, "function etatDeDepart(")
+        assert "'soumis'" in corps or '"soumis"' in corps, (
+            "l'état de départ ne regarde pas si la carte est soumise")
+
+    def test_la_cle_de_memoire_porte_l_ETAT(self):
+        """⚠️ Un changement d'état est une information NEUVE : le choix
+        d'hier ne doit pas la cacher."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        corps = _corps_js(js, "function cleMemoire(")
+        assert "dataset.etat" in corps, (
+            "la mémoire ne distingue pas les états : replier pendant la "
+            "création cacherait le retour du coordinateur")
+
+    def test_chaque_acces_au_stockage_est_garde(self):
+        """⚠️ Un navigateur peut refuser le stockage (navigation privée) :
+        un repli qui lève emporterait tout le script."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        for f in ("function lireMemoire(", "function ecrireMemoire("):
+            assert "try" in _corps_js(js, f), (
+                "%s n'est pas gardé" % f)
+
+    def test_sous_reduced_motion_le_repli_RESTE(self):
+        """⚠️ C'est lui qui rend la page lisible ; seul son MOUVEMENT
+        s'arrête."""
+        css = _sans_commentaires_css(_lire(CSS_CARTO))
+        i = css.index("prefers-reduced-motion", css.index(".cva-rond"))
+        bloc = css[i:css.index("}", css.index("}", i) + 1) + 1]
+        assert "transition: none" in bloc or "animation: none" in bloc
+        assert "display" not in bloc, (
+            "le bloc sans mouvement retire la section elle-même")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  12 · « Une carte vous a été transmise »
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLeBandeauDeTransmission:
+    """« Lorsque le coordinateur transfère l'entité à un champion, il n'a
+    aucun moyen d'en être informé à part s'il active l'entité. Il faut un
+    petit message en mode bandeau qui prévient qu'une entité nous a été
+    transmise, avec un raccourci aller consulter. »"""
+
+    def test_il_parait_quand_on_vient_de_nous_en_confier_une(self, app, scene):
+        from Code.carto_validation import confiees_non_lues
+        from Code.models.models import Entity, User
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            coord = db.session.get(User, scene["coord"])
+            champ = db.session.get(User, scene["champ"])
+            from Code.carto_validation import confier
+            confier(e, coord, [scene["champ"]], "Commence par les achats.")
+            vu = confiees_non_lues(champ)
+            assert [x["id"] for x in vu] == [scene["entite"]]
+            assert vu[0]["nom"] == e.name
+            assert vu[0]["par"], "le bandeau ne dit pas de qui elle vient"
+
+    def test_la_carto_ACTIVE_en_est_ECARTEE(self, app, scene):
+        """⚠️⚠️ Sur elle, c'est la FENÊTRE de la consigne qui parle. Un
+        bandeau qui redirait la même chose dessous ferait deux annonces pour
+        un seul fait."""
+        from Code.carto_validation import confier, confiees_non_lues
+        from Code.models.models import Entity, User
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            confier(e, db.session.get(User, scene["coord"]),
+                    [scene["champ"]], "un mot")
+            champ = db.session.get(User, scene["champ"])
+            assert confiees_non_lues(champ, scene["entite"]) == [], (
+                "le bandeau double la fenêtre sur la carto active")
+
+    def test_lue_elle_ne_revient_plus(self, app, scene):
+        from Code.carto_validation import (confier, confiees_non_lues,
+                                           marquer_consigne_vue)
+        from Code.models.models import Entity, User
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            champ = db.session.get(User, scene["champ"])
+            confier(e, db.session.get(User, scene["coord"]),
+                    [scene["champ"]], "un mot")
+            marquer_consigne_vue(e, champ)
+            assert confiees_non_lues(champ) == []
+
+    def test_aller_consulter_ACTIVE_la_carto(self, app, scene):
+        from Code.carto_validation import confier
+        from Code.models.models import Entity, User
+        with app.app_context():
+            confier(db.session.get(Entity, scene["entite"]),
+                    db.session.get(User, scene["coord"]),
+                    [scene["champ"]], "Commence par les achats.")
+        c = _cli(app, scene["champ"])
+        r = c.post("/cartography/api/carto/%s/consulter" % scene["entite"])
+        assert r.status_code == 200
+        with c.session_transaction() as s:
+            assert s.get("active_entity_id") == scene["entite"], (
+                "le raccourci n'active pas la carto")
+
+    def test_avec_un_mot_il_NE_marque_PAS_lu(self, app, scene):
+        """⚠️ Sinon le message disparaîtrait avant qu'on l'ait vu : c'est
+        « Compris » qui le marque."""
+        from Code.carto_validation import confier, consigne_pour
+        from Code.models.models import Entity, User
+        with app.app_context():
+            confier(db.session.get(Entity, scene["entite"]),
+                    db.session.get(User, scene["coord"]),
+                    [scene["champ"]], "Un vrai mot.")
+        c = _cli(app, scene["champ"])
+        c.post("/cartography/api/carto/%s/consulter" % scene["entite"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            champ = db.session.get(User, scene["champ"])
+            assert consigne_pour(e, champ) is not None, (
+                "la consigne a été marquée lue avant d'être montrée")
+
+    def test_SANS_mot_il_marque_lu_au_passage(self, app, scene):
+        """⚠️⚠️ La fenêtre n'aurait rien à montrer, la ligne resterait « pas
+        lue » pour toujours, et le bandeau reviendrait à CHAQUE page."""
+        from Code.carto_validation import confier, confiees_non_lues
+        from Code.models.models import Entity, User
+        with app.app_context():
+            confier(db.session.get(Entity, scene["entite"]),
+                    db.session.get(User, scene["coord"]),
+                    [scene["champ"]], "")
+        c = _cli(app, scene["champ"])
+        c.post("/cartography/api/carto/%s/consulter" % scene["entite"])
+        with app.app_context():
+            champ = db.session.get(User, scene["champ"])
+            assert confiees_non_lues(champ) == [], (
+                "sans mot, le bandeau reviendrait sans fin")
+
+    def test_un_etranger_ne_l_active_PAS(self, app, scene):
+        """⚠️ L'identifiant vient du navigateur."""
+        c = _cli(app, scene["autre"])
+        r = c.post("/cartography/api/carto/%s/consulter" % scene["entite"])
+        assert r.status_code == 404
+        with c.session_transaction() as s:
+            assert s.get("active_entity_id") != scene["entite"]
+
+    def test_le_libelle_s_accorde_dans_les_deux_langues(self):
+        """⚠️ Le singulier ne couvre pas les mêmes nombres d'une langue à
+        l'autre : chaque forme est écrite."""
+        from Code.translations import TRANSLATIONS
+        for cle in ("carte.tr_1", "carte.tr_n", "carte.tr_par", "carte.tr_b"):
+            for lang in ("fr", "en"):
+                assert TRANSLATIONS[lang].get(cle), (
+                    "%s manque en %s" % (cle, lang))
+            assert TRANSLATIONS["fr"][cle] != TRANSLATIONS["en"][cle], (
+                "%s : l'anglais recopie le français" % cle)
+        assert "{n}" in TRANSLATIONS["fr"]["carte.tr_n"]
+        assert "{n}" in TRANSLATIONS["en"]["carte.tr_n"]
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  13 · La carte qu'on REGARDE sort de la file
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLaCarteActiveSortDeLaFile:
+    """« Pour le coordinateur, si on est sur une autre carto c'est top
+    d'ajouter cette section 1 carte attend votre validation, mais si on est
+    déjà dessus il faut la supprimer — ou même une fois cliqué sur le bouton
+    et le switch fait, on ne doit pas continuer d'afficher la section. »"""
+
+    def test_elle_n_est_pas_dans_sa_propre_file(self, app, scene):
+        from Code.carto_validation import ETAT_SOUMIS
+        from Code.models.models import Entity
+        from Code.routes.activities_map import _cartes_a_valider
+        _dessine(app, scene["entite"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.carto_etat = ETAT_SOUMIS
+            db.session.commit()
+        c = _cli(app, scene["coord"])
+        with c.session_transaction() as s:
+            s["active_entity_id"] = scene["entite"]
+        with app.test_request_context():
+            from flask import session as sess
+            sess["user_id"] = scene["coord"]
+            sess["active_entity_id"] = scene["entite"]
+            e = db.session.get(Entity, scene["entite"])
+            ici = _cartes_a_valider(e)
+            assert [x["id"] for x in ici] == [], (
+                "la carte qu'on regarde est annoncée au-dessus d'elle-même")
+            # ⚠️ Et elle EST bien dans la file quand on est ailleurs : sans
+            # cette moitié, le cliquet passerait aussi sur une file vide.
+            ailleurs = _cartes_a_valider(None)
+            assert [x["id"] for x in ailleurs] == [scene["entite"]], (
+                "elle doit rester annoncée depuis une autre carto")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  14 · La fenêtre de la consigne : le MOT en héros
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLaFenetreDeLaConsigne:
+    """« Il faut que la pop-up qui affiche le message soit plus esthétique et
+    moins de petites phrases explicatives nulles. »
+
+    ⚠️ `cg_d` (« X vous confie la carte Y. À vous de la dessiner. ») disait
+    TROIS fois ce que l'écran montre déjà : le bandeau dit qu'une carte vous
+    est confiée, le titre dit laquelle, et la fin n'ajoute rien."""
+
+    def test_la_phrase_a_quitte_les_deux_langues(self):
+        from Code.translations import TRANSLATIONS
+        for lang in ("fr", "en"):
+            assert "carte.cg_d" not in TRANSLATIONS[lang]
+
+    def test_et_le_JS_ne_compose_plus_rien(self):
+        """⚠️ Plus aucune phrase à assembler ici, donc plus rien à insérer en
+        HTML : c'est le GABARIT qui rend le nom, et il l'échappe."""
+        h = _sans_commentaires_html(_lire(HTML_CONSIGNE))
+        assert "innerHTML" not in h, (
+            "la fenêtre insère encore du HTML : le nom de l'auteur vient de "
+            "la base")
+        assert "cgc-qui" in h
+
+    def test_le_nom_de_l_auteur_est_rendu_par_le_GABARIT(self):
+        h = _lire(HTML_CONSIGNE)
+        assert "{{ consigne_carte.par }}" in h, (
+            "le nom n'est pas rendu par Jinja, qui l'échappe")
+
+    def test_sans_nom_la_signature_n_existe_PAS(self):
+        """⚠️ `_nom()` rend la chaîne VIDE quand le compte de l'auteur n'existe
+        plus : un disque vide à côté d'un libellé vide se lit comme un défaut
+        de chargement."""
+        h = _sans_commentaires_html(_lire(HTML_CONSIGNE))
+        i = h.index('class="cgc-qui"')
+        avant = h[:i]
+        assert "{% if consigne_carte.par %}" in avant[-220:], (
+            "la ligne d'identité n'est pas gardée")
+
+    def test_le_MOT_se_lit_plus_grand_que_la_signature(self):
+        """⚠️ C'est pour lui qu'on ouvre cette fenêtre."""
+        h = _sans_commentaires_css(_lire(HTML_CONSIGNE))
+        mot = _regles(h, ".cgc-mot")[0]
+        nom = _regles(h, ".cgc-qui-t b")[0]
+        tm = float(re.search(r"font-size:\s*([\d.]+)px", mot).group(1))
+        tn = float(re.search(r"font-size:\s*([\d.]+)px", nom).group(1))
+        assert tm > tn, (
+            "le message (%gpx) ne se lit pas plus grand que la signature "
+            "(%gpx)" % (tm, tn))
+
+    def test_le_mot_passe_par_textContent(self):
+        """⚠️ Il vient de la base."""
+        h = _sans_commentaires_html(_lire(HTML_CONSIGNE))
+        assert "el('cgc-mot').textContent" in h

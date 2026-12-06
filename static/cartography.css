@@ -5993,6 +5993,142 @@ body.a-carto-scene { margin-bottom: 0; }
 }
 .cva-consigne b { display: block; margin-bottom: 2px; }
 
+/* ═══ Le bouton VERT : « Soumettre la carte » ══════════════════════
+   ⚠ Le SEUL vert de ce bandeau : c'est le geste qu'on vient faire, et
+   l'ambre de la gouvernance ne le distinguait des réglages voisins. */
+.cva-b--vert {
+  border-color: transparent;
+  background: linear-gradient(135deg, #34d399, #15803d);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(5, 70, 35, .32);
+}
+.cva-b--vert:hover { background: linear-gradient(135deg, #4ade80, #166534); }
+.cva-b--vert .cva-b-ic { background: rgba(255, 255, 255, .26); }
+
+/* ═══ « Une carte vous a été transmise » ═════════════════════════
+   Même famille ambre que le suivi — c'est la même gouvernance — mais une
+   pastille d'icône plus chaude : on reçoit, on ne rend pas de compte. */
+.cva--transmise { border-color: #f0c37e; background: linear-gradient(135deg, #fffbf3, #fdf1dd); }
+.cva--transmise .cva-ic { background: #92400e; }
+
+/* ═══ Le REPLI de la section ══════════════════════════════════
+   « L'affichage du message prend pas mal de place, et si le message est long
+   cela prendrait encore plus d'espace. »
+   ⚠ La flèche est EN BAS : c'est après avoir lu qu'on veut ranger. */
+.cva-replier {
+  display: block;
+  width: 100%;
+  margin: 8px 0 -4px;
+  padding: 2px 0 0;
+  border: 0;
+  background: none;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: .62;
+  transition: opacity .15s ease, transform .15s ease;
+}
+.cva-replier:hover { opacity: 1; transform: translateY(1px); }
+
+/* La section pendant l'animation : hauteur pilotée par le JS, qui MESURE.
+   ⚠ `height: auto` ne s'anime pas — c'est pour ça qu'on mesure. */
+.cva.est-anime {
+  overflow: hidden;
+  transition: height .34s cubic-bezier(.4, 0, .2, 1),
+              opacity .26s ease,
+              margin-bottom .34s cubic-bezier(.4, 0, .2, 1),
+              padding-top .34s cubic-bezier(.4, 0, .2, 1),
+              padding-bottom .34s cubic-bezier(.4, 0, .2, 1),
+              transform .34s cubic-bezier(.4, 0, .2, 1);
+}
+/* Le point d'arrivée du repli : la section se tasse vers le HAUT DROIT,
+   c'est-à-dire vers le bouton qui va la remplacer. */
+.cva.est-ferme {
+  height: 0;
+  opacity: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  transform: scale(.94) translate(26px, -14px);
+}
+/* ⚠ `[hidden]` est une règle du NAVIGATEUR : `.cva` pose un `margin`, pas un
+   `display`, mais la section masquée doit vraiment sortir du flux. */
+.cva[hidden] { display: none; }
+
+/* ═══ Le bouton MARRON — la section réduite ═══════════════════════
+   « Même forme que le bouton expand the settings mais marron pas vert, qui
+   vient se placer entre le bouton vert et la section à sa gauche. »
+   ⚠ MÊME géométrie que `.cs-plier` (`--cs-rond`), délibérément : deux
+   disques de tailles différentes côte à côte se liraient comme un défaut.
+   ⚠ `[hidden]` déclaré à la main : la règle pose un `display: grid`. */
+.cva-rond {
+  flex: none;
+  position: relative;
+  align-self: center;
+  margin-right: 10px;
+  width: var(--cs-rond, 52px);
+  height: var(--cs-rond, 52px);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  color: #2b1708;
+  font-size: 14px;
+  background: linear-gradient(152deg, #fcd9a4 0%, #d97706 46%, #7c2d12 100%);
+  box-shadow: 0 7px 20px rgba(124, 45, 18, .34),
+              inset 0 1px 0 rgba(255, 255, 255, .7),
+              inset 0 -7px 16px rgba(50, 20, 6, .2);
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), box-shadow .24s ease;
+}
+.cva-rond[hidden] { display: none; }
+/* Le verre liquide, comme son voisin vert — mais en ambre. */
+.cva-rond::before {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  z-index: 1;
+  background:
+    radial-gradient(36% 36% at 28% 30%, rgba(255, 255, 255, .9), transparent 70%),
+    radial-gradient(34% 34% at 74% 66%, rgba(254, 215, 170, .95), transparent 72%),
+    radial-gradient(30% 30% at 54% 88%, rgba(180, 83, 9, .85), transparent 74%);
+  filter: blur(5px);
+  animation: csLiquide 9s ease-in-out infinite;
+  pointer-events: none;
+}
+.cva-rond::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  background: linear-gradient(170deg, rgba(255, 255, 255, .55) 0%,
+                              rgba(255, 255, 255, .06) 38%,
+                              transparent 60%);
+  pointer-events: none;
+}
+/* ⚠ Le chevron passe AU-DESSUS des deux pseudo-éléments : ils sont
+   positionnés, donc ils peindraient par-dessus un contenu qui ne l'est pas. */
+.cva-rond > i { position: relative; z-index: 3; }
+.cva-rond:hover { transform: translateY(-1px) scale(1.04); }
+/* Il ARRIVE : la section vient de se tasser vers lui. */
+@keyframes cvaRondEntre {
+  from { transform: scale(.4) translateY(-10px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+.cva-rond.est-neuf { animation: cvaRondEntre .3s cubic-bezier(.22, 1, .36, 1); }
+
+/* ⚠ Sous `prefers-reduced-motion`, le repli reste — c'est lui qui rend la
+   page lisible ; seul son MOUVEMENT s'arrête. */
+@media (prefers-reduced-motion: reduce) {
+  .cva.est-anime { transition: none; }
+  .cva-rond.est-neuf { animation: none; }
+  .cva-rond::before { animation: none; }
+}
+
 .cva-manque, .cva-retour, .cva-mot {
   margin: 9px 0 0;
   padding: 8px 11px;

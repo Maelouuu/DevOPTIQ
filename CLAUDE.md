@@ -15592,9 +15592,12 @@ on est et sur quelle carto** — un autre objet.
   deux finiraient par se chevaucher.
 - ⚠️ **Pas de `transform` pour la centrer** : il ferait de la cellule le repère
   de tout descendant `position: fixed`. On calcule le `top`.
-- **Sa couleur** : un dégradé émeraude → teal, opaque, avec un avatar BLANC.
-  ⚠️ L'avatar était menthe ; sur un fond émeraude il n'a plus de contraste, et
-  c'est lui qui ancre l'identité.
+- ⚠️⚠️ **Sa couleur — RENVERSÉE le jour même**, voir « La finition de la
+  carte confiée » plus bas. Il y avait ici un dégradé émeraude → teal opaque
+  et un avatar BLANC : l'aplat CRIAIT à côté de la barre au lieu de lui
+  répondre. Le fond redevient son verre gris, le CONTOUR porte la couleur, et
+  l'avatar redevient menthe — il n'avait perdu son contraste que SUR
+  L'ÉMERAUDE.
 - ℹ️ **Son texte reste sous le plancher de 11 px RÉELS, et c'est voulu.** Le
   nom passe de 12,5 à 13,5 px écrits, soit 10,8 réels sous le `zoom: .8` —
   mais les libellés de la barre voisine sont à 12 px (un nom de page) et 13
@@ -15872,6 +15875,185 @@ brute.
 **Reste à éprouver par l'utilisateur** : la suite du circuit — soumettre la
 carte une fois finie, la valider, et le réglage de qui accède à l'entité une
 fois validée. C'est ce qu'il ne pouvait pas atteindre.
+
+### La finition de la carte confiée : la cellule, la section, les deux bandeaux (2026-12-06)
+
+Suite immédiate de la section ci-dessus. « C'est bien mieux dans l'ensemble,
+mais il y a encore quelques détails à peaufiner. » Cinq points, et chacun
+porte sa mesure.
+
+#### La cellule d'identité : OVALE, sobre, assortie par son CONTOUR
+
+« J'aimerais des bords plus ovales et non un rectangle avec les angles un peu
+arrondis, j'aimerais que le fond soit plus sobre mais que le contour de la
+cellule lui soit coloré à l'instar du contour de la nav, qu'ils soient
+assortis. »
+
+⚠️⚠️ **C'est un RENVERSEMENT de ce qui était écrit la veille.** La note disait
+« sa COULEUR dit que c'est un objet à part » et son cliquet exigeait un
+dégradé sur son fond. Le dégradé émeraude CRIAIT à côté de la barre au lieu de
+lui répondre — on voyait deux objets étrangers, pas une famille. Le fond
+redevient le verre gris de la barre ; **c'est le CONTOUR qui porte la couleur**
+(vert menthe, rose sur l'arête du haut), et c'est lui qui les assortit.
+
+- ⚠️ **Le cliquet COMPARE les deux règles** (`border`, `border-top-color`,
+  `background`) au lieu d'épingler une couleur : une valeur épinglée tombe à la
+  première palette, une égalité survit — et c'est l'égalité qui est demandée.
+- ⚠️⚠️ Il doit lire la déclaration dans l'ENSEMBLE des règles du sélecteur :
+  `_regle` rend la DERNIÈRE, et pour `.card-nav` c'est le repli étroit, où il
+  ne reste qu'un `width`. Mesuré, la comparaison y lisait `None` et accusait
+  une règle qui ne déclare rien. C'est le piège que `_regles` documente déjà
+  dans ce fichier même, et je l'ai refait.
+- **OVALE veut dire `999px`**, pas un rectangle adouci : la barre a un rayon de
+  32 pour 68 px de haut — presque une pilule ; à 54 px de haut, seule une vraie
+  pilule lui répond. La pastille de carto qui vit dedans la suit : un rectangle
+  arrondi DANS une pilule se voit.
+- ⚠️ **L'avatar redevient MENTHE**, et c'est un second renversement assumé. La
+  note disait « blanc, pas menthe : une pastille menthe sur un fond émeraude
+  n'a plus de contraste ». C'était vrai SUR L'ÉMERAUDE. Le fond étant redevenu
+  le verre gris, la menthe y porte — et elle noue l'avatar au contour, ce que
+  l'aplat empêchait.
+- ⚠️ Le chiffre « 1848 px » de la note de la veille était FAUX : il n'avait
+  pas été mesuré. Le seuil réel est vers **1380 px** — le relevé complet vit
+  dans la section précédente, et un cliquet le porte.
+
+#### La fenêtre de la consigne : le MOT en héros
+
+« Il faut que la pop-up qui affiche le message soit plus esthétique et moins de
+petites phrases explicatives nulles. »
+
+⚠️ `cg_d` (« X vous confie la carte Y. À vous de la dessiner. ») disait **trois
+fois** ce que l'écran montre déjà : le bandeau dit qu'une carte vous est
+confiée, le titre dit laquelle, et la fin n'ajoute rien. Elle part. Ne restent
+que **QUI** — une ligne de signature, avatar et nom — et **ce qu'il a écrit**,
+en 15,5 px contre 14,5 pour le nom, avec son liseré ambre à gauche.
+
+- ⚠️ **Plus aucune phrase à composer, donc plus rien à insérer en HTML** : le
+  nom est rendu par le GABARIT, qui l'échappe. L'`esc()` maison et son
+  `innerHTML` partent avec la phrase.
+- ⚠️ **Sans nom, pas de signature** : `_nom()` rend la chaîne VIDE quand le
+  compte de l'auteur n'existe plus, et un disque vide à côté d'un libellé vide
+  se lit comme un défaut de chargement.
+- `cg_sans_mot` passe de « Aucune instruction particulière : la carte est à
+  vous. » à « Sans instruction particulière. » ℹ️ Elle n'est d'ailleurs
+  atteignable par aucun chemin — `consigne_pour` ne rend rien sans mot — elle
+  reste comme filet.
+
+#### « Une carte vous a été transmise »
+
+« Lorsque le coordinateur transfère l'entité à un champion, il n'a aucun moyen
+d'en être informé à part s'il active l'entité. »
+
+Un bandeau ambre sur la page Carte, avec **« Aller consulter »** qui active la
+carto — la fenêtre de la consigne s'ouvre alors au rechargement.
+`confiees_non_lues(user, sauf_id)` le nourrit.
+
+- ⚠️ **La carto ACTIVE en est écartée** : là, c'est la FENÊTRE qui parle, et un
+  bandeau qui redirait la même chose dessous ferait deux annonces pour un seul
+  fait.
+- ⚠️⚠️ **`/consulter` marque la ligne lue SEULEMENT quand il n'y a pas de
+  mot** : sans ça la fenêtre n'aurait rien à montrer, la ligne resterait « pas
+  lue » pour toujours, et le bandeau reviendrait à CHAQUE page. S'il y a un
+  mot, c'est « Compris » qui le marquera — le faire ici ferait disparaître le
+  message avant qu'on l'ait vu.
+- ⚠️ Un identifiant venu du navigateur n'est pas un droit : la route passe par
+  `can_read`.
+- ℹ️ La **fenêtre de bienvenue** l'annonçait déjà (« 2 cartes vous ont été
+  confiées à dessiner ») — vérifié à l'écran. Ce bandeau est l'autre moitié :
+  la bienvenue ne paraît qu'une fois.
+
+#### La section de suivi se REPLIE, et devient un bouton
+
+« L'affichage du message prend pas mal de place ; s'il est long cela prendrait
+encore plus d'espace. Il faudrait une flèche en bas de section permettant de la
+réduire, avec une animation qui la transforme en bouton comme le bouton expand
+the settings, même forme mais marron pas vert, qui vient se placer entre le
+bouton vert et la section à sa gauche. »
+
+Mesuré : la section fait **222 px** ; repliée, le dessin les récupère.
+
+- ⚠️ **La flèche est EN BAS** : en haut, elle inviterait à fermer avant d'avoir
+  regardé. Le cliquet vise les CLASSES des trois paragraphes — `cva-mot` nomme
+  aussi l'id du champ de saisie, qui vit APRÈS la flèche, et un cliquet qui
+  lirait celui-là passerait au vert sur une flèche remontée en tête.
+- ⚠️⚠️ **`height: auto` ne s'anime pas** : on MESURE (`scrollHeight`), on
+  anime, et on repose `auto` à la fin — figée à la hauteur d'un message, la
+  section couperait celui qu'on allonge.
+- ⚠️ **Le bouton marron vit HORS de `cs-actions`** : dedans, replier les
+  réglages l'emporterait avec eux et la section serait irrécupérable. Mesuré :
+  il se pose à 1248 px, les réglages à 1322 — entre le dessin et eux, comme
+  demandé.
+- ⚠️ **MÊME géométrie que son voisin vert** (`--cs-rond`), délibérément : deux
+  disques de tailles différentes côte à côte se liraient comme un défaut. Le
+  cliquet compare au lieu d'épingler une taille.
+- ⚠️ Il est rendu **MASQUÉ, pas absent** : le JS l'allume. Un bouton créé à la
+  volée n'aurait ni ses libellés traduits ni sa place dans la rangée.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et la règle pose un
+  `display: grid` : `.cva-rond[hidden]` et `.cva[hidden]` sont déclarés à la
+  main. **Douzième occurrence** de ce piège.
+- ⚠️ Le chevron passe **au-dessus** des deux pseudo-éléments : ils sont
+  positionnés, donc ils peindraient par-dessus un contenu qui ne l'est pas.
+- ⚠️ **La clé de mémoire porte l'ÉTAT** (`cva-plie:<entité>:<état>`) : un
+  changement d'état est une information NEUVE, et le choix d'hier ne doit pas
+  la cacher. Chaque accès au stockage est en try/catch.
+- **Repliée par défaut une fois la carte SOUMISE** : on attend le retour du
+  coordinateur, il n'y a rien à y faire. Vérifié à l'écran des deux côtés.
+- ⚠️ Sous `prefers-reduced-motion`, le repli RESTE — c'est lui qui rend la page
+  lisible ; seul son mouvement s'arrête.
+
+#### Le bouton vert, et la phrase retirée
+
+« Il faut également faire un bouton soumettre qui passe en vert, c'est plus
+visuel. » C'est le **SEUL** vert de ce bandeau : l'ambre de la gouvernance ne
+le distinguait pas des réglages voisins, et deux verts côte à côte, c'est aucun
+geste mis en avant.
+
+Et `carte.b_creation_d` (« Rien n'est officiel. Quand elle est prête,
+envoyez-la à votre coordinateur. ») part sur demande : elle redisait le titre
+et le bouton. ⚠️ La clé quitte le catalogue **avec son seul lecteur** — une clé
+qu'on retire sans retirer son lecteur s'affiche TELLE QUELLE à l'écran, sans
+rien lever.
+
+#### La file du coordinateur ne s'annonce plus sur sa propre carte
+
+« Si on est déjà dessus il faut la supprimer, ou même une fois cliqué sur le
+bouton et le switch fait, on ne doit pas continuer d'afficher la section. »
+
+`_cartes_a_valider(entity)` écarte la carte qu'on regarde. Son propre bandeau
+porte déjà « Valider » et « Renvoyer » ; une file qui annonce « 1 carte attend
+votre validation » au-dessus de la carte en question dit deux fois la même
+chose, avec un bouton qui ne mène nulle part. C'est aussi ce qui la fait
+disparaître d'elle-même après la bascule : le clic active la carto, et au
+rechargement elle n'est plus dans la liste.
+⚠️ Le cliquet garde les DEUX moitiés — absente ici, PRÉSENTE depuis ailleurs :
+sans la seconde il passerait aussi sur une file toujours vide.
+
+#### Mesures
+
+`test_194` passe de 33 à **65 cas**, `test_191` de 35 à **37** ; **36 défauts
+remis un par un, 36 cliquets tombés**. Un cas de `test_191` est **RÉÉCRIT** sur
+la vérité neuve (il exigeait le dégradé qu'on vient de retirer) : un cas qui
+affirme une règle remplacée ne garde plus rien, et le supprimer ne garde rien
+non plus.
+
+Éprouvé au banc (`tools/devrun_partage.py`, 1600 px) dans les DEUX langues, sur
+CAPTURE : la file des fenêtres (bienvenue → consigne), la cellule à **−14 px**
+de la barre (de l'air, pas un chevauchement), le repli et son retour, « Aller
+consulter » qui bascule bien de carto, le coordinateur sur sa carte et
+ailleurs. **Zéro fuite française sur l'écran anglais** (155 textes relevés,
+attributs compris), zéro clé brute, zéro débordement horizontal, zéro erreur
+console.
+
+⚠️ Le banc sème désormais **la consigne** et une **seconde carte confiée sans
+un mot** : sans elles, ni la fenêtre ni le pluriel du bandeau ne se voient. Et
+`/devrun/reconfier` les remet d'aplomb — « Compris » écrit `consigne_vue_le` en
+BASE, donc une passe de mise au point **consomme ce que la suivante vient
+regarder**. C'est la règle des fichiers de tests, appliquée à un banc.
+
+⚠️ Vérifié plutôt que supposé : le badge « Lecture seule » de la page Carte est
+`map.viewer_readonly` — il dit que la VIGNETTE est en lecture, pas que le
+compte n'a pas le crayon. Il s'affiche pour tout le monde dès qu'il y a une
+carto, et il est antérieur.
 
 ## Notes importantes (suite)
 

@@ -103,6 +103,33 @@ def _regle(css, selecteur):
     return _regles(css, selecteur)[-1]
 
 
+def _valeur(corps, propriete):
+    """La valeur d'une propriété dans un corps de règle, espaces resserrés.
+
+    ⚠️ On vise le dÉBUT d'une déclaration (`;` ou début de corps devant) :
+    `border:` est une sous-chaîne de `border-top-color:`, et lire « la
+    première occurrence » rendrait la valeur de la seconde."""
+    motif = re.compile(r"(?:^|;)\s*" + re.escape(propriete) + r"([^;}]*)")
+    m = motif.search(corps)
+    return " ".join(m.group(1).split()) if m else None
+
+
+def _valeur_declaree(css, selecteur, propriete):
+    """La valeur que ce sélecteur donne à cette propriété, où qu'elle soit.
+
+    ⚠️⚠️ Jamais `_valeur(_regle(...))` : `_regle` rend la DERNIÈRE règle, et
+    pour `.card-nav` c'est le repli étroit, où il ne reste qu'un `width`.
+    Mesuré : la comparaison y lisait `None` et accusait une règle qui ne
+    déclare rien. On parcourt toutes les règles, la dernière qui déclare
+    gagne — c'est ce que fait le navigateur à spécificité égale."""
+    vu = None
+    for corps in _regles(css, selecteur):
+        v = _valeur(corps, propriete)
+        if v is not None:
+            vu = v
+    return vu
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 #  ① La cellule est RENDUE, et partout
 # ═══════════════════════════════════════════════════════════════════════════
@@ -210,8 +237,14 @@ class TestLaCelluleEstDansLeCoin:
 
     def test_le_conteneur_RESERVE_sa_place(self):
         """⚠️⚠️ Posée en absolu SANS réserve, elle passerait sous la barre :
-        celle-ci est centrée et occupe jusqu'à 82 % de la largeur. Mesuré, il
-        faudrait 1848 px pour qu'elles ne se touchent pas d'elles-mêmes.
+        celle-ci est centrée et occupe jusqu'à 82 % de la largeur.
+        ⚠️⚠️ Et c'est en BAS de gamme d'écran que ça mord, pas en haut : passé
+        son plafond de 1300 px la barre s'écarte d'elle-même. Mesuré, réserve
+        retirée puis remise — chevauchement +16 px à 1280, +3 à 1360 comme à
+        1024, puis de la marge seulement à partir de 1440 (−11), 1500 (−21)
+        et 1920 (−203) : le seuil est vers 1380 px réels. La réserve n'est donc
+        pas un confort de grand écran, c'est ce qui rend le coin utilisable
+        sur un portable.
         ⚠️ UNE seule constante pour les deux : deux finiraient par se
         chevaucher."""
         css = _sans_commentaires_css(_lire(CSS_NAV))
@@ -227,12 +260,49 @@ class TestLaCelluleEstDansLeCoin:
         assert _declare(css, ".nav-moi-hors", "pointer-events: all"), (
             "le conteneur refuse les clics : la cellule doit les reprendre")
 
-    def test_elle_ne_reprend_PAS_le_verre_de_la_barre(self):
-        """C'est sa couleur qui dit que c'est un objet à part."""
+    def test_elle_est_ASSORTIE_a_la_barre_par_son_CONTOUR(self):
+        """⚠️⚠️ RENVERSEMENT assumé. Ce cas exigeait un DÉGRADÉ sur son fond
+        (« c'est sa couleur qui dit que c'est un objet à part ») — c'est
+        exactement ce qui a été refusé :
+
+            « j'aimerais que le fond soit plus sobre mais que le contour de la
+              cellule lui soit coloré à l'instar du contour de la nav, qu'ils
+              soient assortis. »
+
+        ⚠️ Le cliquet COMPARE les deux règles au lieu d'épingler une couleur :
+        une valeur épinglée tombe à la première palette, une égalité survit —
+        et c'est l'égalité qui est demandée."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        for prop in ("border:", "border-top-color:", "background:"):
+            a = _valeur_declaree(css, ".nav-moi", prop)
+            b = _valeur_declaree(css, ".card-nav", prop)
+            assert a and a == b, (
+                "%s de la cellule (%r) ne répond pas à celui de la barre "
+                "(%r) : il doit être le même" % (prop.rstrip(':'), a, b))
+
+    def test_son_fond_est_SOBRE(self):
+        """⚠️ Un aplat émeraude criait à côté de la barre au lieu de lui
+        répondre. Le fond ne porte plus aucune couleur propre."""
         css = _sans_commentaires_css(_lire(CSS_NAV))
         corps = _regle(css, ".nav-moi")
-        assert "linear-gradient" in corps, (
-            "la cellule porte encore le verre translucide de la barre")
+        assert "linear-gradient" not in corps, (
+            "la cellule reprend un dégradé : son fond doit rester sobre, et "
+            "c'est son contour qui porte la couleur")
+        assert "backdrop-filter" in corps, (
+            "sans le verre, le fond n'est pas celui de la barre")
+
+    def test_elle_est_OVALE(self):
+        """⚠️ « des bords plus ovales et non un rectangle avec les angles un
+        peu arrondis ». La barre a un rayon de 32 pour 68 px de haut — presque
+        une pilule ; à 54 px de haut, seule une VRAIE pilule lui répond."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        r = _valeur(_regle(css, ".nav-moi"), "border-radius:")
+        assert r == "999px", (
+            "la cellule n'est pas une pilule : %r" % r)
+        # ⚠️ La pastille de carto qui vit dedans la suit : un rectangle adouci
+        # dans une pilule se lit comme un défaut d'emboîtement.
+        assert _valeur(_regle(css, ".nav-moi-carto"), "border-radius:") == "999px", (
+            "la pastille de carto garde des angles de rectangle")
 
     def test_pas_de_transform_pour_la_centrer(self):
         """⚠️ Un `transform` ferait de la cellule le repère des descendants

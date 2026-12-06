@@ -89,8 +89,106 @@
       });
   }
 
+  /* ═══ LE REPLI DE LA SECTION ═══════════════════════════════
+
+     « L'affichage du message prend pas mal de place, et si le message est
+       long cela prendrait encore plus d'espace. Il faudrait une flèche
+       permettant de réduire la section, avec une animation qui la transforme
+       en bouton — même forme que le bouton expand the settings, mais
+       marron. Une fois la carto soumise, elle doit être réduite par
+       défaut. »
+
+     ⚠⚠ On MESURE la hauteur : `height: auto` ne s'anime pas. C'est tout
+     le motif, et c'est aussi pourquoi on repose `auto` à la fin — sinon la
+     section resterait figée à la hauteur d'un message qui peut changer.
+     ⚠ La clé de mémoire porte l'ÉTAT : un changement d'état est une
+     information neuve, et le choix d'hier ne doit pas la cacher.          */
+
+  var rond = document.getElementById('cva-rond');
+
+  function cleMemoire() {
+    if (!bandeau) return null;
+    return 'cva-plie:' + bandeau.dataset.entite + ':' + bandeau.dataset.etat;
+  }
+
+  function lireMemoire() {
+    try { return localStorage.getItem(cleMemoire()); } catch (e) { return null; }
+  }
+
+  function ecrireMemoire(v) {
+    /* ⚠ Chaque accès en try/catch : un navigateur peut refuser le stockage
+       (navigation privée, données de site bloquées), et un repli qui lève
+       emporterait tout le script. */
+    try { localStorage.setItem(cleMemoire(), v); } catch (e) { /* tant pis */ }
+  }
+
+  function douceur() {
+    return !window.matchMedia
+      || !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function montrerRond(neuf) {
+    if (!rond) return;
+    rond.hidden = false;
+    rond.setAttribute('aria-expanded', 'false');
+    if (neuf && douceur()) {
+      rond.classList.remove('est-neuf');
+      void rond.offsetWidth;            /* on relance l'animation */
+      rond.classList.add('est-neuf');
+    }
+  }
+
+  function replier(anime) {
+    if (!bandeau) return;
+    ecrireMemoire('1');
+    if (!anime || !douceur()) {
+      bandeau.hidden = true;
+      montrerRond(false);
+      return;
+    }
+    var h = bandeau.scrollHeight;
+    bandeau.style.height = h + 'px';
+    void bandeau.offsetHeight;          /* on fige le point de départ */
+    bandeau.classList.add('est-anime', 'est-ferme');
+    window.setTimeout(function () {
+      bandeau.hidden = true;
+      bandeau.classList.remove('est-anime', 'est-ferme');
+      bandeau.style.height = '';
+      montrerRond(true);
+    }, 340);
+  }
+
+  function deplier() {
+    if (!bandeau) return;
+    ecrireMemoire('0');
+    if (rond) { rond.hidden = true; rond.setAttribute('aria-expanded', 'true'); }
+    bandeau.hidden = false;
+    if (!douceur()) return;
+    var h = bandeau.scrollHeight;
+    bandeau.classList.add('est-anime', 'est-ferme');
+    void bandeau.offsetHeight;
+    bandeau.classList.remove('est-ferme');
+    bandeau.style.height = h + 'px';
+    window.setTimeout(function () {
+      /* ⚠ On REND `auto` : figée à la hauteur mesurée, la section couperait
+         un message qu'on allonge, ou laisserait un vide s'il raccourcit. */
+      bandeau.classList.remove('est-anime');
+      bandeau.style.height = '';
+    }, 340);
+  }
+
+  function etatDeDepart() {
+    if (!bandeau || !rond) return;
+    var memo = lireMemoire();
+    /* ⚠ Par défaut REPLIÉE une fois la carte soumise : on attend le retour du
+       coordinateur, il n'y a rien à y faire. Ouverte sinon. */
+    var plie = (memo === null) ? (bandeau.dataset.etat === 'soumis')
+                               : (memo === '1');
+    if (plie) { bandeau.hidden = true; montrerRond(false); }
+  }
+
   function brancher() {
-    if (!bandeau) { brancherFile(); return; }
+    if (!bandeau) { brancherFile(); brancherTransmise(); return; }
     var s = document.getElementById('cva-soumettre');
     var v = document.getElementById('cva-valider');
     var r = document.getElementById('cva-renvoyer');
@@ -116,6 +214,11 @@
         dire(T('err'), true);
       }
     });
+    var rep = document.getElementById('cva-replier');
+    if (rep) rep.addEventListener('click', function () { replier(true); });
+    if (rond) rond.addEventListener('click', deplier);
+    etatDeDepart();
+
     var a = document.getElementById('cva-annuler');
     if (a) a.addEventListener('click', fermerSaisie);
     if (bOk) bOk.addEventListener('click', envoyer);
@@ -128,6 +231,26 @@
       });
     }
     brancherFile();
+    brancherTransmise();
+  }
+
+  /* « Aller consulter » : on ACTIVE la carte qu'on vient de nous confier, et
+     la fenêtre de la consigne s'ouvre au rechargement.
+     ⚠ Une route à part, pas `/activate` : elle marque aussi la ligne lue
+     quand la carte a été confiée SANS un mot — sinon la fenêtre n'aurait
+     rien à montrer et ce bandeau reviendrait à chaque page. */
+  function brancherTransmise() {
+    var b = document.getElementById('cva-transmise-ouvrir');
+    if (!b) return;
+    b.addEventListener('click', function () {
+      b.disabled = true;
+      fetch('/cartography/api/carto/'
+            + encodeURIComponent(b.dataset.entite) + '/consulter',
+            { method: 'POST', credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error(T('err')); })
+        .then(function () { location.reload(); })
+        .catch(function () { b.disabled = false; dire(T('err'), true); });
+    });
   }
 
   function brancherFile() {

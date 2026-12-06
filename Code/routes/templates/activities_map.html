@@ -321,6 +321,23 @@
       {% endif %}
     </div>
 
+    {# ⚠⚠ Le bouton MARRON : la section de suivi, une fois réduite. Demandé
+       le 2026-12-06 — « même forme que le bouton expand the settings mais
+       marron pas vert, qui vient se placer entre le bouton vert et la
+       section à sa gauche ».
+       ⚠ Il vit ICI, hors de `cs-actions`, donc hors du pliable des réglages :
+       dedans, replier les réglages l'emporterait avec eux.
+       ⚠ Il est rendu MASQUÉ et non absent : le JS l'allume, et un bouton
+       créé à la volée n'aurait ni ses libellés traduits ni sa place. #}
+    {% if etat_carte %}
+    <button type="button" class="cva-rond" id="cva-rond" hidden
+            title="{{ t('carte.b_deplier') }}"
+            aria-label="{{ t('carte.b_deplier') }}"
+            aria-expanded="true" aria-controls="cva-bandeau">
+      <i class="fa-solid fa-chevron-down"></i>
+    </button>
+    {% endif %}
+
     <div class="cs-actions" id="cs-actions">
       <!-- ⚠️ Le conteneur INTERNE n'est pas décoratif : le repli s'anime
            en faisant passer la colonne de grille de `1fr` à `0fr`, et il
@@ -467,8 +484,10 @@
             <strong>{{ t('carte.b_attente_t') }}</strong>
             <span>{{ t('carte.b_attente_d') | replace('{qui}', qui) }}</span>
             {% elif vis == 'dessine' %}
+            {# ⚠ Pas de sous-titre : « Rien n'est officiel. Quand elle est
+               prête, envoyez-la à votre coordinateur » redisait ce que le
+               titre et le bouton disent déjà. Retirée sur demande. #}
             <strong>{{ t('carte.b_creation_t') }}</strong>
-            <span>{{ t('carte.b_creation_d') }}</span>
             {% else %}
             <strong>{{ t('carte.b_soumis_t') }}</strong>
             <span>{{ t('carte.b_soumis_d') }}</span>
@@ -501,7 +520,9 @@
               <span>{{ t('carte.b_valider') }}</span>
             </button>
             {% elif vis == 'dessine' %}
-            <button type="button" class="cva-b cva-b--plein" id="cva-soumettre"
+            {# ⚠ VERT, et lui seul dans ce bandeau : c'est le geste qu'on vient
+               faire, et l'ambre de la gouvernance ne le distinguait de rien. #}
+            <button type="button" class="cva-b cva-b--vert" id="cva-soumettre"
                     {{ 'disabled' if not (etat_carte.palier and etat_carte.palier.complet) }}>
               <span class="cva-b-ic"><i class="fa-solid fa-paper-plane"></i></span>
               <span>{{ t('carte.b_soumettre') }}</span>
@@ -551,6 +572,14 @@
         {# Le champ du mot, déplié par le JS au moment où il sert.
            ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cva-saisie` pose un
            `display`, son `[hidden]` est déclaré à la main dans la feuille. #}
+        {# ⚠ La flèche de repli, EN BAS : c'est après avoir lu qu'on veut
+           ranger. En haut elle inviterait à fermer avant d'avoir regardé. #}
+        <button type="button" class="cva-replier" id="cva-replier"
+                title="{{ t('carte.b_replier') }}"
+                aria-label="{{ t('carte.b_replier') }}">
+          <i class="fa-solid fa-chevron-up"></i>
+        </button>
+
         <div class="cva-saisie" id="cva-saisie" hidden>
           <label for="cva-mot" id="cva-mot-l"></label>
           <textarea id="cva-mot" rows="2"></textarea>
@@ -558,6 +587,31 @@
             <button type="button" class="cva-b" id="cva-annuler">{{ t('carte.b_annuler') }}</button>
             <button type="button" class="cva-b cva-b--plein" id="cva-ok"></button>
           </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# ⚠⚠ « Une carte vous a été TRANSMISE ». Sans lui, « il n'y a aucun
+         moyen d'en être informé à part si on active l'entité » : la fenêtre de
+         la consigne ne s'ouvre que sur la carto ACTIVE, et la fenêtre de
+         bienvenue ne paraît qu'une fois.
+         ⚠ La carto active en est écartée côté serveur : là, c'est la fenêtre
+         qui parle. #}
+      {% if cartes_confiees %}
+      <div class="cva cva--transmise" id="cva-transmise">
+        <div class="cva-h">
+          <span class="cva-ic"><i class="fa-solid fa-hand-holding-hand"></i></span>
+          <span class="cva-t">
+            <strong>{% if cartes_confiees|length == 1 %}{{ t('carte.tr_1') }}{% else %}{{ t('carte.tr_n') | replace('{n}', cartes_confiees|length) }}{% endif %}</strong>
+            <span>{{ cartes_confiees | map(attribute='nom') | join(' · ') }}{% if cartes_confiees[0].par %} — {{ t('carte.tr_par') | replace('{qui}', cartes_confiees[0].par) }}{% endif %}</span>
+          </span>
+          <span class="cva-a">
+            <button type="button" class="cva-b cva-b--plein" id="cva-transmise-ouvrir"
+                    data-entite="{{ cartes_confiees[0].id }}">
+              <span>{{ t('carte.tr_b') }}</span>
+              <span class="cva-b-ic"><i class="fa-solid fa-arrow-right"></i></span>
+            </button>
+          </span>
         </div>
       </div>
       {% endif %}

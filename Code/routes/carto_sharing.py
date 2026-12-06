@@ -900,6 +900,32 @@ def get_carto_consigne(entity_id):
     return jsonify({"consigne": consigne_pour(entity, user)})
 
 
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/consulter",
+                        methods=["POST"])
+def post_carto_consulter(entity_id):
+    """Ouvrir une carte qu'on vient de vous confier : on l'ACTIVE.
+
+    ⚠⚠ Et si elle a été confiée SANS un mot, on marque la ligne lue au
+    passage : la fenêtre de la consigne n'aurait rien à montrer, la ligne
+    resterait « pas lue » pour toujours, et le bandeau reviendrait à chaque
+    page. S'il y a un mot, en revanche, c'est « Compris » qui le marquera —
+    le faire ici ferait disparaître le message avant qu'on l'ait vu.
+    """
+    from Code.carto_validation import marquer_consigne_vue
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+
+    session["active_entity_id"] = entity.id
+    if not (getattr(entity, "carto_consigne", None) or "").strip():
+        marquer_consigne_vue(entity, user)
+    return jsonify({"status": "ok", "entity_id": entity.id})
+
+
 @carto_sharing_bp.route("/api/carto/<int:entity_id>/consigne/vue",
                         methods=["POST"])
 def post_carto_consigne_vue(entity_id):

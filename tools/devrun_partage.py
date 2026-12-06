@@ -283,9 +283,35 @@ with app.app_context():
     _sync_carto_to_db(ent5, diagram)
     ent5.carto_etat = "creation"
     ent5.is_shared = False
+    # ⚠️ LE MOT du coordinateur : sans lui, ni la fenetre de la consigne ni
+    # le bandeau « une carte vous a ete transmise » ne se voient, et c'est
+    # tout ce qu'on vient regarder ici.
+    ent5.carto_consigne = (
+        "Commence par les trois bandes amont. Le client nous a redonne les "
+        "delais : RFQ sous 5 jours, et chaque activite doit porter son "
+        "garant avant qu'on parle du reste.\n\n"
+        "Appelle-moi si la bande Achats te semble en trop.")
+    ent5.carto_consigne_par_id = coord.id
+    ent5.carto_consigne_le = _dt.utcnow()
     db.session.commit()
     print(f"[devrun] carte      : #{ent5.id} « {ent5.name} » confiee a "
-          f"{champion.email} (creation)")
+          f"{champion.email} (creation, avec consigne)")
+
+    # ⚠️ Une SECONDE carte confiee, SANS un mot : le pluriel du bandeau de
+    # transmission ne se joue pas autrement, et la carte sans consigne est
+    # le cas ou « Aller consulter » doit marquer la ligne lue au passage.
+    ent6 = Entity(name="Carte confiee (sans un mot)", owner_id=coord.id,
+                  optiqcarto_data=json.dumps(diagram))
+    db.session.add(ent6)
+    db.session.flush()
+    db.session.add(_EUA(entity_id=ent6.id, user_id=champion.id))
+    db.session.commit()
+    _sync_carto_to_db(ent6, diagram)
+    ent6.carto_etat = "creation"
+    ent6.is_shared = False
+    db.session.commit()
+    print(f"[devrun] carte      : #{ent6.id} « {ent6.name} » confiee a "
+          f"{champion.email} (creation, sans consigne)")
     print(f"[devrun] bascule carte : /devrun/carte/<creation|soumis|valide>")
 
     print(f"[devrun] base      : {db_path}")
@@ -372,6 +398,30 @@ def _devrun_carte(etat):
         e.is_shared = False
         e.carto_retour = e.carto_retour or (
             "Il manque la bande Achats, et deux fleches partent dans le vide.")
+    db.session.commit()
+    return redirect("/activities/map")
+
+
+@app.route("/devrun/reconfier")
+def _devrun_reconfier():
+    """Remet les deux cartes confiees dans leur etat de depart.
+
+    ⚠️ « Compris » ecrit `consigne_vue_le` en BASE, et basculer l'etat de la
+    carte l'ecrit aussi : sans cette remise a zero, une passe de mise au point
+    consomme ce que la suivante vient regarder.
+    """
+    from flask import redirect
+    from Code.models.models import Entity, EntityUserAccess
+
+    n = 0
+    for e in Entity.query.filter(Entity.name.like("Carte confiee%")).all():
+        e.carto_etat = "creation"
+        e.is_shared = False
+        e.carto_message = None
+        e.carto_retour = None
+        for l in EntityUserAccess.query.filter_by(entity_id=e.id).all():
+            l.consigne_vue_le = None
+            n += 1
     db.session.commit()
     return redirect("/activities/map")
 

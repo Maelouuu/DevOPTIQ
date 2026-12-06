@@ -250,6 +250,24 @@ def _etat_de_la_carte(entity):
         return None
 
 
+def _cartes_confiees(entity):
+    """Les cartes qu'on vient de vous confier, et que vous n'avez pas ouvertes.
+
+    ⚠ La carto ACTIVE en est écartée : sur elle, c'est la fenêtre de la
+    consigne qui parle, et un bandeau qui redirait la même chose dessous
+    ferait deux annonces pour un seul fait.
+    """
+    try:
+        from Code.carto_validation import confiees_non_lues
+        from Code.permissions import current_user
+        if not session.get('user_id'):
+            return []
+        return confiees_non_lues(current_user(),
+                                 entity.id if entity is not None else None)
+    except Exception:
+        return []
+
+
 def _consigne_de_la_carte(entity):
     """Les instructions du coordinateur que ce compte n'a pas encore lues.
 
@@ -266,11 +284,19 @@ def _consigne_de_la_carte(entity):
         return None
 
 
-def _cartes_a_valider():
-    """Combien de cartes d'AUTRES entités attendent la décision de ce compte.
+def _cartes_a_valider(entity=None):
+    """Les cartes d'AUTRES entités qui attendent la décision de ce compte.
 
     ⚠️ Toutes cartos confondues, comme le bandeau des propositions : une
     carte soumise n'était vue qu'en activant la carto — donc souvent jamais.
+
+    ⚠⚠ Mais JAMAIS celle qu'on regarde. « Si on est déjà dessus il faut la
+    supprimer » : son propre bandeau porte déjà « Valider » et « Renvoyer »,
+    et une file qui annonce « 1 carte attend votre validation » au-dessus de
+    la carte en question dit deux fois la même chose — avec un bouton qui ne
+    mène nulle part, puisqu'on y est. C'est aussi ce qui la fait disparaître
+    d'elle-même une fois qu'on a basculé : le clic active la carto, et au
+    rechargement elle n'est plus dans la liste.
     """
     try:
         from Code.carto_validation import a_valider
@@ -278,7 +304,9 @@ def _cartes_a_valider():
         user = current_user() if session.get('user_id') else None
         if user is None:
             return []
-        return [{"id": e.id, "nom": e.name} for e in a_valider(user)]
+        ici = entity.id if entity is not None else None
+        return [{"id": e.id, "nom": e.name}
+                for e in a_valider(user) if e.id != ici]
     except Exception:
         return []
 
@@ -470,10 +498,13 @@ def activities_map_page():
         # apparaît une image plus tard se lit comme un défaut. Rien à voir
         # avec le socle (page Activités), qui porte sur les FICHES.
         etat_carte=_etat_de_la_carte(active_entity),
-        cartes_a_valider=_cartes_a_valider(),
+        cartes_a_valider=_cartes_a_valider(active_entity),
         # ⚠️ « Une carte vous a été confiée » : le mot du coordinateur, à la
         # PREMIÈRE ouverture seulement. Rendu serveur, comme le bandeau.
         consigne_carte=_consigne_de_la_carte(active_entity),
+        # ⚠⚠ « Une carte vous a été transmise » : sans ce bandeau, le champion
+        # ne l'apprend qu'en activant l'entité par hasard.
+        cartes_confiees=_cartes_confiees(active_entity),
     )
 
 

@@ -433,30 +433,39 @@
   width: var(--moi-w);
 }
 
-/* ⚠️ Elle NE REPREND PAS le verre gris de la barre : c'est un objet à part,
-   et c'est sa couleur qui le dit. Émeraude → teal, dans la famille du vert
-   menthe que le contour de la nav annonce déjà. */
+/* ⚠️⚠️ ASSORTIE à LA BARRE, et par son CONTOUR — pas par son fond.
+   Le fond est le même verre sobre qu'elle ; c'est le liseré vert menthe,
+   rose sur l'arête du haut, qui dit qu'elles vont ensemble. Un aplat
+   émeraude criait à côté d'elle au lieu de lui répondre.
+   ⚠️ OVALE : `999px`, pas un rectangle aux angles adoucis. La barre a un
+   rayon de 32 pour 68 de haut — presque une pilule ; à 54 de haut, seule
+   une vraie pilule lui répond. */
 .nav-moi {
   flex-shrink: 0;
   display: flex; align-items: center;
   gap: 4px;
   height: 54px;
-  padding: 0 5px;
-  border-radius: 19px;
-  border: 1.5px solid rgba(255, 255, 255, 0.30);
-  background: linear-gradient(135deg, #10b981 0%, #0d9488 52%, #0e7490 100%);
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1.5px solid #49e8a4;
+  border-top-color: #ffc2e3;
+  background: rgba(101, 101, 101, 0.55);
+  backdrop-filter: blur(28px) saturate(1.8) brightness(1.05);
+  -webkit-backdrop-filter: blur(28px) saturate(1.8) brightness(1.05);
   box-shadow:
-    0 6px 20px rgba(13, 148, 136, 0.32),
-    0 0 0 1px rgba(6, 60, 48, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    0 0 0 1px rgba(0, 0, 0, 0.3),
+    0 8px 32px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(74, 222, 128, 0.07);
   min-width: 0;
-  transition: box-shadow .2s ease, transform .2s ease;
+  transition: border-color .2s ease, box-shadow .2s ease;
 }
-.nav-moi-hors:hover {
-  box-shadow:
-    0 8px 26px rgba(13, 148, 136, 0.44),
-    0 0 0 1px rgba(6, 60, 48, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+/* Le survol est celui de la barre : le contour s'éclaire, rien d'autre.
+   ⚠️ `.nav-moi` et `.nav-moi-hors` sont le MÊME élément — les deux classes
+   vivent sur un seul div. Écrire `.nav-moi-hors:hover .nav-moi` en ferait un
+   sélecteur de DESCENDANT, qui ne matcherait jamais. */
+.nav-moi:hover {
+  border-color: #5fffc0;
+  border-top-color: #ffcfed;
 }
 
 .nav-moi-id {
@@ -466,17 +475,20 @@
   border-right: 1px solid rgba(255, 255, 255, 0.28);
 }
 
-/* ⚠️ Blanc sur la carte colorée, pas menthe : une pastille menthe sur un
-   fond émeraude n'a plus de contraste, et c'est elle qui ancre l'identité. */
+/* ⚠️⚠️ MENTHE, et c'est un renversement assumé. Cette note disait
+   « blanc, pas menthe : une pastille menthe sur un fond émeraude n'a plus de
+   contraste ». C'était vrai SUR L'ÉMERAUDE. Le fond étant redevenu le verre
+   gris de la barre, la menthe y porte — et elle noue l'avatar au contour,
+   ce que l'aplat empêchait. */
 .nav-moi-av {
   width: 32px; height: 32px;
   border-radius: 50%;
   display: grid; place-items: center;
   flex-shrink: 0;
-  background: #ffffff;
-  color: #0b7a63;
+  background: #49e8a4;
+  color: #06331f;
   font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em;
-  box-shadow: 0 2px 6px rgba(4, 48, 38, 0.30);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
 }
 
 .nav-moi-nom {
@@ -493,10 +505,11 @@
 .nav-moi-carto {
   display: flex; align-items: center; gap: 7px;
   height: 36px;
-  padding: 0 10px;
+  padding: 0 11px;
   border: 0;
-  border-radius: 15px;
-  background: rgba(255, 255, 255, 0.17);
+  /* Pilule elle aussi : un rectangle arrondi DANS une pilule se voit. */
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.13);
   color: #ffffff;
   font-family: inherit;
   font-size: 12.5px; font-weight: 600;
