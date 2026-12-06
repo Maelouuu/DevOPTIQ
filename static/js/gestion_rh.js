@@ -715,6 +715,7 @@
               <i class="fa-solid fa-user"></i> ${r.titulaires.length}
               <em>${esc(L(unSeul(r.titulaires.length) ? 'holder_1' : 'holders'))}</em>
             </span>
+            ${pastillePoids(r)}
           </button>
           <div class="grh-role-side">
             ${commune ? `
@@ -964,11 +965,17 @@
     }
     const niv = (w.part != null && window.RHCharge && window.RHCharge.niveau)
       ? window.RHCharge.niveau(w.part) : null;
+    // ⚠️ Le nombre ne se lit pas NU : « 262 » ne dit ni de quoi ni par an.
+    // L'unité et la phrase de la part vivent dans le catalogue — « h/an » se
+    // dit « h/yr » en anglais, et l'espace avant le « % » est une convention
+    // française que `pourcent()` pose déjà côté serveur.
     const dit = L('poids_d').replace('{h}', w.heures || '')
                             .replace('{p}', w.part_txt || '—');
+    const hh = L('poids_h').replace('{h}', w.heures == null ? '—' : w.heures);
+    const pp = w.part_txt ? L('poids_part').replace('{p}', w.part_txt) : '';
     return `<span class="grh-poids${niv == null ? '' : ' n' + niv}"
-              title="${esc(dit)}"><b>${esc(w.heures || '')}</b>${
-      w.part_txt ? `<span>${esc(w.part_txt)}</span>` : ''}</span>`;
+              title="${esc(dit)}"><b>${esc(hh)}</b>${
+      pp ? `<span>${esc(pp)}</span>` : ''}</span>`;
   }
 
   // Une ligne de la fiche : tient-il ce rôle, et qui l'y suit.

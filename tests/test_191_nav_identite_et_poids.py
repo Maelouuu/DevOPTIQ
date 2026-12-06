@@ -193,6 +193,70 @@ class TestLaCelluleEstRendue:
         assert '"{{ t(' not in bloc
 
 
+class TestLaCelluleEstDansLeCoin:
+    """⚠️ Elle n'est PAS un contenu de la barre. La nav dit où l'on peut
+    aller ; la cellule dit qui on est et sur quelle carto — un objet à part,
+    posé dans le coin à sa gauche."""
+
+    def test_elle_est_une_SOEUR_de_la_barre(self):
+        gab = _lire(os.path.join(GABARITS_NAV, "header_buttons.html"))
+        gab = re.sub(r"<!--.*?-->", "", gab, flags=re.S)
+        i = gab.index('id="nav-moi"')
+        j = gab.index("<nav id=\"card-nav\"")
+        assert i < j, (
+            "la cellule est encore DANS la barre : elle doit la précéder "
+            "dans le conteneur")
+        assert "nav-moi-hors" in gab
+
+    def test_le_conteneur_RESERVE_sa_place(self):
+        """⚠️⚠️ Posée en absolu SANS réserve, elle passerait sous la barre :
+        celle-ci est centrée et occupe jusqu'à 82 % de la largeur. Mesuré, il
+        faudrait 1848 px pour qu'elles ne se touchent pas d'elles-mêmes.
+        ⚠️ UNE seule constante pour les deux : deux finiraient par se
+        chevaucher."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        # ⚠️ `_declare`, pas `_regle` : la DERNIÈRE règle du conteneur vit dans
+        # un `@media` étroit, où il ne reste que le `--moi-w` resserré.
+        assert _declare(css, ".card-nav-container", "--moi-w:"), (
+            "la réserve n'est pas nommée")
+        assert _declare(css, ".card-nav-container", "var(--moi-w)"), (
+            "le conteneur ne recule pas la barre de la largeur de la cellule")
+        assert _declare(css, ".nav-moi-hors", "position: absolute")
+        assert _declare(css, ".nav-moi-hors", "var(--moi-w)"), (
+            "la cellule ne lit pas la même constante que la réserve")
+        assert _declare(css, ".nav-moi-hors", "pointer-events: all"), (
+            "le conteneur refuse les clics : la cellule doit les reprendre")
+
+    def test_elle_ne_reprend_PAS_le_verre_de_la_barre(self):
+        """C'est sa couleur qui dit que c'est un objet à part."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        corps = _regle(css, ".nav-moi")
+        assert "linear-gradient" in corps, (
+            "la cellule porte encore le verre translucide de la barre")
+
+    def test_pas_de_transform_pour_la_centrer(self):
+        """⚠️ Un `transform` ferait de la cellule le repère des descendants
+        `position: fixed`."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        assert not _declare(css, ".nav-moi-hors", "transform"), (
+            "une de ses règles la transforme : elle deviendrait le repère de "
+            "tout descendant `position: fixed`")
+
+    def test_le_repli_mobile_est_declare_APRES(self):
+        """⚠️⚠️ À spécificité égale c'est la DERNIÈRE déclaration qui gagne,
+        media ou pas. Posé dans le bloc mobile qui vit plus haut, le
+        `position: static` perdait contre le `position: absolute` déclaré plus
+        bas : mesuré, la cellule chevauchait encore la barre de 144 px."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        # ⚠️ On repère la règle qui POSE l'absolu, pas le premier
+        # `.nav-moi-hors {` venu : déplacer le repli plus haut l'emmènerait
+        # avec son propre sélecteur, et le cliquet lirait celui-là.
+        i = css.index("position: absolute", css.index(".nav-moi-hors {"))
+        j = css.find("position: static", i)
+        assert j > i, (
+            "le repli mobile n'est pas déclaré après la règle qu'il remplace")
+
+
 class TestLaNavNeChargeAucuneListe:
     """⚠️⚠️ Le processeur de contexte tourne au rendu de CHAQUE page.
     `readable_entities` appelle `can_read` entité par entité : l'y mettre, ce
@@ -532,11 +596,62 @@ class TestLaPastilleDitLePoids:
 
     def test_le_chiffre_ne_passe_jamais_a_la_ligne(self):
         """⚠️ C'est le NOM du rôle qui cède, jamais le chiffre : on vient le
-        lire pour décider. Sur deux lignes, la pastille ferait grandir la
-        ligne entière."""
+        lire pour décider.
+
+        ⚠️⚠️ La seconde moitié de ce cas — « sur deux lignes, la pastille
+        ferait grandir la ligne entière » — est RENVERSÉE : c'était le mauvais
+        arbitrage. Mesuré sous le `zoom: .8` que `body.pg` porte, le chiffre
+        sortait à 10,0 px RÉELS et la part à 8,8, quand le plancher de
+        l'échelle est 11. La pastille tient donc sur deux lignes ; `nowrap`
+        garde chacune d'un seul tenant, ce qui est la garantie qui comptait.
+        """
         css = _sans_commentaires_css(_lire(CSS_RH))
         assert _declare(css, ".grh-poids", "white-space: nowrap")
         assert _declare(css, ".grh-poids", "flex-shrink: 0")
+
+    def test_le_nombre_porte_son_UNITE(self):
+        """⚠️ « 262 » ne dit ni de quoi ni par an. L'unité vit dans le
+        catalogue : « h/an » se dit « h/yr » en anglais."""
+        from Code.translations import TRANSLATIONS
+        assert "h/an" in TRANSLATIONS["fr"]["rh.poids_h"]
+        assert "h/yr" in TRANSLATIONS["en"]["rh.poids_h"]
+        corps = _corps_js(_sans_commentaires_js(_lire(JS_RH)),
+                          "function pastillePoids(")
+        assert "L('poids_h')" in corps, (
+            "le nombre d'heures est rendu NU, sans son unité")
+
+    def test_la_part_se_DIT(self):
+        """⚠️ « 17 % » seul ne dit pas de quoi. La phrase vit dans le
+        catalogue, et l'espace avant le signe reste une affaire du serveur
+        (`pourcent`) : une convention FRANÇAISE, pas une mise en forme."""
+        from Code.translations import TRANSLATIONS
+        assert "temps plein" in TRANSLATIONS["fr"]["rh.poids_part"]
+        assert "full-time" in TRANSLATIONS["en"]["rh.poids_part"]
+        corps = _corps_js(_sans_commentaires_js(_lire(JS_RH)),
+                          "function pastillePoids(")
+        assert "L('poids_part')" in corps, (
+            "la part est rendue NUE, sans dire de quoi")
+
+    def test_les_deux_lignes_passent_le_plancher(self):
+        """⚠️ Le plancher de l'échelle est 11 px RÉELS, et `body.pg` porte un
+        `zoom: .8` : il faut donc 13,75 px ÉCRITS. C'est ce qui était reproché
+        — « des chiffres écrits en tout petit »."""
+        css = _sans_commentaires_css(_lire(CSS_RH))
+        for sel, mini in ((".grh-poids b", 15.0), (".grh-poids > span", 13.5)):
+            corps = _regle(css, sel)
+            m = re.search(r"font-size:\s*([\d.]+)px", corps)
+            assert m, "pas de taille sur %s" % sel
+            assert float(m.group(1)) >= mini, (
+                "%s à %s px : sous ce qui a été mesuré lisible" % (sel, m.group(1)))
+
+    def test_la_SECTION_des_roles_montre_le_poids(self):
+        """⚠️ Le poids est un fait du RÔLE, comme son nombre de titulaires :
+        on ne devrait pas avoir à ouvrir une fiche pour le connaître. Il
+        n'apparaissait que dans la fenêtre où l'on coche."""
+        corps = _corps_js(_sans_commentaires_js(_lire(JS_RH)),
+                          "function rendreRoles(")
+        assert "pastillePoids(r)" in corps, (
+            "la section ② des rôles n'affiche pas le poids")
 
     def test_la_rampe_de_chaleur_est_reprise_telle_quelle(self):
         """La pastille lit `--ch-*`, déclarée sur `:root` : ce panneau est une
@@ -551,7 +666,8 @@ class TestLesDeuxLangues:
     CLES_NAV = ["nav.me_change", "nav.me_no_carto", "nav.me_lecture",
                 "nav.me_vide", "nav.me_seule", "nav.me_err", "nav.me_active",
                 "nav.me_act_1", "nav.me_act_n"]
-    CLES_RH = ["rh.poids_non", "rh.poids_non_d", "rh.poids_d"]
+    CLES_RH = ["rh.poids_non", "rh.poids_non_d", "rh.poids_d",
+               "rh.poids_h", "rh.poids_part"]
 
     def test_chaque_cle_existe_dans_les_deux_langues(self):
         """⚠️ On lit les DICTIONNAIRES, pas `t()` : une clé absente de

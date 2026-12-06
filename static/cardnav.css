@@ -6,9 +6,15 @@
 
 /* ── Wrapper sticky ─────────────────────────── */
 .card-nav-container {
+  /* Ce que la cellule d'identité réserve à GAUCHE. ⚠️ Un seul endroit :
+     la cellule s'y pose en absolu, et le conteneur recule la barre d'autant.
+     Deux constantes finiraient par se chevaucher. */
+  --moi-w: 268px;
+  --moi-gap: 14px;
+
   position: sticky; top: 0; z-index: 1000;
   display: flex; justify-content: center;
-  padding: 10px 24px;
+  padding: 10px 24px 10px calc(24px + var(--moi-w) + var(--moi-gap));
   pointer-events: none;
 }
 
@@ -332,7 +338,16 @@
    MOBILE  (< 900px)
    ═══════════════════════════════════════════════ */
 @media (max-width: 900px) {
-  .card-nav-container { padding: 7px 12px; }
+  /* ⚠️ La barre passe ici en `width: 100%` : il n'y a plus de coin libre à sa
+     gauche. Mesuré, la cellule restée en absolu la chevauchait de 144 px. Elle
+     revient donc DANS le flux, au-dessus — la cacher aurait emporté le
+     sélecteur de carto, qui est ce pour quoi elle existe. */
+  .card-nav-container {
+    padding: 7px 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
 
   .card-nav {
     width: 100%;
@@ -396,65 +411,102 @@
    dans une seule pilule, séparées par un filet.
    ═══════════════════════════════════════════════════════════════════════ */
 
+/* ⚠️⚠️ Posée en ABSOLU dans le coin, et le conteneur lui réserve sa place
+   par son `padding-left` : sans cette réserve la barre est centrée sur TOUTE
+   la largeur et se pose sur la cellule.
+   ⚠️ Et c'est en BAS de gamme d'écran que ça mord, pas en haut : la barre
+   vaut `clamp(640px, 82vw, 1300px)`, donc passé son plafond elle s'écarte
+   d'elle-même. Mesuré réserve retirée puis remise — chevauchement +16 px à
+   1280, +3 à 1360 comme à 1024, de la marge seulement à partir de 1440
+   (−11), 1500 (−21), 1920 (−203) : le seuil est vers 1380 px réels. Ce
+   n'est donc pas un confort de grand écran, c'est ce qui rend le coin
+   utilisable sur un portable.
+   ⚠️ `pointer-events` : le conteneur les refuse pour laisser cliquer la page
+   derrière lui ; la cellule, elle, se clique.
+   ⚠️ Pas de `transform` pour la centrer — il ferait de la cellule le repère
+   des descendants `position: fixed`. On calcule le `top`. */
+.nav-moi-hors {
+  position: absolute;
+  left: 24px;
+  top: calc(50% - 27px);
+  pointer-events: all;
+  width: var(--moi-w);
+}
+
+/* ⚠️ Elle NE REPREND PAS le verre gris de la barre : c'est un objet à part,
+   et c'est sa couleur qui le dit. Émeraude → teal, dans la famille du vert
+   menthe que le contour de la nav annonce déjà. */
 .nav-moi {
   flex-shrink: 0;
   display: flex; align-items: center;
-  gap: 2px;
-  height: 42px;
-  margin-left: 6px;
-  padding: 0 3px 0 3px;
-  border-radius: 18px;
-  border: 1.5px solid rgba(255, 255, 255, 0.34);
-  background: rgba(255, 255, 255, 0.07);
+  gap: 4px;
+  height: 54px;
+  padding: 0 5px;
+  border-radius: 19px;
+  border: 1.5px solid rgba(255, 255, 255, 0.30);
+  background: linear-gradient(135deg, #10b981 0%, #0d9488 52%, #0e7490 100%);
+  box-shadow:
+    0 6px 20px rgba(13, 148, 136, 0.32),
+    0 0 0 1px rgba(6, 60, 48, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
   min-width: 0;
+  transition: box-shadow .2s ease, transform .2s ease;
+}
+.nav-moi-hors:hover {
+  box-shadow:
+    0 8px 26px rgba(13, 148, 136, 0.44),
+    0 0 0 1px rgba(6, 60, 48, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
 
 .nav-moi-id {
-  display: flex; align-items: center; gap: 7px;
+  display: flex; align-items: center; gap: 8px;
   min-width: 0;
-  padding: 0 8px 0 2px;
-  border-right: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 0 9px 0 3px;
+  border-right: 1px solid rgba(255, 255, 255, 0.28);
 }
 
+/* ⚠️ Blanc sur la carte colorée, pas menthe : une pastille menthe sur un
+   fond émeraude n'a plus de contraste, et c'est elle qui ancre l'identité. */
 .nav-moi-av {
-  width: 27px; height: 27px;
+  width: 32px; height: 32px;
   border-radius: 50%;
   display: grid; place-items: center;
   flex-shrink: 0;
-  background: #49e8a4;
-  color: #06331f;
-  font-size: 11px; font-weight: 700; letter-spacing: 0.02em;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22);
+  background: #ffffff;
+  color: #0b7a63;
+  font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em;
+  box-shadow: 0 2px 6px rgba(4, 48, 38, 0.30);
 }
 
 .nav-moi-nom {
   color: #ffffff;
-  font-size: 12.5px; font-weight: 600;
+  font-size: 13.5px; font-weight: 700;
   white-space: nowrap;
-  max-width: 148px;
+  max-width: 150px;
   overflow: hidden; text-overflow: ellipsis;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 3px rgba(4, 48, 38, 0.45);
 }
 
 /* Le bouton : c'est lui qui ouvre la liste. Il se distingue de l'identité
    à sa gauche par son fond et son chevron — on voit qu'il se clique. */
 .nav-moi-carto {
   display: flex; align-items: center; gap: 7px;
-  height: 32px;
-  padding: 0 9px;
+  height: 36px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.10);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.17);
   color: #ffffff;
   font-family: inherit;
-  font-size: 12px; font-weight: 600;
+  font-size: 12.5px; font-weight: 600;
   cursor: pointer;
   min-width: 0;
   transition: background .16s ease;
 }
 .nav-moi-carto:hover,
-.nav-moi-carto.est-ouvert { background: rgba(255, 255, 255, 0.20); }
-.nav-moi-carto > i:first-child { font-size: 11px; color: #9ff5cd; }
+.nav-moi-carto.est-ouvert { background: rgba(255, 255, 255, 0.30); }
+.nav-moi-carto > i:first-child { font-size: 11px; color: #d7fff0; }
 .nav-moi-carto-n {
   white-space: nowrap;
   max-width: 170px;
@@ -573,9 +625,29 @@
    On vient lire DANS QUELLE CARTO on travaille ; qui l'on est, on le sait.
    L'avatar et l'info-bulle gardent l'information. */
 @media (max-width: 1180px) {
+  .card-nav-container { --moi-w: 196px; }
   .nav-moi-nom { display: none; }
-  .nav-moi-id { padding-right: 6px; }
+  .nav-moi-id { padding-right: 7px; }
 }
+/* ⚠️ Mesuré : la barre ne descend jamais sous 640 px (son `clamp`). Sans ces
+   deux paliers, elle déborderait du conteneur en dessous de ~900 px. */
 @media (max-width: 980px) {
-  .nav-moi-carto-n { max-width: 110px; }
+  .card-nav-container { --moi-w: 168px; }
+  .nav-moi-carto-n { max-width: 86px; }
+}
+
+/* ⚠️⚠️ DÉCLARÉ ICI, à la FIN du fichier, et pas dans le bloc mobile qui
+   vit plus haut : à spécificité égale c'est la DERNIÈRE déclaration qui
+   gagne, media ou pas, et `.nav-moi-hors { position: absolute }` est déclaré
+   plus bas que ce bloc-là. Mesuré, la cellule chevauchait toujours la barre
+   de 144 px. */
+@media (max-width: 900px) {
+  .nav-moi-hors {
+    position: static;
+    width: auto;
+    align-self: flex-start;
+    height: 48px;
+  }
+  .nav-moi-nom { display: flex; }
+  .nav-moi-carto-n { max-width: 160px; }
 }

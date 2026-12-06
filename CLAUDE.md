@@ -15544,6 +15544,108 @@ badges relus sur la fiche d'activité (`realisateur = Réalisateur`,
 retrouvés dans leurs listes, et **zéro fuite française sur l'écran anglais**
 (117 textes relevés, attributs compris).
 
+### LA CELLULE SORT DE LA NAV, et le poids se lit (2026-12-06)
+
+Trois retours, et chacun porte sa mesure.
+
+#### La cellule d'identité : dans le COIN, et avec SA couleur
+
+« Il ne faut pas qu'elle soit dans la nav, elle doit se trouver à gauche de
+cette dernière dans le coin. De plus fais-la un peu plus colorée comme elle
+n'a pas besoin de reprendre le style de la nav — c'est visuellement un élément
+à part entière. »
+
+Le reproche était juste, et il porte sur ce que la cellule DIT d'elle-même.
+Posée dans la barre et habillée de son verre gris, elle se lisait comme un
+contenu de la nav. Or la nav dit **où l'on peut aller** ; la cellule dit **qui
+on est et sur quelle carto** — un autre objet.
+
+- Elle devient une **sœur** de `<nav>` dans `.card-nav-container`, posée en
+  absolu dans le coin gauche.
+- ⚠️⚠️ **Le conteneur lui RÉSERVE sa place** (`--moi-w`, consommé par son
+  `padding-left`). Sans cette réserve la barre est centrée sur TOUTE la
+  largeur et se pose sur la cellule. ⚠️ **Et c'est en bas de gamme d'écran que
+  ça mord, pas en haut** : la barre vaut `clamp(640px, 82vw, 1300px)`, donc
+  passé son plafond elle s'écarte d'elle-même. Mesuré, réserve retirée puis
+  remise — chevauchement **+16 px à 1280**, +3 à 1360 comme à 1024, et de la
+  marge seulement à partir de **1440** (−11), 1500 (−21), 1920 (−203) : le
+  seuil est vers **1380 px réels**. La réserve n'est donc pas un confort de
+  grand écran, c'est ce qui rend le coin utilisable sur un portable — là où
+  l'application se lit vraiment.
+  ⚠️ UNE seule constante pour la réserve et pour la largeur de la cellule :
+  deux finiraient par se chevaucher.
+- ⚠️ **Pas de `transform` pour la centrer** : il ferait de la cellule le repère
+  de tout descendant `position: fixed`. On calcule le `top`.
+- **Sa couleur** : un dégradé émeraude → teal, opaque, avec un avatar BLANC.
+  ⚠️ L'avatar était menthe ; sur un fond émeraude il n'a plus de contraste, et
+  c'est lui qui ancre l'identité.
+- ℹ️ **Son texte reste sous le plancher de 11 px RÉELS, et c'est voulu.** Le
+  nom passe de 12,5 à 13,5 px écrits, soit 10,8 réels sous le `zoom: .8` —
+  mais les libellés de la barre voisine sont à 12 px (un nom de page) et 13
+  (la déconnexion) : la cellule est déjà le **plus gros** texte de cette
+  barre. La remonter seule la rendrait plus grosse que les pages à cóté
+  d'elle. Toute la barre tourne sous ce plancher ; c'est un chantier à part,
+  comme le texte secondaire de la page Compétences.
+
+⚠️⚠️ **Et le repli mobile n'a mordu qu'au SECOND essai.** Sous 900 px la barre
+passe en `width: 100%` : il n'y a plus de coin libre, la cellule doit revenir
+DANS le flux, au-dessus. Posé dans le bloc mobile qui existait déjà — et qui
+vit PLUS HAUT dans la feuille que `.nav-moi-hors` — le `position: static`
+**perdait** contre le `position: absolute` de cette règle : à spécificité
+égale, c'est la DERNIÈRE déclaration qui gagne, media ou pas. Le repli est
+donc redit à la FIN du fichier. Mesuré : la cellule chevauchait encore la barre de **144 px**.
+**Quatrième fois** que ce piège se présente dans ce dépôt.
+
+Mesuré après, cellule / barre, sans chevauchement ni débordement :
+
+| largeur réelle | cellule [gauche, droite] | barre [gauche, largeur] |
+|---|---|---|
+| 1920 | [19, 234] | x 550, 1040 |
+| 1600 | [19, 234] | x 390, 1040 |
+| 1280 | [19, 234] | x 330, 840 |
+| 1180 | [19, 176] | x 284, 774 |
+| 960 | [19, 154] | x 235, 630 |
+| 900 | au-dessus | pleine largeur |
+
+#### Le poids d'un rôle : il manquait là où on le cherche, et il était illisible
+
+« Il n'apparaît pas dans la section les rôles, c'est dommage. Et dans la pop-up
+le poids est écrit trop petit, il n'y a pas d'unité, juste un chiffre, et le
+17 % mériterait d'être légèrement plus explicatif. »
+
+- **La section ② le montre maintenant.** Le poids est un fait du RÔLE, comme
+  son nombre de titulaires : on ne devrait pas avoir à ouvrir une fiche pour
+  le connaître. Même `pastillePoids`, donc le même chiffre des deux côtés.
+- ⚠️ **L'unité et la phrase vivent dans le CATALOGUE** : « h/an » se dit
+  « h/yr » en anglais, et « 17 % d'un temps plein » n'a pas la même syntaxe
+  que « 17% of a full-time job ». L'espace avant le signe, lui, reste posé par
+  `pourcent()` au serveur — c'est une convention française, pas une mise en
+  forme d'écran.
+- ⚠️⚠️ **RENVERSÉ** : « sur deux lignes, la pastille ferait grandir toute la
+  ligne » — c'était vrai, et c'était le mauvais arbitrage. Mesuré sous le
+  `zoom: .8` que `body.pg` porte, le chiffre sortait à **10,0 px RÉELS** et la
+  part à **8,8**, quand le plancher de l'échelle est 11. C'est exactement « des
+  chiffres écrits en tout petit ». Deux lignes coûtent 14 px de hauteur ; elles
+  rendent le chiffre lisible (15,5 / 13,5 px écrits) et laissent la place de
+  dire de quoi il s'agit. `nowrap` garde chaque ligne d'un seul tenant — c'est
+  la garantie qui comptait.
+
+Avant : `262  17 %`. Après : **`212 h/an` · `13 % d'un temps plein`**.
+
+#### ⚠️ Et deux cliquets qui lisaient la mauvaise règle
+
+`_regle()` rend la DERNIÈRE règle d'un sélecteur — qui, pour
+`.card-nav-container` comme pour `.nav-moi-hors`, vit dans un `@media` étroit.
+Deux cas y cherchaient une déclaration du cas NORMAL et accusaient une règle
+qui ne s'applique presque jamais ; l'un d'eux (« pas de transform ») serait
+même passé au vert sur le défaut, puisque la règle mobile n'en porte pas. Ils
+passent par `_declare()`, qui regarde TOUTES les règles — le helper le dit déjà
+dans sa docstring, et je ne l'ai pas lu.
+
+Tests : `tests/test_191_nav_identite_et_poids.py` (35 cas : +9, et un RÉÉCRIT
+— il affirmait l'arbitrage renversé) ; **13 défauts remis un par un, 13 cliquets
+tombés**. Éprouvé à l'écran dans les deux langues, de 900 à 1920 px.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

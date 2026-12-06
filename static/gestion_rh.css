@@ -2746,24 +2746,32 @@ a.ch-sans-p.est-porte:hover {
 
 /* ── Le POIDS d'un rôle, dans le panneau où on le coche ──────────────────
    ⚠️ `flex-shrink: 0` et `nowrap` : c'est le NOM du rôle qui cède, jamais le
-   chiffre — on vient le lire pour décider. Sur deux lignes, la pastille
-   ferait grandir toute la ligne.
+   chiffre — on vient le lire pour décider.
+   ⚠️⚠️ RENVERSÉ : « sur deux lignes, la pastille ferait grandir toute la
+   ligne » — c'était vrai, et c'était le mauvais arbitrage. Mesuré sous le
+   `zoom: .8` que `body.pg` porte, le chiffre sortait à 10,0 px RÉELS et la
+   part à 8,8, quand le plancher de l'échelle est 11. Deux lignes coûtent
+   14 px de hauteur de ligne ; elles rendent le chiffre lisible et laissent
+   la place de dire « h/an » et « d'un temps plein ».
    ⚠️ La rampe `--ch-*` est déclarée sur `:root` (voir plus bas) : ce panneau
    est une fenêtre, il ne descend d'aucun bloc. */
 .grh-poids {
     flex-shrink: 0;
-    display: inline-flex; align-items: baseline; gap: 5px;
-    padding: 3px 9px;
-    border-radius: 999px;
+    display: inline-flex; flex-direction: column; align-items: flex-end;
+    gap: 1px;
+    padding: 5px 11px;
+    border-radius: 13px;
     white-space: nowrap;
     background: var(--card-2, #f8fafc);
     border: 1px solid var(--border, #e2e8f0);
     color: var(--ink-2, #334155);
+    line-height: 1.25;
 }
-.grh-poids b { font-size: 12.5px; font-weight: 700; }
-.grh-poids > span { font-size: 11px; opacity: 0.82; }
+.grh-poids b { font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; }
+.grh-poids > span { font-size: 13.5px; opacity: 0.88; }
 .grh-poids.est-muet {
-    font-size: 11px; font-style: italic;
+    font-size: 13.5px; font-style: italic;
+    padding: 6px 11px;
     color: var(--faint, #94a3b8);
     background: transparent;
     border-style: dashed;
