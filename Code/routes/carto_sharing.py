@@ -946,6 +946,31 @@ def post_carto_consigne_vue(entity_id):
     return jsonify({"status": "ok"})
 
 
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/validation/vue",
+                        methods=["POST"])
+def post_carto_validation_vue(entity_id):
+    """« Compris » sur l'annonce de validation : le bandeau ne revient plus.
+
+    ⚠️ C'est la SEULE façon d'éteindre ce bandeau : une carte validée n'en a
+    plus (`etat()` : `actif` est faux sur 'valide'), et c'est précisément pour
+    qu'on l'apprenne qu'il reste un pas de plus. Le marquer ailleurs — à
+    l'ouverture de la page, par exemple — le ferait disparaître avant qu'on
+    l'ait lu, puisque la section est repliée par défaut.
+    """
+    from Code.carto_validation import marquer_validation_vue
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    # ⚠️ L'identifiant vient du navigateur : seule une carto que ce compte
+    # peut OUVRIR est acceptée.
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    marquer_validation_vue(entity, user)
+    return jsonify({"status": "ok"})
+
+
 @carto_sharing_bp.route("/api/carto/<int:entity_id>/soumettre", methods=["POST"])
 def post_carto_soumettre(entity_id):
     """Le champion déclare la carte finie et l'envoie à son coordinateur."""

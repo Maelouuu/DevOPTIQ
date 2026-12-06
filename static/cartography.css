@@ -6127,6 +6127,80 @@ body.a-carto-scene { margin-bottom: 0; }
   .cva.est-anime { transition: none; }
   .cva-rond.est-neuf { animation: none; }
   .cva-rond::before { animation: none; }
+  /* ⚠ La pastille RESTE — c'est elle qui porte l'information ; seul son
+     battement s'arrête. */
+  .cva-pastille { animation: none; }
+}
+
+/* ═══ CE QUE LA CARTE PORTE ═════════════════════════════════════════
+   « La section est fonctionnelle mais elle fait quand même très vide et pas
+     très belle dans sa disposition. »
+   Quatre chiffres : activités, bandes, connexions, tâches. C'est ce qu'on
+   vient savoir avant de dessiner, de soumettre ou de valider.
+   ℹ️ Cette page n'est PAS zoomée (`zoomBody()` y rend 1) : les tailles
+   écrites ici sont des pixels réels, et le plancher de 11 px vaut tel quel. */
+.cva-stats {
+  display: flex;
+  flex-wrap: wrap;                 /* ⚠ en fenêtre étroite ils s'empilent,
+                                      plutôt que de déborder la section */
+  gap: 8px;
+  margin-top: 10px;
+}
+.cva-st {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(180, 83, 9, .22);
+  background: rgba(255, 255, 255, .72);
+  box-shadow: inset 0 1px 2px rgba(120, 72, 12, .07);
+  color: #92400e;
+  white-space: nowrap;             /* ⚠ le chiffre ne se sépare JAMAIS de son
+                                      libellé : « 42 » seul ne dit rien */
+}
+.cva-st > i { align-self: center; font-size: 11px; color: #b45309; }
+.cva-st b {
+  font-family: var(--pg-font-display, 'Fraunces', serif);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  color: #7c2d12;
+}
+.cva-st > span { font-size: 12.5px; }
+
+/* ═══ LA PASTILLE DE NOUVEAUTÉ ══════════════════════════════════════
+   « Lorsque la carto est validée une fois soumise il serait bon d'avoir une
+     pastille rouge sur le bouton marron pour mentionner un changement, car
+     comme par défaut la section est pliée on ne verra pas bien. »
+   ⚠⚠ ELLE EST DEDANS, et c'est une contrainte, pas un choix : `.cva-rond`
+   est en `overflow: hidden` + `border-radius: 50%` — ce que le verre liquide
+   exige (ses pseudo-éléments débordent de 45 %). Une pastille au coin
+   supérieur droit tomberait HORS du disque et serait rognée net. Centrée en
+   haut, elle tient entièrement dedans : à 26 px du bord gauche et 7 px du
+   haut, son coin le plus lointain est à 20 px du centre pour un rayon de 26.
+   ⚠ `z-index: 4` : au-dessus des deux pseudo-éléments (1 et 2) ET du
+   chevron (3) — c'est elle qu'on doit voir. */
+.cva-pastille {
+  position: absolute;
+  z-index: 4;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #dc2626;
+  border: 1.5px solid #fff5e6;
+  box-shadow: 0 1px 3px rgba(80, 10, 10, .45);
+  animation: cvaPastille 1.8s ease-in-out infinite;
+}
+.cva-pastille[hidden] { display: none; }
+@keyframes cvaPastille {
+  0%, 100% { box-shadow: 0 1px 3px rgba(80, 10, 10, .45),
+                         0 0 0 0 rgba(220, 38, 38, .55); }
+  55%      { box-shadow: 0 1px 3px rgba(80, 10, 10, .45),
+                         0 0 0 5px rgba(220, 38, 38, 0); }
 }
 
 .cva-manque, .cva-retour, .cva-mot {

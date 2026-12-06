@@ -1261,6 +1261,16 @@ class EntityUserAccess(db.Model):
     # dessine depuis trois jours ». Le marqueur vit ICI, par paire, parce que
     # deux champions peuvent recevoir la même carte à deux moments.
     consigne_vue_le = db.Column(db.DateTime, nullable=True)
+    # ⚠️ La VALIDATION de la carte a-t-elle été annoncée à CE compte ?
+    # NULL = pas encore. Sans ce marqueur, une carte validée n'a plus de
+    # bandeau du tout (`etat()` : `actif` est faux sur 'valide') et le champion
+    # qui l'a dessinée ne l'apprend NULLE PART — la section étant repliée par
+    # défaut une fois la carte soumise, il n'y a rien à regarder.
+    # ⚠️⚠️ NULLABLE et sans défaut : une instance qui prend ce code ne bouge
+    # pas d'un pixel tant que personne n'a validé quoi que ce soit, donc il n'y
+    # a AUCUNE reprise à jouer — contrairement à `carto_etat`, dont le défaut
+    # aurait remis toutes les cartos en création.
+    validation_vue_le = db.Column(db.DateTime, nullable=True)
 
     __table_args__ = (
         db.UniqueConstraint('entity_id', 'user_id', name='uq_entity_user_access'),

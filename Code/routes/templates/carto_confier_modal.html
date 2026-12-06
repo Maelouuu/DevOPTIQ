@@ -45,14 +45,12 @@
     background:rgba(255,255,255,.18); border-radius:999px; padding:4px 10px}
   .cfc-title{margin:10px 0 0; font-family:'Fraunces',Georgia,serif;
     font-size:21px; font-weight:600; line-height:1.25}
-  .cfc-sub{margin:6px 0 0; font-size:13px; line-height:1.5; color:rgba(255,255,255,.9)}
 
   .cfc-body{flex:1; min-height:0; overflow:auto; padding:16px 22px 18px;
     display:flex; flex-direction:column; gap:16px}
   .cfc-bloc{display:flex; flex-direction:column; gap:8px}
   .cfc-lab{display:block; margin:0; font-size:12.5px; font-weight:700;
     letter-spacing:.03em; text-transform:uppercase; color:#7c2d12}
-  .cfc-hint{margin:0; font-size:12.5px; line-height:1.45; color:#64748b}
 
   .cfc-cherche{
     width:100%; height:36px; padding:0 12px;
@@ -130,13 +128,11 @@
     <div class="cfc-head">
       <span class="cfc-badge"><i class="fa-solid fa-user-plus"></i> {{ t('carte.cf_t') }}</span>
       <h2 class="cfc-title" id="cfc-title"><span id="cfc-carto"></span></h2>
-      <p class="cfc-sub">{{ t('carte.cf_d') }}</p>
     </div>
 
     <div class="cfc-body">
       <div class="cfc-bloc">
         <span class="cfc-lab">{{ t('carte.cf_qui') }}</span>
-        <p class="cfc-hint">{{ t('carte.cf_qui_d') }}</p>
         <input type="search" class="cfc-cherche" id="cfc-cherche"
                placeholder="{{ t('carte.cf_cherche') }}"
                aria-label="{{ t('carte.cf_cherche') }}">
@@ -148,7 +144,6 @@
         <label class="cfc-lab" for="cfc-mot">{{ t('carte.cf_mot') }}</label>
         <textarea class="cfc-mot" id="cfc-mot" rows="4"
                   placeholder="{{ t('carte.cf_mot_ph') }}"></textarea>
-        <p class="cfc-hint">{{ t('carte.cf_mot_d') }}</p>
       </div>
     </div>
 

@@ -105,6 +105,42 @@
      information neuve, et le choix d'hier ne doit pas la cacher.          */
 
   var rond = document.getElementById('cva-rond');
+  var pastille = document.getElementById('cva-pastille');
+
+  /* ═══ LA PASTILLE DE NOUVEAUTÉ ═════════════════════════════════════
+
+     ⚠⚠ Le SERVEUR dit s'il y a du neuf (`etat_carte.nouveau`) : une décision
+     qui m'attend, ou la validation qu'on m'annonce. Le décider ici
+     demanderait de reconstruire le verdict en JS, et deux jeux de conditions
+     finiraient par ne plus dire la même chose du même état.
+     ⚠ La mémoire porte l'ÉTAT, comme celle du repli : une fois la section
+     ouverte la pastille ne revient plus — mais un état NEUF rallume, parce
+     que c'est une information qu'on n'a pas vue. */
+
+  function cleNeuf() {
+    if (!bandeau) return null;
+    return 'cva-neuf:' + bandeau.dataset.entite + ':' + bandeau.dataset.etat;
+  }
+
+  function dejaVu() {
+    try { return localStorage.getItem(cleNeuf()) === '1'; }
+    catch (e) { return false; }
+  }
+
+  function marquerVu() {
+    try { localStorage.setItem(cleNeuf(), '1'); } catch (e) { /* tant pis */ }
+  }
+
+  function majPastille(visible) {
+    if (!pastille || !rond) return;
+    var on = !!visible && rond.dataset.neuf === '1' && !dejaVu();
+    pastille.hidden = !on;
+    /* ⚠ Un point n'a rien à dire tout seul : c'est le LIBELLÉ du bouton qui
+       porte la nouveauté, sinon elle n'existe que pour l'œil. */
+    var mot = on ? T('neuf') : T('deplier');
+    rond.title = mot;
+    rond.setAttribute('aria-label', mot);
+  }
 
   function cleMemoire() {
     if (!bandeau) return null;
@@ -131,6 +167,7 @@
     if (!rond) return;
     rond.hidden = false;
     rond.setAttribute('aria-expanded', 'false');
+    majPastille(true);
     if (neuf && douceur()) {
       rond.classList.remove('est-neuf');
       void rond.offsetWidth;            /* on relance l'animation */
@@ -161,6 +198,9 @@
   function deplier() {
     if (!bandeau) return;
     ecrireMemoire('0');
+    /* On vient de REGARDER : la pastille a fait son travail. */
+    marquerVu();
+    majPastille(false);
     if (rond) { rond.hidden = true; rond.setAttribute('aria-expanded', 'true'); }
     bandeau.hidden = false;
     if (!douceur()) return;
@@ -214,6 +254,20 @@
         dire(T('err'), true);
       }
     });
+    /* « Compris » sur l'annonce de validation : c'est la SEULE façon
+       d'éteindre ce bandeau, et la page change de régime (la carto vient de
+       devenir commune) — donc on recharge. */
+    var cp = document.getElementById('cva-compris');
+    if (cp) cp.addEventListener('click', function () {
+      cp.disabled = true;
+      fetch('/cartography/api/carto/' + encodeURIComponent(entite())
+            + '/validation/vue',
+            { method: 'POST', credentials: 'same-origin' })
+        .then(function (r) { if (!r.ok) throw new Error(T('err')); })
+        .then(function () { location.reload(); })
+        .catch(function () { cp.disabled = false; dire(T('err'), true); });
+    });
+
     var rep = document.getElementById('cva-replier');
     if (rep) rep.addEventListener('click', function () { replier(true); });
     if (rond) rond.addEventListener('click', deplier);

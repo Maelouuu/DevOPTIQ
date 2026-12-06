@@ -69,7 +69,49 @@ def validee(entity):
 
 # ── Le palier : une carte VIDE ne se soumet pas ────────────────────────────
 
-def palier(entity):
+def statistiques(entity):
+    """Ce que la carte PORTE, en quatre chiffres. Rend un dict.
+
+    « La section est fonctionnelle mais elle fait quand même très vide. » Ces
+    chiffres répondent à la seule question qu'on se pose devant elle : qu'est-ce
+    que je dessine, qu'est-ce que je soumets, qu'est-ce que je valide.
+
+    ⚠️ `activites` est le MÊME compte que le tiroir de la page Carte
+    (`Activities.query.filter_by(entity_id=…)`, toutes les formes comprises) :
+    deux chiffres pour « les activités » à vingt centimètres l'un de l'autre se
+    liraient comme un défaut. Et `palier()` le REÇOIT plutôt que de le
+    recompter — une grandeur, une requête.
+
+    ⚠️ `bandes` vient de `roles_permanents._bandes`, la source unique du
+    diagramme ENREGISTRÉ. Elle rend les libellés DISTINCTS, et c'est juste
+    ici : deux bandes de même libellé ne font qu'un rôle et qu'un accès dans
+    toute l'application, et `_sync_carto_to_db` saute celles qui n'ont pas de
+    libellé — elles ne produisent rien.
+    ⚠️ Un diagramme illisible rend **None, jamais 0** : « on ne sait pas » et
+    « il n'y en a aucune » ne se corrigent pas de la même façon.
+
+    ⚠️ Les tâches sont cadrées par un JOIN sur l'ENTITÉ, jamais par un
+    `IN (…)` d'identifiants d'activités : une carto du pilote en porte 601, et
+    SQLite borne le nombre de paramètres liés.
+    """
+    from Code.models.models import Activities, Link, Task
+    from Code.roles_permanents import _bandes
+    out = {"activites": 0, "bandes": None, "connexions": 0, "taches": 0}
+    if entity is None:
+        return out
+    out["activites"] = Activities.query.filter_by(entity_id=entity.id).count()
+    out["connexions"] = Link.query.filter_by(entity_id=entity.id).count()
+    out["taches"] = (Task.query
+                     .join(Activities, Task.activity_id == Activities.id)
+                     .filter(Activities.entity_id == entity.id)
+                     .count())
+    libelles = _bandes(entity)
+    if libelles is not None:
+        out["bandes"] = len([x for x in libelles if x])
+    return out
+
+
+def palier(entity, stats=None):
     """Ce qu'il faut pour pouvoir soumettre la carte. Rend un dict.
 
     ⚠️ La seule exigence est qu'il y ait une CARTE : un diagramme
@@ -88,9 +130,69 @@ def palier(entity):
         return out
     out["a_diagramme"] = bool(getattr(entity, "optiqcarto_data", None)
                               or getattr(entity, "svg_content", None))
-    out["n_activites"] = Activities.query.filter_by(entity_id=entity.id).count()
+    # ⚠️ `stats` déjà calculé : on le REÇOIT. Deux comptes de la même grandeur
+    # finissent par afficher deux chiffres — c'est la règle de ce module.
+    out["n_activites"] = (stats["activites"] if stats is not None
+                          else Activities.query
+                          .filter_by(entity_id=entity.id).count())
     out["complet"] = bool(out["a_diagramme"] and out["n_activites"] > 0)
     return out
+
+
+# ── La validation s'ANNONCE à qui a dessiné la carte ───────────────────────
+
+def validation_a_annoncer(entity, user):
+    """La validation de cette carte reste-t-elle à annoncer à ce compte ?
+
+    ⚠️⚠️ Sans cela, une validation est INVISIBLE pour le champion : `etat()`
+    éteint le bandeau dès que la carte est validée, et la section est repliée
+    par défaut depuis qu'elle a été soumise. Il n'y a donc nulle part où
+    l'apprendre.
+
+    ⚠️ On n'annonce qu'à qui était là AVANT la décision : `created_at` de la
+    ligne d'accès est comparé à `carto_le`. Sans cette borne, confier une carto
+    DÉJÀ validée (page Partage, matrice d'accès) annoncerait à la personne une
+    validation qui ne la concerne pas. Une ligne sans `created_at` — aucune
+    n'est écrite sans — est tenue pour antérieure.
+
+    ⚠️ Et une carto validée AVANT cette fonctionnalité n'a aucune ligne
+    d'accès nommé : elle n'annonce donc rien, et il n'y a pas de reprise.
+    """
+    from Code.models.models import EntityUserAccess
+    from Code.permissions import current_user
+    # ⚠️⚠️ Le compte se RÉSOUT, comme dans `peut_valider` : la page Carte
+    # appelle `etat(entity)` SANS compte (`_etat_de_la_carte`), et sans cette
+    # ligne l'annonce ne se déclencherait jamais depuis l'écran — muette, et
+    # sans rien lever.
+    user = user if user is not None else current_user()
+    if entity is None or user is None:
+        return False
+    if etat_brut(entity) != ETAT_VALIDE:
+        return False
+    ligne = EntityUserAccess.query.filter_by(entity_id=entity.id,
+                                             user_id=user.id).first()
+    if ligne is None or ligne.validation_vue_le is not None:
+        return False
+    quand = getattr(entity, "carto_le", None)
+    nee = getattr(ligne, "created_at", None)
+    if quand is not None and nee is not None and nee > quand:
+        return False
+    return True
+
+
+def marquer_validation_vue(entity, user):
+    """« Compris » : le bandeau de validation ne revient plus à ce compte."""
+    from Code.models.models import EntityUserAccess
+    if entity is None or user is None:
+        return False
+    ligne = EntityUserAccess.query.filter_by(entity_id=entity.id,
+                                             user_id=user.id).first()
+    if ligne is None:
+        return False
+    if ligne.validation_vue_le is None:
+        ligne.validation_vue_le = datetime.utcnow()
+        db.session.commit()
+    return True
 
 
 # ── Qui valide ─────────────────────────────────────────────────────────────
@@ -136,7 +238,15 @@ def etat(entity, user=None):
     from Code.carto_access import can_edit
     from Code.models.models import User
     courant = etat_brut(entity)
-    actif = bool(entity is not None and courant != ETAT_VALIDE)
+    # ⚠️⚠️ Une carte VALIDÉE n'a pas de bandeau — sauf à celui qui l'a
+    # dessinée et à qui on ne l'a pas encore annoncé. C'est la seule façon
+    # qu'il l'apprenne : la section est repliée depuis la soumission.
+    # ⚠️ Le `and` court-circuite : on ne paie la requête d'annonce que sur
+    # l'état validé, jamais en création ni à l'examen.
+    annonce = bool(courant == ETAT_VALIDE
+                   and validation_a_annoncer(entity, user))
+    actif = bool(entity is not None
+                 and (courant != ETAT_VALIDE or annonce))
     out = {
         "etat": courant,
         "actif": actif,
@@ -154,6 +264,12 @@ def etat(entity, user=None):
         "visage": "",
         "consigne": None,
         "palier": None,
+        "stats": None,
+        # ⚠️ Le bandeau porte-t-il quelque chose que je n'ai pas vu ? La
+        # section est repliée par défaut une fois la carte soumise, donc le
+        # bouton marron en porte une pastille — sans elle, une décision qui
+        # m'attend ou une validation qu'on m'annonce restent cachées.
+        "nouveau": False,
     }
     if not actif:
         return out
@@ -168,7 +284,10 @@ def etat(entity, user=None):
     # « dessine-la toi-même », l'inverse de ce que le produit dit.
     # Un verdict au serveur, un `switch` au gabarit : deux jeux de conditions
     # finiraient par ne plus dire la même chose du même état.
-    if courant == ETAT_SOUMIS:
+    out["stats"] = statistiques(entity)
+    if courant == ETAT_VALIDE:
+        out["visage"] = "valide"
+    elif courant == ETAT_SOUMIS:
         out["visage"] = "examen"
     else:
         nommes = {d["id"] for d in out["confiee_a"]}
@@ -181,6 +300,11 @@ def etat(entity, user=None):
             out["visage"] = "attente"
         else:
             out["visage"] = "confier"
+    # ⚠️ La pastille ne s'allume que là où il y a VRAIMENT du neuf : une
+    # décision qui m'attend, ou la validation qu'on m'annonce. Allumée sur
+    # tout changement d'état, elle crierait sur une section déjà dépliée.
+    out["nouveau"] = bool(annonce
+                          or (courant == ETAT_SOUMIS and out["je_valide"]))
     out["message"] = getattr(entity, "carto_message", None) or ""
     quand = getattr(entity, "carto_le", None)
     out["le"] = quand.isoformat() if quand else None
@@ -188,7 +312,7 @@ def etat(entity, user=None):
               if getattr(entity, "carto_par_id", None) else None)
     out["par"] = _nom(auteur)
     if courant == ETAT_CREATION:
-        out["palier"] = palier(entity)
+        out["palier"] = palier(entity, out["stats"])
         # ⚠️ La consigne reste LISIBLE dans le bandeau une fois la fenêtre
         # fermée : sinon le mot du coordinateur — ses instructions — est
         # perdu au premier clic sur « Compris ».
@@ -485,6 +609,21 @@ def valider(entity, user, retour=None):
     entity.is_shared = True
     entity.carto_le = datetime.utcnow()
     entity.carto_retour = (retour or "").strip() or None
+    # ⚠️ Le validateur se NOMME : c'est lui que le bandeau « validée » annonce
+    # au champion. Il écrase l'auteur de la SOUMISSION, dont le visage vient
+    # de disparaître — plus rien ne le lit.
+    if user is not None:
+        entity.carto_par_id = user.id
+    db.session.flush()
+    # ⚠️⚠️ Et on ne s'annonce PAS sa propre décision : la ligne de celui qui
+    # valide est marquée vue sur place. Sans cela, le coordinateur qui possède
+    # la carte — `valider()` lui crée justement une ligne quand elle n'avait
+    # été confiée à personne — se verrait annoncer ce qu'il vient de faire.
+    if user is not None:
+        from Code.models.models import EntityUserAccess
+        for l in EntityUserAccess.query.filter_by(entity_id=entity.id,
+                                                  user_id=user.id).all():
+            l.validation_vue_le = datetime.utcnow()
     db.session.commit()
     return True, None
 

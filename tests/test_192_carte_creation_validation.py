@@ -750,3 +750,347 @@ class TestLesDeuxLangues:
             s = _sans_commentaires_html(_lire(g))
             assert not re.search(r"t\('carte\.[a-z_]*'\s*[~+]", s), g
             assert not re.search(r"t\('share\.nommes_'\s*[~+]", s), g
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑦ Les trois phrases inutiles, retirées le 06/12
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLesPhrasesInutilesSontParties:
+    """« Tu peux encore supprimer toutes ces petites phrases qui sont
+    inutiles. » Les trois décrivaient ce que l'écran montre déjà."""
+
+    CLES = ("carte.cf_d", "carte.cf_qui_d", "carte.cf_mot_d")
+
+    def test_les_trois_cles_ont_quitte_le_catalogue(self):
+        """⚠️ Une clé qu'on retire SANS son lecteur s'affiche TELLE QUELLE à
+        l'écran, sans rien lever : les deux partent ensemble."""
+        from Code.translations import TRANSLATIONS
+        for cle in self.CLES:
+            for lang in ("fr", "en"):
+                assert cle not in TRANSLATIONS[lang], "%s survit en %s" % (cle, lang)
+
+    def test_aucun_gabarit_ne_les_lit_plus(self):
+        """⚠️ On vise la clé CITÉE, apostrophes comprises : « carte.cf_d » est
+        une SOUS-CHAÎNE de « carte.cf_deja », qui vit toujours dans ce gabarit.
+        Ce cliquet est tombé dessus avant d'être écrit juste."""
+        g = _lire("Code/routes/templates/carto_confier_modal.html")
+        for cle in self.CLES:
+            assert "'%s'" % cle not in g, cle
+
+    def test_les_deux_classes_mortes_sont_parties_avec_elles(self):
+        """⚠️ `.cfc-sub` et `.cfc-hint` n'avaient pas d'autre porteur : une
+        règle que plus rien ne vise est une règle qui pourrit."""
+        g = _lire("Code/routes/templates/carto_confier_modal.html")
+        for classe in ("cfc-sub", "cfc-hint"):
+            assert classe not in g, classe
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑧ Ce que la carte PORTE : quatre chiffres
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLesQuatreChiffres:
+    """« Pour remplir la section ce serait bien d'avoir des infos sur la carto,
+    genre le nombre d'activités, de tâches — un peu de statistiques — car elle
+    fait quand même très vide. »"""
+
+    def test_elle_rend_les_quatre_chiffres(self, app, scene):
+        from Code.carto_validation import statistiques
+        c = _cli(app, scene["coord"])
+        _dessiner(c, scene["entite"])
+        with app.app_context():
+            from Code.models.models import Entity
+            st = statistiques(db.session.get(Entity, scene["entite"]))
+        assert st["activites"] == 1
+        assert st["bandes"] == 1
+        assert st["connexions"] == 0
+        assert st["taches"] == 0
+
+    def test_les_activites_sont_le_MEME_compte_que_le_tiroir(self, app, scene):
+        """⚠️ Deux chiffres pour « les activités » sur le même écran, à vingt
+        centimètres l'un de l'autre, se liraient comme un défaut. Le tiroir
+        compte `Activities.query.filter_by(entity_id=…)` : la tuile aussi."""
+        from Code.carto_validation import statistiques
+        from Code.models.models import Activities, Entity
+        c = _cli(app, scene["coord"])
+        _dessiner(c, scene["entite"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            tiroir = Activities.query.filter_by(entity_id=e.id).count()
+            assert statistiques(e)["activites"] == tiroir
+
+    def test_un_diagramme_ILLISIBLE_rend_None_jamais_zero(self, app, scene):
+        """⚠️ « On ne sait pas » et « il n'y en a aucune » ne se corrigent pas
+        de la même façon — c'est la règle NULL ≠ 0 de toute l'application."""
+        from Code.carto_validation import statistiques
+        from Code.models.models import Entity
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.optiqcarto_data = "ceci n'est pas du JSON"
+            db.session.commit()
+            assert statistiques(e)["bandes"] is None
+
+    def test_une_bande_SANS_libelle_ne_compte_pas(self, app, scene):
+        """Elle ne produit aucun rôle (`_sync_carto_to_db` la saute) : elle
+        n'est une bande pour rien ni personne."""
+        import json
+        from Code.carto_validation import statistiques
+        from Code.models.models import Entity
+        d = dict(DIAGRAMME)
+        d["bands"] = [{"id": 1, "label": "Client", "height": 300},
+                      {"id": 2, "label": "   ", "height": 300}]
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.optiqcarto_data = json.dumps(d)
+            db.session.commit()
+            assert statistiques(e)["bandes"] == 1
+
+    def test_le_palier_RECOIT_le_compte_au_lieu_de_le_refaire(self, app, scene):
+        """⚠️ Une grandeur, une requête. Deux comptes de la même chose
+        finissent par afficher deux chiffres."""
+        from Code.carto_validation import palier
+        from Code.models.models import Entity
+        c = _cli(app, scene["coord"])
+        _dessiner(c, scene["entite"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            # un compte volontairement FAUX : s'il est reçu, il ressort tel quel
+            assert palier(e, {"activites": 77})["n_activites"] == 77
+
+    def test_les_taches_sont_cadrees_par_un_JOIN_pas_par_un_IN(self, app, scene):
+        """⚠️ Une carto du pilote porte 601 activités, et SQLite borne le
+        nombre de paramètres liés. On compte les paramètres, pas le mot."""
+        from sqlalchemy import event
+        from Code.carto_validation import statistiques
+        from Code.models.models import Activities, Entity
+        c = _cli(app, scene["coord"])
+        _dessiner(c, scene["entite"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            for i in range(12):
+                db.session.add(Activities(name="Act %d" % i, entity_id=e.id))
+            db.session.commit()
+            vues = []
+
+            def espion(conn, cur, sql, params, ctx, many):
+                if "tasks" in (sql or "").lower():
+                    vues.append(len(params or ()))
+
+            event.listen(db.engine, "before_cursor_execute", espion)
+            try:
+                statistiques(e)
+            finally:
+                event.remove(db.engine, "before_cursor_execute", espion)
+            assert vues, "aucune requête sur les tâches"
+            assert max(vues) <= 2, (
+                "la requête des tâches porte %d paramètres : elle liste des "
+                "identifiants d'activités au lieu de joindre l'entité" % max(vues))
+
+    def test_le_gabarit_rend_les_quatre_tuiles(self):
+        g = _sans_commentaires_html(_lire(HTML_MAP))
+        # ⚠️ L'attribut ENTIER : « cva-stats » est une sous-chaîne de
+        # « cva-stats-off », et ce cliquet est resté vert sur un renommage.
+        assert 'class="cva-stats"' in g
+        for cle in ("carte.st_activite", "carte.st_bande",
+                    "carte.st_connexion", "carte.st_tache"):
+            assert "t('%s')" % cle in g, cle
+            assert "t('%ss')" % cle in g, cle + "s"
+
+    def test_la_tuile_a_son_SINGULIER_et_son_pluriel(self):
+        """⚠️ « 1 activités » est une faute, et la règle du singulier n'est
+        pas la même d'une langue à l'autre."""
+        from Code.translations import TRANSLATIONS
+        for base in ("carte.st_activite", "carte.st_bande",
+                     "carte.st_connexion", "carte.st_tache"):
+            for lang in ("fr", "en"):
+                un, plus = TRANSLATIONS[lang][base], TRANSLATIONS[lang][base + "s"]
+                assert un and plus and un != plus, (base, lang)
+
+    def test_une_bande_INCONNUE_n_est_pas_rendue(self):
+        """NULL n'est pas zéro, à l'écran comme au serveur."""
+        g = _sans_commentaires_html(_lire(HTML_MAP))
+        assert "is not none" in g.lower(), (
+            "la boucle des tuiles doit sauter un chiffre inconnu")
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑨ La validation s'ANNONCE, et la pastille la montre
+# ═══════════════════════════════════════════════════════════════════════════
+
+def _validee(app, scene):
+    """Carte confiée au champion, dessinée, soumise, puis validée."""
+    _soumise(app, scene)
+    _cli(app, scene["coord"]).post(
+        "/cartography/api/carto/%d/valider" % scene["entite"],
+        json={"retour": "Bien vu."})
+
+
+class TestLaValidationSAnnonce:
+
+    def test_le_champion_la_voit_dans_son_bandeau(self, app, scene):
+        """⚠️⚠️ Sans cela une validation est INVISIBLE : `etat()` éteint le
+        bandeau dès qu'elle est validée, et la section est repliée depuis la
+        soumission. Il n'y a nulle part où l'apprendre."""
+        from Code.carto_validation import etat
+        from Code.models.models import Entity, User
+        _validee(app, scene)
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            st = etat(e, db.session.get(User, scene["champ"]))
+        assert st["actif"] is True
+        assert st["visage"] == "valide"
+        assert st["nouveau"] is True
+
+    def test_celui_qui_valide_ne_s_annonce_RIEN_a_lui_meme(self, app, scene):
+        """⚠️⚠️ On lui a CONFIÉ la carte, puis il la valide : sa ligne d'accès
+        est donc ANTÉRIEURE à la décision, et la borne « arrivé après » ne le
+        protège pas. Seul le marquage sur place l'empêche de se voir annoncer
+        ce qu'il vient lui-même de décider.
+
+        ⚠️ Le décor vérifie cette antériorité : sans elle le cliquet passerait
+        au vert en s'arrêtant à l'autre garde, sans rien éprouver de celle-ci.
+        """
+        from Code.carto_validation import etat
+        from Code.models.models import Entity, EntityUserAccess, User
+        _confier(app, scene["entite"], scene["coord"])
+        c = _cli(app, scene["coord"])
+        _dessiner(c, scene["entite"])
+        r = c.post("/cartography/api/carto/%d/valider" % scene["entite"],
+                   json={})
+        assert r.status_code == 200
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            ligne = EntityUserAccess.query.filter_by(
+                entity_id=e.id, user_id=scene["coord"]).one()
+            assert ligne.created_at <= e.carto_le, (
+                "la ligne doit précéder la décision, sinon c'est l'autre "
+                "garde qui répond et ce cas n'éprouve rien")
+            st = etat(e, db.session.get(User, scene["coord"]))
+        assert st["actif"] is False
+
+    def test_on_n_annonce_PAS_a_qui_arrive_APRES_la_decision(self, app, scene):
+        """⚠️ Confier une carto DÉJÀ validée (page Partage, matrice d'accès)
+        annoncerait sinon une validation qui ne concerne pas la personne."""
+        from Code.carto_validation import etat
+        from Code.models.models import Entity, User
+        _validee(app, scene)
+        _confier(app, scene["entite"], scene["autre"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            st = etat(e, db.session.get(User, scene["autre"]))
+        assert st["actif"] is False
+
+    def test_une_carto_validee_SANS_ligne_d_acces_n_annonce_rien(self, app, scene):
+        """C'est le cas de toutes les cartos d'avant : aucune reprise à jouer,
+        et une instance qui prend ce code ne bouge pas d'un pixel."""
+        from Code.carto_validation import ETAT_VALIDE, etat
+        from Code.models.models import Entity, EntityUserAccess, User
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            e.carto_etat = ETAT_VALIDE
+            EntityUserAccess.query.filter_by(entity_id=e.id).delete()
+            db.session.commit()
+            st = etat(e, db.session.get(User, scene["champ"]))
+        assert st["actif"] is False
+
+    def test_compris_eteint_le_bandeau_pour_de_bon(self, app, scene):
+        from Code.carto_validation import etat
+        from Code.models.models import Entity, User
+        _validee(app, scene)
+        c = _cli(app, scene["champ"])
+        r = c.post("/cartography/api/carto/%d/validation/vue" % scene["entite"])
+        assert r.status_code == 200
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            assert etat(e, db.session.get(User, scene["champ"]))["actif"] is False
+
+    def test_la_route_refuse_une_carto_qu_on_ne_peut_pas_ouvrir(self, app, scene):
+        """⚠️ L'identifiant vient du navigateur : il n'est pas un droit."""
+        _validee(app, scene)
+        r = _cli(app, scene["user"]).post(
+            "/cartography/api/carto/%d/validation/vue" % scene["entite"])
+        assert r.status_code in (403, 404)
+
+
+class TestLaPastilleDeNouveaute:
+    """« Il serait bon d'avoir une pastille rouge sur le bouton marron pour
+    mentionner un changement, car comme par défaut la section est pliée on ne
+    verra pas bien. »"""
+
+    def test_une_decision_qui_m_attend_allume_la_pastille(self, app, scene):
+        """⚠️ Le cas que la demande a mis au jour : la section est repliée par
+        défaut une fois la carte SOUMISE — y compris pour le coordinateur, à
+        qui elle cache justement les deux boutons de sa décision."""
+        from Code.carto_validation import etat
+        from Code.models.models import Entity, User
+        _soumise(app, scene)
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            st = etat(e, db.session.get(User, scene["coord"]))
+        assert st["visage"] == "examen"
+        assert st["nouveau"] is True
+
+    def test_une_creation_ordinaire_ne_l_allume_PAS(self, app, scene):
+        """Allumée sur tout, elle crierait sur une section déjà dépliée."""
+        from Code.carto_validation import etat
+        from Code.models.models import Entity, User
+        _confier(app, scene["entite"], scene["champ"])
+        _dessiner(_cli(app, scene["champ"]), scene["entite"])
+        with app.app_context():
+            e = db.session.get(Entity, scene["entite"])
+            st = etat(e, db.session.get(User, scene["champ"]))
+        assert st["nouveau"] is False
+
+    def test_le_gabarit_porte_la_pastille_MASQUEE_et_le_drapeau(self):
+        g = _sans_commentaires_html(_lire(HTML_MAP))
+        assert 'data-neuf="{{ \'1\' if etat_carte.nouveau else \'0\' }}"' in g
+        assert 'id="cva-pastille"' in g
+        assert 'class="cva-pastille" id="cva-pastille" hidden' in g
+
+    def test_elle_tient_DANS_le_disque(self):
+        """⚠️⚠️ `.cva-rond` est en `overflow: hidden` + `border-radius: 50%` —
+        ce que le verre liquide exige. Une pastille au coin supérieur droit
+        tomberait HORS du disque et serait rognée net. On rejoue la géométrie
+        plutôt que d'épingler une valeur."""
+        import math
+        import re as _re
+        css = _sans_commentaires_css(_lire(CSS_MAP))
+        assert _declare(css, ".cva-rond", "overflow"), (
+            "si le disque cessait de rogner, cette contrainte tomberait")
+        corps = _re.search(r"(?m)^\.cva-pastille\s*\{([^}]*)\}", css)
+        assert corps, ".cva-pastille introuvable"
+        b = corps.group(1)
+        assert "left: 50%" in b and "translateX(-50%)" in b, (
+            "centrée en haut : c'est ce qui la fait tenir dans le disque")
+        haut = float(_re.search(r"top:\s*([\d.]+)px", b).group(1))
+        cote = float(_re.search(r"width:\s*([\d.]+)px", b).group(1))
+        rayon = 26.0                      # `--cs-rond` vaut 52 px
+        pire = math.hypot(cote / 2.0, rayon - haut)
+        assert pire <= rayon, (
+            "le coin le plus lointain est à %.1f px du centre pour un rayon "
+            "de %.1f : la pastille serait rognée" % (pire, rayon))
+
+    def test_le_JS_change_le_LIBELLE_du_bouton(self):
+        """⚠️ Un point n'a rien à dire tout seul : sans le libellé, la
+        nouveauté n'existe que pour l'œil."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        assert "aria-label" in js and "T('neuf')" in js
+
+    def test_deplier_MARQUE_vu(self):
+        """Une fois la section ouverte, la pastille ne revient plus — mais un
+        état NEUF rallume, parce que c'est une information qu'on n'a pas vue."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        corps = js.split("function deplier(")[1].split("\n  function ")[0]
+        assert "marquerVu()" in corps
+        assert "bandeau.dataset.etat" in js.split("function cleNeuf(")[1][:260]
+
+    def test_la_pastille_RESTE_sous_prefers_reduced_motion(self):
+        """Elle porte l'information ; seul son battement s'arrête."""
+        css = _sans_commentaires_css(_lire(CSS_MAP))
+        bloc = [b for b in css.split("@media (prefers-reduced-motion: reduce)")
+                if ".cva-rond.est-neuf" in b[:400]]
+        assert bloc, "bloc introuvable"
+        b = bloc[0][:600]
+        assert ".cva-pastille { animation: none; }" in b
+        assert "display: none" not in b.split(".cva-pastille")[1][:60]

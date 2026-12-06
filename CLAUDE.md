@@ -16113,6 +16113,167 @@ Cliquets : `tests/test_180_scripts_autonomes.py` passe de 5 à **10 cas** ;
 de la résolution (et c'est lui qui prouve le relais), l'ordre inversé, une
 exception au lieu de `None`, la résolution rendue nulle.
 
+### Ce que la carte PORTE, et la validation qui s'ANNONCE (2026-12-06)
+
+Trois demandes après la passe précédente : retirer trois phrases de plus,
+remplir une section « fonctionnelle mais très vide », et poser une pastille
+sur le bouton marron « pour mentionner un changement, car comme par défaut la
+section est pliée on ne verra pas bien ».
+
+#### Les trois phrases, et ce qui part avec elles
+
+« L'entité est créée. C'est au champion de dessiner la carte… », « Seuls les
+comptes qui peuvent dessiner une carte sont proposés. », « Le champion le lira
+à sa première ouverture de la carte… ». Les trois décrivaient ce que l'écran
+montre déjà : le titre dit la carte, la liste ne contient que des
+dessinateurs, et le mot se relit dans le bandeau.
+⚠️ Les six lignes de catalogue partent **avec leur seul lecteur** — une clé
+retirée sans lui s'afficherait TELLE QUELLE à l'écran, sans rien lever — et
+les deux classes CSS (`.cfc-sub`, `.cfc-hint`) avec elles : une règle que plus
+rien ne vise est une règle qui pourrit.
+
+#### QUATRE CHIFFRES — `carto_validation.statistiques`
+
+Activités · bandes · connexions · tâches. C'est la seule question qu'on se
+pose devant cette section : qu'est-ce que je dessine, qu'est-ce que je
+soumets, qu'est-ce que je valide.
+
+- ⚠️⚠️ **`activites` est le MÊME compte que le tiroir de la page Carte**
+  (`Activities.query.filter_by(entity_id=…)`, toutes les formes comprises) :
+  les deux chiffres sont à vingt centimètres l'un de l'autre sur le même
+  écran, et deux comptes de la même grandeur se liraient comme un défaut.
+  `palier()` prend désormais un argument `stats` et **reçoit** ce compte au
+  lieu de le refaire — une grandeur, une requête.
+- ⚠️ **`bandes` vient de `roles_permanents._bandes`**, la source unique du
+  diagramme ENREGISTRÉ. Elle rend les libellés DISTINCTS, et c'est juste ici :
+  deux bandes de même libellé ne font qu'un rôle et qu'un accès dans toute
+  l'application. Celles sans libellé ne comptent pas — `_sync_carto_to_db` les
+  saute, elles ne produisent rien.
+- ⚠️ **Un diagramme illisible rend `None`, jamais 0**, et la tuile n'est alors
+  PAS rendue : « on ne sait pas » et « il n'y en a aucune » ne se corrigent
+  pas de la même façon.
+- ⚠️ **Les tâches sont cadrées par un JOIN sur l'ENTITÉ**, jamais par un
+  `IN (…)` d'identifiants d'activités : une carto du pilote en porte 601, et
+  SQLite borne le nombre de paramètres liés. Le cliquet compte les
+  **paramètres**, pas le mot.
+- ⚠️ Chaque chiffre a son **singulier ET son pluriel** dans les deux langues :
+  « 1 activités » est une faute, et la règle du singulier n'est pas la même
+  d'une langue à l'autre.
+- ⚠️ Les libellés sont **RÉSOLUS dans la liste** que parcourt la boucle, pas
+  assemblés dedans : une clé construite échappe au contrôle de couverture.
+- Coût : trois requêtes indexées et un parse JSON, sur la seule page Carte.
+
+#### ⚠️⚠️ La validation était INVISIBLE pour le champion
+
+C'est ce que la demande a mis au jour, et c'était plus grave que ce qu'elle
+décrivait. `etat()` éteint le bandeau dès que la carte est validée
+(`actif = courant != ETAT_VALIDE`), et la section est **repliée par défaut
+depuis la soumission** : le champion qui a dessiné la carte ne l'apprenait
+**nulle part**. Il n'y avait donc rien sur quoi poser une pastille.
+
+`EntityUserAccess.validation_vue_le` (migration à chaud) — la même forme que
+`consigne_vue_le`, et pour la même raison : deux champions peuvent recevoir la
+même carte à deux moments. Le bandeau vit **un pas de plus**, avec un
+cinquième visage — « Cette carte a été validée », qui l'a validée, son mot, et
+« Compris ».
+
+- ⚠️⚠️ **AUCUNE reprise à jouer**, et c'est le point qui rend la livraison
+  sûre : la colonne est NULLABLE et sans défaut, et une carto validée AVANT
+  cette fonctionnalité n'a **aucune ligne d'accès nommé**. Une instance qui
+  prend ce code ne bouge donc pas d'un pixel tant que personne n'a validé quoi
+  que ce soit — l'inverse de `carto_etat`, dont le défaut aurait remis toutes
+  les cartos en création.
+- ⚠️⚠️ **DEUX gardes, et chacune couvre ce que l'autre laisse passer.**
+  La première : on n'annonce qu'à qui était là AVANT la décision
+  (`created_at` de la ligne comparé à `carto_le`) — sans elle, confier une
+  carto DÉJÀ validée depuis la page Partage ou la matrice d'accès annoncerait
+  une validation qui ne concerne pas la personne. La seconde : `valider()`
+  marque sur place la ligne de **celui qui valide** — sans elle, un
+  coordinateur à qui l'on avait CONFIÉ la carte (sa ligne est alors antérieure)
+  se verrait annoncer ce qu'il vient lui-même de décider.
+  ⚠️ Le cliquet de la seconde est resté **VERT deux fois** avant de mordre :
+  son décor s'arrêtait chaque fois à la PREMIÈRE garde. Il vérifie désormais
+  l'antériorité de la ligne avant d'éprouver quoi que ce soit — *un cliquet
+  qui passe parce qu'une autre garde répond n'éprouve rien.*
+- ⚠️ `valider()` écrit aussi `carto_par_id` : c'est le VALIDATEUR que le
+  bandeau nomme. Il écrase l'auteur de la soumission, dont le visage vient de
+  disparaître — plus rien ne le lit.
+- ⚠️ « Compris » est la **seule** façon d'éteindre ce bandeau. Le marquer à
+  l'ouverture de la page le ferait disparaître avant qu'on l'ait lu, puisque
+  la section peut être repliée.
+
+#### LA PASTILLE, et le défaut qu'elle a révélé
+
+Elle s'allume quand le bandeau porte quelque chose que je n'ai pas vu, et le
+SERVEUR le dit (`etat()["nouveau"]`) : le décider en JS demanderait de
+reconstruire le verdict, et deux jeux de conditions finiraient par ne plus
+dire la même chose du même état. Deux cas, et le premier est un défaut que
+personne n'avait signalé :
+
+1. ⚠️⚠️ **le COORDINATEUR sur une carte soumise.** Le repli par défaut sur
+   `soumis` avait été écrit pour le champion (« on attend le retour du
+   coordinateur, il n'y a rien à y faire ») — et il s'applique au
+   coordinateur, pour qui il y a justement **une décision à prendre**, avec
+   ses deux boutons, cachée dans une section fermée ;
+2. le **champion** qui replie l'annonce de validation sans accuser réception.
+
+- ⚠️⚠️ **Elle est DEDANS le disque, et c'est une contrainte, pas un choix.**
+  `.cva-rond` est en `overflow: hidden` + `border-radius: 50%` — ce que le
+  verre liquide exige (ses pseudo-éléments débordent de 45 %). Une pastille au
+  coin supérieur droit tomberait HORS du disque et serait **rognée net** :
+  mesuré, le coin d'un point de 11 px posé à 6 px du bord est à 28,3 px du
+  centre pour un rayon de 26. Centrée en haut à 7 px, son coin le plus
+  lointain est à **19,8 px** — elle tient entièrement. Le cliquet **rejoue la
+  géométrie** plutôt que d'épingler une position.
+- ⚠️ `z-index: 4` : au-dessus des deux pseudo-éléments (1 et 2) ET du chevron
+  (3) — c'est elle qu'on doit voir.
+- ⚠️ **Un point n'a rien à dire tout seul** : c'est le LIBELLÉ du bouton que
+  le JS remplace (`title` et `aria-label`), sinon la nouveauté n'existe que
+  pour l'œil.
+- ⚠️ La mémoire porte l'ÉTAT (`cva-neuf:<entité>:<état>`), comme celle du
+  repli : une fois la section ouverte la pastille ne revient plus, mais un
+  état NEUF rallume — c'est une information qu'on n'a pas vue.
+- ⚠️ Sous `prefers-reduced-motion` la pastille **RESTE** : c'est elle qui
+  porte l'information, seul son battement s'arrête.
+
+#### ⚠️ Et la même sous-chaîne a piégé TROIS fois dans la journée
+
+`carte.cf_d` est une sous-chaîne de `carte.cf_deja`. Elle a fait passer au
+vert, successivement : l'assertion de mon script de retrait, puis le cliquet
+qui vérifie que le gabarit ne lit plus la clé. On vise la clé **CITÉE**,
+apostrophes comprises. Et `cva-stats` est une sous-chaîne de `cva-stats-off` :
+le cliquet des tuiles est resté vert sur un simple renommage avant de viser
+l'attribut entier.
+*Un cliquet vise l'emploi EXACT, sur un fragment qui n'est la sous-chaîne de
+rien d'autre* — c'est écrit dans ce fichier depuis des mois, et c'est la faute
+la plus facile à refaire.
+
+⚠️⚠️ **Et `pkill -f` s'est tué LUI-MÊME.** Une commande qui commence par
+`pkill -f devrun_partage.py` et qui enchaîne sur la suite complète porte ce
+motif dans sa PROPRE ligne de commande : le shell s'est terminé sur un
+SIGTERM, et le journal est resté vide — un échec dont le symptôme ne désigne
+pas la cause. C'est la même famille que le `pgrep -f "pytest tests/"` qui
+s'auto-trouvait et faisait croire que la suite tournait. **Tout `pkill -f` /
+`pgrep -f` lancé depuis un shell dont la ligne de commande contient le motif
+doit employer la classe de caractères** (`'[d]evrun_partage'`), ou vivre dans
+une commande séparée.
+
+Cliquets : `tests/test_192_carte_creation_validation.py` passe de 46 à
+**70 cas** ; **24 défauts remis un par un, 24 cliquets tombés** — dont trois
+qui ne gardaient rien au premier essai.
+Éprouvé au banc (`tools/devrun_partage.py`, 1600 px) dans les DEUX langues,
+sur CAPTURE : les quatre chiffres (42 activités · 18 bandes · 72 connexions ·
+0 tâches, le même 42 que le tiroir), le visage « validée » avec son
+validateur et son mot, la pastille à **19,8 px du centre pour un rayon de 26**,
+le repli qui la rallume et « Compris » qui éteint le bandeau pour de bon.
+**Zéro fuite française sur l'écran anglais**, zéro débordement horizontal,
+zéro erreur console.
+
+⚠️ Le banc sait montrer le visage « validée » (`/devrun/carte/valide` nomme le
+validateur et pose son mot) et `/devrun/reconfier` remet aussi
+`validation_vue_le` à NULL : « Compris » écrit en BASE, donc une passe de mise
+au point consomme ce que la suivante vient regarder.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

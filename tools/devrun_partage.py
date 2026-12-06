@@ -398,6 +398,17 @@ def _devrun_carte(etat):
         e.is_shared = False
         e.carto_retour = e.carto_retour or (
             "Il manque la bande Achats, et deux fleches partent dans le vide.")
+    if etat == "valide":
+        # ⚠️ Le visage « validee » NOMME son validateur et porte son mot :
+        # sans eux on ne verrait qu'un titre, et pas ce qu'il transporte.
+        e.is_shared = True
+        e.carto_le = _dt.utcnow()
+        e.carto_retour = ("Bien vu pour les trois bandes amont. "
+                          "Je la passe en officielle.")
+        from Code.models.models import User as _U
+        coord = _U.query.filter_by(email="coord@test.local").first()
+        if coord is not None:
+            e.carto_par_id = coord.id
     db.session.commit()
     return redirect("/activities/map")
 
@@ -421,6 +432,7 @@ def _devrun_reconfier():
         e.carto_retour = None
         for l in EntityUserAccess.query.filter_by(entity_id=e.id).all():
             l.consigne_vue_le = None
+            l.validation_vue_le = None
             n += 1
     db.session.commit()
     return redirect("/activities/map")
