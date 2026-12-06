@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "04/12/2026",
+    "updated_at": "06/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 5917 réussis, 1 sauté, 0 échec."
+        "note": "Suite complète verte : 6157 réussis, 1 sauté, 0 échec."
       },
       {
         "id": "isolation",
@@ -43,12 +43,31 @@
         "id": "optiqcarto",
         "title": "Couverture de l'éditeur OptiqCarto (JS)",
         "status": "in_progress",
-        "progress": 46,
-        "note": "Couverture CDP de Chromium sur editor.js : 117 fonctions nommées sur 217 encore jamais exécutées (149 sur 204 avant le 04/12). Faits : bandes, contrôle de carto et corrections, alignement, suppression, groupes/piles, renvois, géométrie des coudes."
+        "progress": 69,
+        "note": "Fonctions déclarées dans editor.js : 129 sur 186 exécutées par la suite (86 avant le 06/12). Faits : bandes, contrôle et corrections, alignement, groupes/piles, agencement auto, création en masse, exports SVG/PDF, calques, sauvegarde auto, mini-carte."
       }
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-06T03:19:11",
+      "date": "06/12/2026 · 03:19",
+      "author": "routine",
+      "title": "Éditeur carto exécuté : agencement auto, création en masse, exports, calques, mini-carte — 111 tests, 0 patch",
+      "summary": "Suite verte au départ (6046 réussis, 0 échec) : toute la capacité va à la couverture de editor.js. Mesuré sur les fonctions déclarées au niveau du fichier (186) : 100 jamais exécutées avant ce run, 57 après.",
+      "new_tests": 111,
+      "tests_fixed": 0,
+      "patches": 0,
+      "page": "editeur_agencement_calques_export",
+      "highlights": [
+        "Agencement auto : algorithme (rangs, bandes respectées, cycles, formes isolées, empilement) et bouton (tracés Visio jetés, flèches retour par un canal au-dessus de la carte, annulable)",
+        "Création en masse : fenêtre, compteurs bornés 0–30, numérotation continue, pas de pose sur une forme existante, pose partielle annoncée",
+        "Exports SVG et PDF : document téléchargé, repères d édition retirés sans toucher au canevas, impression A4 déclenchée après chargement réel",
+        "Calques avec serveur simulé : liste, activation (flèches orphelines filtrées), création, enregistrement, confirmation si trop d écart, suppression ; sauvegarde auto et mini-carte",
+        "Suite complète : 6157 réussis, 1 sauté, 0 échec"
+      ],
+      "next": "Restent 57 fonctions de editor.js : gestes souris (onDown/onUp/onWheel, lasso), édition de libellé, panneaux (bindProps, dock), dialogues de chargement/VSDX, losanges sur flèche. vsdx_importer.js reste à exécuter de bout en bout (JSZip à servir localement)."
+    },
     {
       "at": "2026-12-04T03:27:39",
       "date": "04/12/2026 · 03:27",

@@ -204,6 +204,7 @@ PAGE_LABELS = {
     "test_190_outils_page_executee":      "Outils — Page Exécutée dans le Navigateur (JS réel)",
     "test_191_nav_identite_et_poids":     "Nav — Cellule d'Identité & Poids des Rôles",
     "test_192_carte_creation_validation": "Carto — Création, Attribution Nommée & Validation",
+    "test_193_editeur_agencement_calques_export": "Éditeur Carto — Agencement Auto, Masse, Export, Calques (JS réel)",
 }
 
 
