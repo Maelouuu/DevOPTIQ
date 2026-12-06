@@ -14082,6 +14082,10 @@ rouge qu'on vient de retirer.
 ℹ️ **Ce qui ferme la famille, ce n'est pas un cliquet de plus** : c'est de
 passer `tools/repet_image.sh` avant de livrer, ce que la règle du dépôt
 demande déjà dès qu'on touche aux tests. Mesuré après : **17 rouges → 0**.
+⚠️ **Et un saut n'est pas toujours la bonne garde** : voir « `runpy` sait
+lancer un `.pyc` » (06/12) — un contrôle qui EXÉCUTE un script trouve son
+bytecode dans l'arbre d'image, et y vaut alors mieux que là où il lisait la
+source.
 
 Tests : `tests/test_178_roles_de_tache_affiches.py` (15 cas) ; **9 défauts
 remis un par un, 9 cliquets tombés**. Éprouvé dans un vrai navigateur sur un
@@ -16054,6 +16058,60 @@ regarder**. C'est la règle des fichiers de tests, appliquée à un banc.
 `map.viewer_readonly` — il dit que la VIGNETTE est en lecture, pas que le
 compte n'a pas le crayon. Il s'affiche pour tout le monde dès qu'il y a une
 carto, et il est antérieur.
+
+### ⚠️⚠️ `runpy` sait lancer un `.pyc` : un contrôle qui EXÉCUTE n'a pas à sauter (2026-12-06)
+
+`tests/test_180_scripts_autonomes.py` rougissait **à chaque exécution** dans
+l'arbre d'image — cinq cas, depuis toujours. Ils lancent le bloc
+`if __name__ == "__main__":` de `Code/scripts/extract_visio.py` par
+`runpy.run_path`, et l'arbre d'image ne porte **aucun `.py` sous `Code/`**
+(Dockerfile : `compileall -b`, puis suppression des sources) : cinq
+`FileNotFoundError`, et un contrôle qui rougit toujours n'est plus lu — c'est
+précisément le reproche fait au panel de tests.
+
+**Et il ne fallait PAS les faire sauter.** `compileall -b` écrit le `.pyc`
+**À CÔTÉ** de la source (layout legacy — c'est tout l'objet du `-b`), et
+`runpy.run_path` accepte un bytecode comme `__main__`. Mesuré :
+`Code/scripts/extract_visio.pyc` est bien dans l'arbre, et les cinq assertions
+y tiennent toutes. La résolution essaie donc `.py` puis `.pyc`, et les cinq cas
+exercent là-bas **exactement ce qui part dans l'image** — un contrôle PLUS
+FORT que sur la source. Mesuré : **5 rouges → 10 passés**, sur l'arbre normal
+comme sur l'arbre d'image.
+
+- ⚠️ **L'ORDRE est la décision** : la source d'abord. Un `.pyc` posé à côté
+  d'une source serait périmé — et `python` écrit de toute façon dans
+  `__pycache__`, jamais à côté : seul `compileall -b` emploie ce layout,
+  c'est-à-dire l'image, où la source n'existe plus.
+- ⚠️⚠️ **Le garde-fou de VOLUME** (la leçon de `test_176`) :
+  `test_l_arbre_COURANT_resout_le_script` échoue si la résolution rend `None`.
+  Sans lui, les cinq cas **sauteraient en silence** le jour où le script
+  disparaît — et un contrôle qui saute ne garde rien de plus qu'un contrôle qui
+  rougit. Mesuré, le relais retiré : l'arbre d'image rend **5 sautés et
+  2 rouges**, dont celui-là, qui NOMME ce qui manque.
+- ⚠️ **Les cliquets de la résolution ne lisent PAS l'arbre réel** : ils
+  bâtissent les quatre formes d'arbre dans `tmp_path`, donc ils tournent
+  PARTOUT — y compris là où le script lui-même serait absent. C'est tout
+  l'intérêt d'un cliquet posé sur la résolution plutôt que sur ce qu'elle
+  trouve.
+- ⚠️ Le filet de saut reste, pour un arbre qui ne porterait ni l'une ni
+  l'autre : ni l'image ni un poste de développement n'est dans ce cas, donc un
+  saut ici est un SIGNAL, pas un état normal.
+
+ℹ️ **Ce que cela change pour la famille** (dixième occurrence relevée le
+30/11) : avant de poser une garde de saut, se demander si le contrôle **LIT**
+ou s'il **EXÉCUTE**. Un contrôle qui lit du TEXTE ne peut pas se rabattre sur
+le bytecode — c'est pourquoi `test_127` est passé au scan de `co_consts` ; un
+contrôle qui EXÉCUTE, si.
+**Reste à regarder, et c'est un autre fichier** : la fixture `pulse_app`
+(`test_61`) charge `pulse/app.py` par `spec_from_file_location`, et
+`pulse/app.pyc` est dans l'arbre — `SourcelessFileLoader` saurait le prendre.
+Non fait ici : son saut est documenté depuis des mois, et le remplacer se
+mesure sur ses 14 cas.
+
+Cliquets : `tests/test_180_scripts_autonomes.py` passe de 5 à **10 cas** ;
+**quatre défauts remis un par un, quatre cliquets tombés** — le bytecode retiré
+de la résolution (et c'est lui qui prouve le relais), l'ordre inversé, une
+exception au lieu de `None`, la résolution rendue nulle.
 
 ## Notes importantes (suite)
 
