@@ -3994,9 +3994,25 @@ section 4 de la page RH ; `GET|POST /gestion_rh/droits`.
   CONTEXTE, pas la requête : la suite de tests garde un contexte applicatif
   ouvert du début à la fin (`conftest.app`), si bien que le premier réglage lu
   y restait figé pour toute la session. Deux tests tombaient, et le défaut
-  aurait frappé n'importe quel contexte long. `db.session.get()` sur une clé
-  primaire passe déjà par la carte d'identité : un aller en base par session,
-  c'est-à-dire par requête — la granularité voulue, sans la dépasser.
+  aurait frappé n'importe quel contexte long. **Cette moitié-là reste vraie.**
+- ⚠️⚠️ **Mais la phrase qui suivait était FAUSSE, et elle a fermé
+  l'enquête depuis le 17/09/2026.** Elle disait : « `db.session.get()` sur une
+  clé primaire passe déjà par la carte d'identité : un aller en base par
+  session, c'est-à-dire par requête — la granularité voulue ». Mesuré le
+  2026-12-06 : **cinq appels font cinq requêtes**, clé PRÉSENTE comme absente.
+  Il n'y a aucun raccourci.
+  Coût réel, sept pages rendues et les requêtes comptées : **17 lectures du
+  tableau des droits pour la page Carte (sur 51 requêtes en tout), 13 pour
+  Comptes, 12 pour RH, 11 pour les quatre autres**. Soit, sur Neon
+  (~15 ms l'aller), **165 à 255 ms de pure latence par page**, et un TIERS
+  des requêtes de la page Carte — exactement la forme qui avait coûté 31 s au
+  panel de tests.
+  ⚠️ **Conséquence immédiate : ne jamais appeler `a_le_droit` dans une boucle
+  sur des COMPTES.** Le verdict ne dépend du compte que par `user.status`
+  (`niveau_status`, `is_admin`) : on le demande une fois par STATUT.
+  ℹ️ Le cache par requête, lui, **reste à décider** : il faudrait un porteur
+  dont la vie est celle de la REQUÊTE, et `flask.g` n'en est pas un — c'est
+  le point ci-dessus, qui ne bouge pas.
 
 Tests : `tests/test_80_rh_acces_et_dev.py` (15 cas) et
 `tests/test_81_droits_reglables.py` (11 cas). Suite : 2328 passés.
@@ -15645,6 +15661,217 @@ dans sa docstring, et je ne l'ai pas lu.
 Tests : `tests/test_191_nav_identite_et_poids.py` (35 cas : +9, et un RÉÉCRIT
 — il affirmait l'arbitrage renversé) ; **13 défauts remis un par un, 13 cliquets
 tombés**. Éprouvé à l'écran dans les deux langues, de 900 à 1920 px.
+
+### CONFIER LA CARTE : le geste qui manquait (2026-12-06)
+
+« Lorsqu'il la nomme et appuie sur créer, il ne doit pas aller dans l'outil
+automatiquement ; à la place on doit afficher une pop-up qui demande à qui on
+souhaite partager la carto créée, si l'on souhaite y accompagner un message.
+[…] **Et oui car actuellement, lorsqu'un coordinateur crée une entité il doit
+créer une carto avant de pouvoir la transmettre, hors c'est au champion de la
+créer pas au coordinateur, cette restriction n'est pas bonne.** »
+
+#### ⚠️⚠️ La cause, MESURÉE — et ce n'était pas une restriction
+
+Le confiage marchait déjà côté serveur : rejoué en HTTP sur le banc, un
+coordinateur qui vient de créer une entité obtient `can_manage_access: true`,
+la liste des comptes, et la route d'accès nommé répond. Il n'y avait **aucun
+blocage**. Ce qu'il y avait, c'est que **rien ne le proposait nulle part** —
+et surtout que le bandeau disait le contraire.
+
+Pour le **PROPRIÉTAIRE** d'une entité neuve, `je_valide` est vrai. Le bandeau
+affichait donc **« Valider » ÉTEINT** avec, juste en dessous, « Il manque
+encore une carte : un diagramme enregistré, et au moins une activité qui en
+découle ». Il avait trois visages — je dessine, j'ai soumis, je tranche — et
+il lui en manquait un : **« je possède cette carte et j'attends que quelqu'un
+la dessine »**. Lu depuis le siège du coordinateur, « Valider » éteint plus
+« il manque une carte » veut dire **dessine-la toi-même**. C'est exactement le
+reproche, et il était juste.
+
+La création qui jetait dans l'éditeur (`redirect_url: "/cartography/editor"`)
+ne faisait que confirmer cette lecture.
+
+#### Ce qui remplace : la pop-up, la consigne, et le quatrième visage
+
+- **Créer n'ouvre plus l'éditeur.** La réponse porte `confier: true` et
+  l'écran ouvre **« Confier cette carte »** : à qui, et le mot qui
+  l'accompagne. ⚠️ `confier` est FAUX pour qui ne peut pas confier — une
+  entreprise peut ouvrir `cree_cartos` au champion sans lui ouvrir
+  `manage_acces` ; celui-là n'a personne à qui la confier, et part dans
+  l'éditeur comme avant.
+- **`carto_validation.confier()`** écrit les accès nommés ET la consigne en
+  **UNE** transaction : un refus au milieu laisserait une carte confiée sans
+  son mot, ou l'inverse.
+- **Le bandeau a quatre visages**, et c'est le SERVEUR qui tranche lequel
+  (`etat()["visage"]` ∈ confier · attente · dessine · examen). ⚠️ Un switch au
+  gabarit, un verdict au serveur : deux jeux de conditions finiraient par ne
+  plus dire la même chose du même état.
+- **« Il manque encore une carte » ne s'adresse plus qu'à CELUI QUI LA
+  DESSINE.** Dit au coordinateur qui attend, c'est une consigne de travail qui
+  n'est pas la sienne — et c'est précisément ce qui l'envoyait dans l'éditeur.
+- **« Valider » ne paraît QUE si la carte existe** dans les visages *confier*
+  et *attente* : un bouton éteint qui réclame une carte à qui ne la dessine
+  pas est exactement le défaut qu'on vient de retirer.
+
+#### ⚠️⚠️ TROIS mots vivent sur cette entité, et aucun ne se mélange
+
+| colonne | qui l'écrit | quand |
+|---|---|---|
+| `carto_consigne` | le coordinateur | en **confiant** |
+| `carto_message` | le champion | en **soumettant** |
+| `carto_retour` | le coordinateur | en **refusant** |
+
+Les réunir ferait lire une note de soumission comme une consigne de départ.
+`EntityUserAccess.consigne_vue_le` porte le « déjà lue », **par paire** :
+deux champions peuvent recevoir la même carte à deux moments.
+
+⚠️ **Re-confier avec un NOUVEAU mot remet TOUTES les lignes à « pas lue »**,
+y compris celle de qui avait déjà lu. Le mot a changé, et c'est le nouveau
+qu'il doit voir — un « vue » gardé ferait disparaître la consigne pour celui
+qui en a le plus besoin, celui qui a déjà commencé.
+
+⚠️ **Aucune reprise à jouer**, et c'est l'inverse de `carto_etat` : les quatre
+colonnes valent NULL, NULL veut dire « pas de consigne » / « pas encore lue »,
+donc une instance qui prend ce code ne bouge pas d'un pixel tant que personne
+n'a rien confié. Un cliquet interdit tout défaut non nul sur ces colonnes —
+en poser un exigerait une reprise, et c'est ce qui a coûté `reprendre_cartos`.
+
+#### Le champion : notifié, puis la consigne à la PREMIÈRE ouverture
+
+- **Notifié** par la fenêtre de bienvenue (« n cartes vous ont été confiées à
+  dessiner »). C'est le canal de notification de cette application, déjà
+  employé par les propositions, le socle et les séances : un quatrième
+  mécanisme pour la même chose finirait par en avoir un qui ne s'allume pas.
+  ⚠️ Un **COUNT avec une jointure sur deux colonnes indexées**, jamais
+  `a_dessiner()` qui charge les entités : tout ce qui est dans `attentes()` se
+  paie à CHAQUE page.
+- **La fenêtre** (`carto_consigne_popup.html`) est **rendue par le SERVEUR**,
+  pas remplie par un `fetch` : une fenêtre qui paraît une image plus tard se
+  lit comme un défaut, et la page connaît déjà le texte. Elle ne s'empile pas
+  — la bienvenue, le transfert d'entité et la décision sur une proposition
+  passent d'abord (l'idiome de `carto_decision_popup.html`, avec un
+  identifiant de plus à attendre).
+- ⚠️ **« Compris » ferme, il n'EFFACE pas.** Le mot reste lisible dans le
+  bandeau (`.cva-consigne`) : sinon les instructions du coordinateur sont
+  perdues au premier clic.
+
+#### ⚠️⚠️ Un seul écran pour les deux portes, et un piège de ligne
+
+`carto_confier_modal.html` expose `window.cartoConfier.ouvrir()`, appelé par
+la création d'une entité ET par le bouton du bandeau. Deux écrans pour le même
+geste finiraient par offrir deux listes de comptes.
+
+⚠️ **Seuls ceux qui peuvent DESSINER sont offerts.** `can_edit` n'ouvre le
+crayon, pendant la création, qu'à un compte nommé **qui a** `propose_carto` :
+offrir un `user` lui donnerait l'accès sans le crayon, et le coordinateur
+attendrait une carto que l'autre ne peut pas faire. La route **refuse**
+(`pas_dessinateur`) au lieu d'accorder un accès inutile. Et l'acteur ne
+s'offre pas à lui-même : se confier la carte, c'est « je la dessine » — l'écran
+a un bouton pour ça.
+
+#### ⚠️⚠️ `createEntity` était définie DEUX FOIS dans le même fichier
+
+`static/js/activities_map.js`, lignes 506 et 738, **identiques au caractère
+près et au même niveau** : la seconde gagne, la première est morte. J'ai
+failli corriger la mauvaise — l'ancre de mon script a trouvé deux occurrences,
+et c'est ce qui l'a révélé. Même famille que `tools.js` qui redéfinissait
+`showToolForm` de `tasks.js`, et que `tasks_roles.js` qui en redéfinissait
+cinq, mais ici **dans un seul fichier**. La morte est retirée : la laisser,
+c'est le piège suivant.
+
+#### ⚠️⚠️ Et un deuxième écran disait le contraire du premier
+
+Vu sur **CAPTURE**, pas à la mesure : le bandeau annonçait « Vous attendez la
+carte — confiée à Lou Vasseur » et, dix centimètres plus bas, le panneau
+« Aucune cartographie créée » offrait au MÊME compte un gros bouton vert
+« Créer la cartographie ». C'est le défaut qu'on venait de corriger, par un
+autre chemin — et il n'apparaissait pas avant, puisque le coordinateur partait
+dans l'éditeur sans jamais voir cet écran. Le panneau lit désormais le même
+visage que le bandeau, et son bouton disparaît pour qui attend.
+
+#### ⚠️⚠️ `db.session.get()` ÉMET UNE REQUÊTE À CHAQUE APPEL
+
+Trouvé par mon propre cliquet de coût : huit comptes de plus coûtaient **huit
+requêtes de plus** à la liste « à qui confier ». La cause n'est pas dans cette
+liste, elle est dans `permissions._reglages_stockes` — et son commentaire
+**affirmait le contraire**, en toutes lettres :
+
+> « La lecture n'a pas besoin de ce cache : `db.session.get()` sur une clé
+> primaire passe par la carte d'identité de SQLAlchemy, donc un seul aller en
+> base par SESSION. »
+
+Mesuré directement, sur `AppSetting` dont la clé primaire est bien `key` :
+**cinq appels font cinq requêtes**, clé PRÉSENTE comme absente. Le raccourci
+invoqué ne tient pas ici.
+
+⚠️ **Conséquence, et c'est elle qui compte : ne jamais appeler `a_le_droit`
+dans une boucle sur des COMPTES.** Le verdict ne dépend du compte que par
+`user.status` (`niveau_status`, `is_admin`) : on le demande **une fois par
+STATUT** — au plus quatre appels au lieu de N, et c'est toujours la MÊME
+fonction qui tranche. Recopier sa règle sur place en ferait une seconde, qui
+divergerait.
+
+⚠️⚠️ **Et la conséquence dépasse de loin cette liste.** `_reglages_stockes`
+est lu par `droits_effectifs`, donc par CHAQUE `a_le_droit`, donc par toutes
+les pages. Compté — sept pages rendues, les requêtes `app_settings`
+dénombrées : **17 pour la page Carte (sur 51 requêtes en tout)**, 13 pour
+Comptes, 12 pour RH, 11 pour Activités, Rôles, Compétences et Paramètres.
+Sur Neon (~15 ms l'aller), **165 à 255 ms de pure latence par page**, et un
+TIERS des requêtes de la page Carte. Le détail et la décision qui reste à
+prendre vivent dans « Page RH ④ : ce que chaque palier ouvre se RÈGLE », où
+la règle est écrite.
+
+⚠️ **C'est ce commentaire faux qui m'a fait écrire la boucle.** Une note qui
+affirme une propriété de coût sans l'avoir mesurée est pire qu'une note
+absente : elle ferme l'enquête. Elle le disait à DEUX endroits — le docstring
+et CLAUDE.md — et les deux disent maintenant ce qui a été mesuré.
+ℹ️ Un cache de requête reste à décider : il faudrait un porteur dont la vie
+est celle de la REQUÊTE, et `flask.g` n'en est pas un (la suite garde un
+contexte ouvert du début à la fin — c'est déjà écrit plus haut).
+
+#### ⚠️ Deux rouges en suite complète, et les deux étaient à moi
+
+- **`test_94` avait raison.** J'avais posé `data-carto="{{ etat_carte.carto }}"`
+  sur le bandeau pour passer le nom à la fenêtre : il écrivait le nom de
+  l'entité une **troisième** fois dans la page, et ce cliquet garde justement
+  qu'il ne s'écrit que deux (le texte, et son `title`). L'attribut n'était
+  qu'un libellé provisoire que la fenêtre écrase quatre millisecondes plus
+  tard avec ce que rend `/confiables` — et `data-visage` n'était lu par
+  personne. Les deux s'en vont : le nom vit à UN seul endroit.
+- **`test_192` affirmait la structure remplacée** (`etat_carte.je_dessine`
+  gardait le bouton de soumission). Il est **RÉÉCRIT** sur ce qui reste vrai —
+  « Soumettre » n'existe que dans le visage *dessine*. Un cas qui affirme une
+  règle remplacée ne garde plus rien, et le supprimer ne garde rien non plus.
+
+#### ⚠️ Quatre cliquets ne gardaient RIEN, et c'est quatre fois la même faute
+
+Sur 32 défauts remis un par un, quatre sont restés VERTS au premier essai —
+tous parce qu'ils visaient la **présence d'un nom** au lieu de son emploi :
+
+- `etat_carte.visage` figure aussi dans `data-visage` et dans le panneau
+  vide : il fallait viser le `{% set %}` ;
+- `j_attends` était vérifié présent, pas **tiré du visage** — `{% set
+  j_attends = False %}` passait ;
+- `window.cartoConfier` reste dans le corps du `if` même condition cassée :
+  il faut **compter** (la garde plus l'appel) ;
+- `cdp-overlay` paraît **deux fois** dans la fenêtre du champion (la garde et
+  l'observateur) : un `in` trouve la seconde.
+
+La règle, écrite pour la énième fois : **un cliquet vise l'emploi exact, dans
+un texte dont les commentaires sont retirés, sur un fragment qui n'est la
+sous-chaîne de rien d'autre — et il COMPTE quand il y a plusieurs sites.**
+
+Tests : `tests/test_194_confier_la_carte.py` (33 cas, NEUF) ; **33 défauts
+remis un par un, 33 cliquets tombés** — dont celui du COÛT, qui a trouvé un
+vrai défaut dans mon propre code. Éprouvé au banc
+(`tools/devrun_partage.py`) à 1600 px dans les deux langues : parcours complet
+coordinateur → confiage → champion → consigne → « Compris », les deux fenêtres
+relues sur capture, **zéro fuite française sur l'écran anglais** et zéro clé
+brute.
+
+**Reste à éprouver par l'utilisateur** : la suite du circuit — soumettre la
+carte une fois finie, la valider, et le réglage de qui accède à l'entité une
+fois validée. C'est ce qu'il ne pouvait pas atteindre.
 
 ## Notes importantes (suite)
 

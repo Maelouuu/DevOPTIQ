@@ -833,6 +833,93 @@ def _carte_et_corps(entity_id):
     return user, entity, (request.get_json(silent=True) or {}), None
 
 
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/confiables")
+def get_carto_confiables(entity_id):
+    """À qui cette carte peut être confiée.
+
+    ⚠️ Seuls ceux qui peuvent la DESSINER : confier à un compte sans
+    `propose_carto` ouvrirait l'accès sans le crayon, et le coordinateur
+    attendrait une carto que l'autre ne peut pas faire.
+    """
+    from Code.carto_validation import confiables, peut_confier
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    if not peut_confier(entity, user):
+        return jsonify({"error": _t('carte.err_pas_confieur'),
+                        "code": "pas_confieur"}), 403
+    return jsonify({"carto": entity.name, "entity_id": entity.id,
+                    "consigne": getattr(entity, "carto_consigne", None) or "",
+                    "comptes": confiables(entity, user)})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/confier", methods=["POST"])
+def post_carto_confier(entity_id):
+    """Le coordinateur confie la carte à des champions, avec son mot.
+
+    ⚠️⚠️ C'est LE geste qui manquait. Sans lui, le propriétaire d'une
+    entité neuve ne lisait que « Valider » éteint et « il faut une carte » :
+    autrement dit « dessine-la toi-même », quand c'est au champion de la
+    faire.
+    """
+    from Code.carto_validation import confier, peut_confier
+
+    user, entity, corps, refus = _carte_et_corps(entity_id)
+    if refus:
+        return refus
+    if not peut_confier(entity, user):
+        return jsonify({"error": _t('carte.err_pas_confieur'),
+                        "code": "pas_confieur"}), 403
+    ok, code = confier(entity, user, corps.get("user_ids"),
+                       corps.get("consigne"))
+    if not ok:
+        return jsonify({"error": _t('carte.err_' + code), "code": code}), 409
+    return jsonify({"status": "ok"})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/consigne")
+def get_carto_consigne(entity_id):
+    """La consigne que CE compte n'a pas encore lue, ou rien.
+
+    ⚠️ Rend 200 avec `consigne: null` plutôt qu'un 404 : « il n'y a rien à
+    lire » est une réponse, pas une erreur, et la fenêtre ne doit pas
+    journaliser un échec à chaque ouverture de la page Carte.
+    """
+    from Code.carto_validation import consigne_pour
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    return jsonify({"consigne": consigne_pour(entity, user)})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/consigne/vue",
+                        methods=["POST"])
+def post_carto_consigne_vue(entity_id):
+    """« Compris » : la fenêtre ne se rouvre plus à ce compte.
+
+    ⚠️ La consigne reste lisible dans le BANDEAU : ce clic ferme la
+    fenêtre, il n'efface pas le mot du coordinateur.
+    """
+    from Code.carto_validation import marquer_consigne_vue
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    marquer_consigne_vue(entity, user)
+    return jsonify({"status": "ok"})
+
+
 @carto_sharing_bp.route("/api/carto/<int:entity_id>/soumettre", methods=["POST"])
 def post_carto_soumettre(entity_id):
     """Le champion déclare la carte finie et l'envoie à son coordinateur."""

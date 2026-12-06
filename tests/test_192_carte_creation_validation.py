@@ -634,12 +634,18 @@ class TestLeBandeauDeLaPageCarte:
         assert "/etat" not in js, "le bandeau ne doit pas se recharger tout seul"
 
     def test_le_bouton_de_soumission_n_existe_que_pour_qui_dessine(self):
+        """⚠️ RÉÉCRIT le 2026-12-06 : la garde était `etat_carte.je_dessine`,
+        elle est devenue le VISAGE que le serveur tranche. La garantie, elle,
+        n'a pas bougé — « Soumettre » n'existe que pour celui qui dessine.
+        Un cas qui affirme une structure remplacée ne garde plus rien, et le
+        supprimer ne garde rien non plus."""
         h = _sans_commentaires_html(_lire(HTML_MAP))
         bloc = h[h.index('id="cva-bandeau"'):]
         bloc = bloc[:bloc.index('id="cva-saisie"')]
         i = bloc.index('id="cva-soumettre"')
         avant = bloc[:i]
-        assert "etat_carte.je_dessine" in avant
+        assert "vis == 'dessine'" in avant, (
+            "le bouton de soumission n'est pas réservé à celui qui dessine")
         assert "etat_carte.je_valide" in bloc
 
     def test_le_champ_du_mot_se_deplie_DANS_le_bandeau(self):

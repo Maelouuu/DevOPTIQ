@@ -696,6 +696,14 @@ def create_app(test_config=None):
         _safe_add_column("entities", "carto_le", "TIMESTAMP")
         _safe_add_column("entities", "carto_message", "TEXT")
         _safe_add_column("entities", "carto_retour", "TEXT")
+        # La CONSIGNE du coordinateur, écrite en confiant la carte.
+        # ⚠️ Aucune reprise à jouer : NULL veut dire « pas de consigne », donc
+        # une instance qui prend ce code ne bouge pas tant qu'on n'a rien
+        # confié. C'est l'inverse de `carto_etat`, dont le défaut est un ÉTAT.
+        _safe_add_column("entities", "carto_consigne", "TEXT")
+        _safe_add_column("entities", "carto_consigne_par_id", "INTEGER")
+        _safe_add_column("entities", "carto_consigne_le", "TIMESTAMP")
+        _safe_add_column("entity_user_access", "consigne_vue_le", "TIMESTAMP")
         try:
             with _init_conn() as _conn:
                 _conn.execute(_text(
@@ -712,7 +720,11 @@ def create_app(test_config=None):
                                          "socle_le", "socle_message",
                                          "socle_retour", "carto_etat",
                                          "carto_par_id", "carto_le",
-                                         "carto_message", "carto_retour"],
+                                         "carto_message", "carto_retour",
+                                         "carto_consigne",
+                                         "carto_consigne_par_id",
+                                         "carto_consigne_le"],
+                            "entity_user_access": ["consigne_vue_le"],
                             "carto_change_requests": ["author_seen_at"]})
         # Statut Garant : l'import carto l'écrivait en minuscule, la page Rôles
         # cherchait 'Garant' — un rôle garant d'après la carte n'apparaissait

@@ -152,6 +152,15 @@ class Entity(db.Model):
     # Le mot du champion à l'envoi, et celui du coordinateur en retour.
     carto_message = db.Column(db.Text, nullable=True)
     carto_retour = db.Column(db.Text, nullable=True)
+    # ⚠️⚠️ La CONSIGNE : ce que le coordinateur écrit en CONFIANT la carte
+    # à un champion (« voilà ce que j'attends, voilà les instructions »).
+    # TROIS mots différents vivent sur cette entité, et aucun ne se mélange :
+    # celui-ci au départ, `carto_message` à la soumission, `carto_retour` au
+    # refus. Les réunir ferait lire une note de soumission comme une consigne.
+    carto_consigne = db.Column(db.Text, nullable=True)
+    carto_consigne_par_id = db.Column(db.Integer, db.ForeignKey('users.id'),
+                                      nullable=True)
+    carto_consigne_le = db.Column(db.DateTime, nullable=True)
 
     # Timestamps
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
@@ -1246,6 +1255,12 @@ class EntityUserAccess(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey('users.id'),
                         nullable=False, index=True)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    # ⚠️ La consigne du coordinateur a-t-elle été lue par CE compte ?
+    # NULL = pas encore : la fenêtre s'ouvre à la première visite de la carte,
+    # et c'est tout ce qui distingue « on vient de me la confier » de « je la
+    # dessine depuis trois jours ». Le marqueur vit ICI, par paire, parce que
+    # deux champions peuvent recevoir la même carte à deux moments.
+    consigne_vue_le = db.Column(db.DateTime, nullable=True)
 
     __table_args__ = (
         db.UniqueConstraint('entity_id', 'user_id', name='uq_entity_user_access'),

@@ -149,12 +149,38 @@ def etat(entity, user=None):
                    if entity is not None else ""),
         "je_dessine": False,
         "je_valide": False,
+        "je_confie": False,
+        "confiee_a": [],
+        "visage": "",
+        "consigne": None,
         "palier": None,
     }
     if not actif:
         return out
     out["je_dessine"] = bool(courant == ETAT_CREATION and can_edit(entity, user))
     out["je_valide"] = bool(peut_valider(entity, user))
+    out["je_confie"] = bool(peut_confier(entity, user))
+    out["confiee_a"] = confiee_a(entity)
+    # ⚠️⚠️ LE VISAGE est décidé ICI, pas en Jinja. Le bandeau en avait trois
+    # et il lui en manquait un : « je possède cette carte et j'attends que
+    # quelqu'un la dessine ». Faute de quoi le propriétaire d'une entité
+    # neuve lisait « Valider » éteint et « il faut une carte » — c'est-à-dire
+    # « dessine-la toi-même », l'inverse de ce que le produit dit.
+    # Un verdict au serveur, un `switch` au gabarit : deux jeux de conditions
+    # finiraient par ne plus dire la même chose du même état.
+    if courant == ETAT_SOUMIS:
+        out["visage"] = "examen"
+    else:
+        nommes = {d["id"] for d in out["confiee_a"]}
+        moi = getattr(user, "id", None)
+        if moi is not None and moi in nommes:
+            out["visage"] = "dessine"
+        elif not out["je_confie"]:
+            out["visage"] = "dessine"
+        elif nommes:
+            out["visage"] = "attente"
+        else:
+            out["visage"] = "confier"
     out["message"] = getattr(entity, "carto_message", None) or ""
     quand = getattr(entity, "carto_le", None)
     out["le"] = quand.isoformat() if quand else None
@@ -163,7 +189,209 @@ def etat(entity, user=None):
     out["par"] = _nom(auteur)
     if courant == ETAT_CREATION:
         out["palier"] = palier(entity)
+        # ⚠️ La consigne reste LISIBLE dans le bandeau une fois la fenêtre
+        # fermée : sinon le mot du coordinateur — ses instructions — est
+        # perdu au premier clic sur « Compris ».
+        mot = getattr(entity, "carto_consigne", None)
+        if mot:
+            qui = (db.session.get(User, entity.carto_consigne_par_id)
+                   if getattr(entity, "carto_consigne_par_id", None) else None)
+            out["consigne"] = {"texte": mot, "par": _nom(qui)}
     return out
+
+
+# ── CONFIER la carte à un champion ───────────────────────────────
+
+def confiables(entity, acteur=None):
+    """Les comptes à qui cette carte peut être confiée.
+
+    ⚠️⚠️ Ceux qui peuvent la DESSINER, et eux seuls : `can_edit` n'ouvre
+    le crayon, pendant la création, qu'à un compte nommé **qui a**
+    `propose_carto`. Offrir un `user` dans cette liste lui donnerait l'accès
+    sans le crayon — un piège où le coordinateur attendrait une carto que
+    l'autre ne peut pas faire.
+
+    ⚠️ L'acteur ne s'y trouve pas : se confier la carte à soi-même, c'est
+    « je la dessine », et l'écran a un bouton pour ça.
+    """
+    from Code.models.models import User
+    from Code.permissions import can_propose_carto, current_user
+    acteur = acteur if acteur is not None else current_user()
+    if entity is None:
+        return []
+    deja = set(entity_confiee_ids(entity.id))
+    # ⚠️⚠️ UNE question par STATUT, pas par compte. Mesuré : `a_le_droit` lit
+    # les réglages par `db.session.get(AppSetting, ...)`, et cet appel émet une
+    # requête À CHAQUE FOIS — clé présente comme absente (5 appels, 5
+    # requêtes). Le raccourci par la carte d'identité que le commentaire de
+    # `_reglages_stockes` invoque ne tient pas, et huit comptes de plus
+    # coûtaient huit requêtes de plus — c'est le cliquet du coût qui l'a vu.
+    #
+    # ⚠️ Le mémo est EXACT, pas une approximation : `a_le_droit` ne dépend du
+    # compte que par `user.status` (`niveau_status`, `is_admin`). Et c'est
+    # toujours la MÊME fonction qui tranche — recopier sa règle ici en ferait
+    # une seconde, qui divergerait.
+    par_statut = {}
+    out = []
+    for u in User.query.order_by(User.first_name, User.last_name).all():
+        if acteur is not None and u.id == acteur.id:
+            continue
+        cle = u.status or ""
+        if cle not in par_statut:
+            par_statut[cle] = bool(can_propose_carto(u))
+        if not par_statut[cle]:
+            continue
+        out.append({"id": u.id, "nom": _nom(u), "email": u.email or "",
+                    "statut": u.status or "", "deja": u.id in deja})
+    return out
+
+
+def entity_confiee_ids(entity_id):
+    """Les comptes NOMMÉS sur cette carto. Simple relais, pour un seul import."""
+    from Code.carto_access import entity_user_ids
+    return entity_user_ids(entity_id)
+
+
+def confiee_a(entity):
+    """Qui la dessine, pour le bandeau : [{id, nom}], trié."""
+    from Code.models.models import User
+    if entity is None:
+        return []
+    ids = entity_confiee_ids(entity.id)
+    if not ids:
+        return []
+    gens = User.query.filter(User.id.in_(list(ids))).all()
+    return sorted(({"id": u.id, "nom": _nom(u)} for u in gens),
+                  key=lambda d: d["nom"].lower())
+
+
+def peut_confier(entity, user=None):
+    """Le compte confie-t-il CETTE carte ?
+
+    ⚠️ Le droit est `manage_acces` — celui qui gouverne déjà qui accède à
+    une carto (tableau des droits, page Comptes). Confier, c'est ouvrir la
+    carto à un compte nommé : un second droit pour le même geste finirait
+    par dire autre chose.
+
+    ⚠️ Et seulement pendant la CRÉATION : une carto soumise est figée, et
+    une carto validée se règle depuis la page Partage, où l'accent est sur
+    qui l'OUVRE et non sur qui la dessine.
+    """
+    from Code.carto_access import can_manage_access
+    if entity is None or not en_creation(entity):
+        return False
+    return bool(can_manage_access(entity, user))
+
+
+def confier(entity, user, user_ids, consigne=None):
+    """Confie la carte à des champions, avec le mot du coordinateur.
+
+    Rend (ok, code). UNE transaction : les accès, la consigne et la remise à
+    zéro des « vue » partent ensemble — sinon un refus au milieu laisserait
+    une carte confiée sans son mot, ou l'inverse.
+    """
+    from Code.carto_access import set_acces_nomme
+    from Code.models.models import EntityUserAccess, User
+    from Code.permissions import can_propose_carto
+
+    if entity is None:
+        return False, "pas_de_carto"
+    if not en_creation(entity):
+        return False, "pas_en_creation"
+
+    voulus = []
+    for brut in (user_ids or []):
+        try:
+            uid = int(brut)
+        except (TypeError, ValueError):
+            continue
+        cible = db.session.get(User, uid)
+        if cible is None:
+            return False, "compte_inconnu"
+        # ⚠️ On REFUSE au lieu d'accorder un accès sans le crayon : le
+        # coordinateur attendrait une carto que l'autre ne peut pas faire.
+        if not can_propose_carto(cible):
+            return False, "pas_dessinateur"
+        voulus.append(uid)
+    if not voulus:
+        return False, "sans_personne"
+
+    for uid in voulus:
+        set_acces_nomme(entity, uid, True)
+    db.session.flush()
+
+    mot = (consigne or "").strip() or None
+    entity.carto_consigne = mot
+    entity.carto_consigne_par_id = user.id if user is not None else None
+    entity.carto_consigne_le = datetime.utcnow()
+    # ⚠️⚠️ On remet TOUTES les lignes à « pas lue », y compris celles de
+    # quelqu'un qui avait déjà lu : le mot a changé, et c'est le NOUVEAU
+    # qu'il doit voir. Un « vue » gardé ferait disparaitre la consigne pour
+    # celui qui en a le plus besoin — celui qui a déjà commencé.
+    (EntityUserAccess.query
+     .filter_by(entity_id=entity.id)
+     .update({"consigne_vue_le": None}, synchronize_session=False))
+    db.session.commit()
+    return True, None
+
+
+def consigne_pour(entity, user=None):
+    """La consigne que CE compte n'a pas encore lue, ou None.
+
+    C'est ce que la fenêtre de la page Carte lit. Elle ne rend rien dès que
+    la carte n'est plus en création : une consigne de départ n'a plus de sens
+    une fois la carte soumise.
+    """
+    from Code.models.models import EntityUserAccess, User
+    from Code.permissions import current_user
+    user = user if user is not None else current_user()
+    if entity is None or user is None or not en_creation(entity):
+        return None
+    mot = getattr(entity, "carto_consigne", None)
+    if not mot:
+        return None
+    ligne = EntityUserAccess.query.filter_by(entity_id=entity.id,
+                                             user_id=user.id).first()
+    if ligne is None or ligne.consigne_vue_le is not None:
+        return None
+    auteur = (db.session.get(User, entity.carto_consigne_par_id)
+              if getattr(entity, "carto_consigne_par_id", None) else None)
+    quand = getattr(entity, "carto_consigne_le", None)
+    return {"texte": mot, "par": _nom(auteur), "carto": entity.name,
+            "entity_id": entity.id,
+            "le": quand.isoformat() if quand else None}
+
+
+def marquer_consigne_vue(entity, user):
+    """« Compris » : on ne la rouvre plus à ce compte. Rend True si ça a porté."""
+    from Code.models.models import EntityUserAccess
+    if entity is None or user is None:
+        return False
+    ligne = EntityUserAccess.query.filter_by(entity_id=entity.id,
+                                             user_id=user.id).first()
+    if ligne is None:
+        return False
+    if ligne.consigne_vue_le is None:
+        ligne.consigne_vue_le = datetime.utcnow()
+        db.session.commit()
+    return True
+
+
+def a_dessiner(user):
+    """Les cartes qu'on a confiées à CE compte et qui attendent son dessin.
+
+    Source unique du compteur de la fenêtre de bienvenue et de ce que l'écran
+    montre : le chiffre annoncé et la liste ne peuvent pas diverger.
+    """
+    from Code.models.models import Entity, EntityUserAccess
+    if user is None:
+        return []
+    return (Entity.query
+            .join(EntityUserAccess, EntityUserAccess.entity_id == Entity.id)
+            .filter(EntityUserAccess.user_id == user.id,
+                    Entity.carto_etat == ETAT_CREATION)
+            .order_by(Entity.carto_consigne_le.desc())
+            .all())
 
 
 # ── Les trois transitions ──────────────────────────────────────────────────

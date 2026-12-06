@@ -250,6 +250,22 @@ def _etat_de_la_carte(entity):
         return None
 
 
+def _consigne_de_la_carte(entity):
+    """Les instructions du coordinateur que ce compte n'a pas encore lues.
+
+    ⚠️ Rendue par le SERVEUR, pas par un `fetch` : une fenêtre qui paraît
+    une image plus tard se lit comme un défaut, et la page connaît déjà le
+    texte. Un échec n'empêche pas la page.
+    """
+    try:
+        from Code.carto_validation import consigne_pour
+        if entity is None or not session.get('user_id'):
+            return None
+        return consigne_pour(entity)
+    except Exception:
+        return None
+
+
 def _cartes_a_valider():
     """Combien de cartes d'AUTRES entités attendent la décision de ce compte.
 
@@ -455,6 +471,9 @@ def activities_map_page():
         # avec le socle (page Activités), qui porte sur les FICHES.
         etat_carte=_etat_de_la_carte(active_entity),
         cartes_a_valider=_cartes_a_valider(),
+        # ⚠️ « Une carte vous a été confiée » : le mot du coordinateur, à la
+        # PREMIÈRE ouverture seulement. Rendu serveur, comme le bandeau.
+        consigne_carte=_consigne_de_la_carte(active_entity),
     )
 
 
@@ -625,9 +644,23 @@ def create_entity():
     entity_dir = ensure_entity_dir(entity.id)
     print(f"[CARTO] Nouvelle entité créée et activée: {entity.id} -> {entity_dir}")
 
+    # ⚠️⚠️ PLUS de `redirect_url` vers l'éditeur. Demandé le 2026-12-06 :
+    # « il ne doit pas aller dans l'outil automatiquement ; à la place on doit
+    # afficher une pop-up qui demande à qui on souhaite partager la carto
+    # créée ». Jeté dans l'éditeur, le coordinateur en déduisait que la carte
+    # était à lui de dessiner — or c'est au champion de la faire, et c'est
+    # tout le propos du circuit création → soumission → validation.
+    #
+    # ⚠️ `confier` dit à l'écran quoi ouvrir, et il est FAUX pour qui ne peut
+    # pas confier : si une entreprise a ouvert `cree_cartos` au champion sans
+    # lui ouvrir `manage_acces`, celui-là n'a personne à qui la confier — on
+    # le mène alors à l'éditeur, comme avant.
+    from Code.carto_access import can_manage_access
+    peut_confier = bool(can_manage_access(entity))
     return jsonify({
         "status": "ok",
-        "redirect_url": "/cartography/editor",
+        "confier": peut_confier,
+        "redirect_url": None if peut_confier else "/cartography/editor",
         "entity": {
             "id": entity.id,
             "name": entity.name,

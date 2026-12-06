@@ -1,0 +1,165 @@
+<!-- carto_consigne_popup.html — « une carte vous a été confiée ».
+
+     Demandé le 2026-12-06 :
+
+       « on valide et cela envoie au(x) champion(s) concerné(s) la nouvelle
+         entité ainsi que le message du coordinateur. Le champion doit être
+         notifié de cela ; lorsqu'il active l'entité pour la première fois le
+         message de celui qui a transféré la carto apparaît, on peut le fermer
+         et commencer à créer la carto. »
+
+     ⚠️ Rendue par le SERVEUR, pas remplie par un `fetch` : une fenêtre qui
+     apparaît une image plus tard se lit comme un défaut, et il n'y a pas de
+     raison de payer un aller-retour pour un texte que la page connaît déjà.
+
+     ⚠️ Elle ne s'empile pas : la bienvenue, le transfert d'entité et la
+     décision sur une proposition passent d'abord. C'est l'idiome déjà tenu
+     par `carto_decision_popup.html`.
+
+     ⚠️ Fermer n'EFFACE pas le mot : il reste lisible dans le bandeau de la
+     page Carte (`.cva-consigne`). Sinon les instructions du coordinateur sont
+     perdues au premier clic.
+     Route : /cartography/api/carto/<id>/consigne/vue -->
+{% if consigne_carte %}
+<style>
+  #cgc-overlay{
+    position:fixed; inset:0; z-index:10045;
+    display:none; align-items:center; justify-content:center;
+    background:rgba(8,12,22,.55); backdrop-filter:blur(6px);
+    opacity:0; transition:opacity .25s ease;
+  }
+  #cgc-overlay.cgc-visible{opacity:1}
+  #cgc-card{
+    width:min(94vw,540px); max-height:min(86vh,700px);
+    display:flex; flex-direction:column;
+    background:#fff; color:#111827;
+    border-radius:16px; overflow:hidden;
+    box-shadow:0 24px 60px rgba(8,12,22,.32);
+    transform:translateY(10px) scale(.985);
+    transition:transform .25s cubic-bezier(.4,0,.2,1);
+    font-family:'DM Sans',system-ui,sans-serif;
+  }
+  #cgc-overlay.cgc-visible #cgc-card{transform:none}
+  /* AMBRE : la couleur de la gouvernance, celle du bandeau et de la fenêtre
+     « Confier ». On voit d'où le message vient. */
+  .cgc-head{flex:none; padding:19px 22px 16px; color:#fff;
+    background:linear-gradient(135deg,#d97706,#b45309)}
+  .cgc-badge{display:inline-flex; align-items:center; gap:6px;
+    font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+    background:rgba(255,255,255,.18); border-radius:999px; padding:4px 10px}
+  .cgc-title{margin:10px 0 0; font-family:'Fraunces',Georgia,serif;
+    font-size:21px; font-weight:600; line-height:1.3}
+  .cgc-body{flex:1; min-height:0; overflow:auto; padding:17px 22px;
+    display:flex; flex-direction:column; gap:12px}
+  .cgc-qui{margin:0; font-size:14px; line-height:1.55; color:#334155}
+  .cgc-qui b{color:#0f172a}
+  .cgc-mot{margin:0; padding:13px 15px; border-radius:12px;
+    background:#fffaf1; border:1px solid #f3cf93;
+    font-size:14.5px; line-height:1.6; color:#78350f; white-space:pre-line}
+  .cgc-mot.est-vide{font-style:italic; color:#a1a1aa;
+    background:#f8fafc; border-color:#e2e8f0; border-style:dashed}
+  .cgc-foot{flex:none; display:flex; justify-content:flex-end; gap:10px;
+    padding:13px 22px; border-top:1px solid #eef2f7; background:#f8fafc}
+  .cgc-b{display:inline-flex; align-items:center; gap:8px; padding:10px 17px;
+    border:1px solid #d7dde7; border-radius:10px; background:#fff;
+    font:inherit; font-size:13.5px; font-weight:700; color:#334155; cursor:pointer}
+  .cgc-b:hover{background:#f1f5f9}
+  .cgc-b--plein{border-color:transparent; color:#fff;
+    background:linear-gradient(135deg,#d97706,#b45309);
+    box-shadow:0 1px 3px rgba(120,72,12,.3)}
+  .cgc-b--plein:hover{background:linear-gradient(135deg,#e08a16,#c2600b)}
+</style>
+
+<div id="cgc-overlay" role="dialog" aria-modal="true" aria-labelledby="cgc-title">
+  <div id="cgc-card">
+    <div class="cgc-head">
+      <span class="cgc-badge"><i class="fa-solid fa-map-location-dot"></i> {{ t('carte.cg_t') }}</span>
+      <h2 class="cgc-title" id="cgc-title">{{ consigne_carte.carto }}</h2>
+    </div>
+    <div class="cgc-body">
+      <p class="cgc-qui" id="cgc-qui"></p>
+      <p class="cgc-mot{{ ' est-vide' if not consigne_carte.texte }}" id="cgc-mot"></p>
+    </div>
+    <div class="cgc-foot">
+      <button type="button" class="cgc-b" id="cgc-ok">{{ t('carte.cg_ok') }}</button>
+      <button type="button" class="cgc-b cgc-b--plein" id="cgc-editeur">
+        <i class="fa-solid fa-pen-ruler"></i> {{ t('carte.cg_editeur') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  const EID = {{ consigne_carte.entity_id | tojson }};
+  const QUI = {{ consigne_carte.par | tojson }};
+  const CARTO = {{ consigne_carte.carto | tojson }};
+  const TXT = {{ (consigne_carte.texte or '') | tojson }};
+  const PHRASE = {{ t('carte.cg_d') | tojson }};
+  const SANS = {{ t('carte.cg_sans_mot') | tojson }};
+
+  const el = (id) => document.getElementById(id);
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  /* ⚠️ La phrase porte un `<b>` : on l'insère en HTML, et on ÉCHAPPE les deux
+     valeurs, qui viennent de la base (un nom de carto, un nom de personne). */
+  el('cgc-qui').innerHTML = PHRASE
+    .replace('{qui}', '<b>' + esc(QUI) + '</b>')
+    .replace('{carto}', esc(CARTO));
+  el('cgc-mot').textContent = TXT || SANS;
+
+  async function vue() {
+    try {
+      await fetch(`/cartography/api/carto/${EID}/consigne/vue`,
+                  { method: 'POST', credentials: 'same-origin' });
+    } catch (_) { /* la fenêtre reviendra : rien de perdu */ }
+  }
+
+  function fermer() {
+    const ov = el('cgc-overlay');
+    ov.classList.remove('cgc-visible');
+    setTimeout(() => { ov.style.display = 'none'; }, 250);
+  }
+
+  el('cgc-ok').addEventListener('click', async () => { await vue(); fermer(); });
+  el('cgc-editeur').addEventListener('click', async () => {
+    await vue();
+    window.location.href = '/cartography/editor';
+  });
+
+  /* On ne s'empile pas sur une autre fenêtre : la bienvenue, le transfert
+     d'une entité et la décision sur une proposition passent d'abord. */
+  function libre() {
+    return ['welcome-popup-overlay', 'eso-overlay', 'cdp-overlay'].every((id) => {
+      const x = document.getElementById(id);
+      return !x || getComputedStyle(x).display === 'none';
+    });
+  }
+
+  function afficher() {
+    const ov = el('cgc-overlay');
+    ov.style.display = 'flex';
+    requestAnimationFrame(() => ov.classList.add('cgc-visible'));
+  }
+
+  function quandLibre(suite) {
+    if (libre()) { suite(); return; }
+    const obs = new MutationObserver(() => {
+      if (libre()) { obs.disconnect(); suite(); }
+    });
+    ['welcome-popup-overlay', 'eso-overlay', 'cdp-overlay'].forEach((id) => {
+      const x = document.getElementById(id);
+      if (x) obs.observe(x, { attributes: true, attributeFilter: ['style', 'class'] });
+    });
+  }
+
+  function demarrer() { setTimeout(() => quandLibre(afficher), 400); }
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', demarrer);
+  } else { demarrer(); }
+})();
+</script>
+{% endif %}

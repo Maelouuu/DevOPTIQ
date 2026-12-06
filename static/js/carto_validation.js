@@ -97,6 +97,25 @@
     if (s) s.addEventListener('click', function () { ouvrirSaisie('soumettre'); });
     if (v) v.addEventListener('click', function () { ouvrirSaisie('valider'); });
     if (r) r.addEventListener('click', function () { ouvrirSaisie('renvoyer'); });
+    /* ⚠️⚠️ « Confier » / « Changer » : le geste qui MANQUAIT. Sans lui, le
+       propriétaire d'une entité neuve ne lisait que « Valider » éteint plus
+       « il faut une carte » — autrement dit « dessine-la toi-même », quand
+       c'est au champion de la faire.
+       ⚠️ La fenêtre vit dans `carto_confier_modal.html`, qui n'est rendu que
+       pour qui règle l'accès : on vérifie qu'elle est là plutôt que de
+       supposer. Un `window.cartoConfier` absent laisserait ce clic muet. */
+    var c = document.getElementById('cva-confier');
+    if (c) c.addEventListener('click', function () {
+      if (window.cartoConfier) {
+        /* ⚠️ On ne passe PAS le nom : il s'écrit déjà dans le bandeau de
+           page, et le répéter en attribut le mettait une TROISIÈME fois dans
+           le document (`test_94` l'a vu). La fenêtre le reçoit de
+           `/confiables`, qui répond en quelques millisecondes. */
+        window.cartoConfier.ouvrir(entite(), '');
+      } else {
+        dire(T('err'), true);
+      }
+    });
     var a = document.getElementById('cva-annuler');
     if (a) a.addEventListener('click', fermerSaisie);
     if (bOk) bOk.addEventListener('click', envoyer);

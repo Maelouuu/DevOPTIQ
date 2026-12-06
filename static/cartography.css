@@ -5977,6 +5977,22 @@ body.a-carto-scene { margin-bottom: 0; }
 .cva--file .cva-b { border-color: #cbd5e1; color: #1e293b; }
 .cva--file .cva-b-ic { background: #475569; }
 
+/* ⚠️ Les instructions du coordinateur, et c'est la SEULE trace qui reste
+   une fois la fenêtre fermée : sans elle son mot est perdu au premier
+   « Compris ». Ambre soutenu, comme la fenêtre d'où il vient. */
+.cva-consigne {
+  margin: 9px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: rgba(255, 255, 255, .86);
+  border: 1px solid #f3cf93;
+  color: #78350f;
+  white-space: pre-line;
+}
+.cva-consigne b { display: block; margin-bottom: 2px; }
+
 .cva-manque, .cva-retour, .cva-mot {
   margin: 9px 0 0;
   padding: 8px 11px;
