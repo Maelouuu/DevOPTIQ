@@ -1599,6 +1599,97 @@ body.imh-ouvert { overflow: hidden; }
 .imh-rp-dest { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; }
 .imh-rp-dest small { font-size: 12.5px; color: var(--imh-muted); font-style: italic; }
 
+/* ── Savoirs et savoir-faire ────────────────────────────────────────────
+   Le classement vit DANS `.imh-rapport` : c'est le même objet que le compte
+   rendu de rapprochement — ce que l'IA propose, en attente de validation. */
+.imh-cl-barre {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.imh-cl-q {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--imh-line);
+  font: inherit;
+  font-size: 13.5px;
+  background: #fff;
+}
+.imh-cl-q:focus-visible { outline: 2px solid #e9a8cc; outline-offset: 1px; }
+.imh-cl-bilan {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--imh-ink-2);
+  white-space: nowrap;
+}
+/* La liste peut faire deux cents lignes : elle défile DANS le compte rendu,
+   sinon le pied — qui porte « Garder n classements » — part hors de vue. */
+.imh-cl-liste {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(46vh, 420px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.imh-cl {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--imh-line);
+  background: #fff;
+  animation: imhCarte .3s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: calc(min(var(--i, 0), 24) * 22ms);
+}
+/* ⚠️ `[hidden]` est une règle du NAVIGATEUR : la classe ci-dessus pose un
+   `display`, donc elle l'emporte. Le filtre ne masquerait rien sans ceci. */
+.imh-cl[hidden] { display: none; }
+.imh-cl-t { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.imh-cl-t strong { font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.imh-cl-t small { font-size: 12.5px; color: var(--imh-muted); font-style: italic; overflow-wrap: anywhere; }
+/* Trois états, pas une case à cocher : l'IA propose, et on CORRIGE — la
+   troisième marche (« Compétence ») est ce qui se passe sans classement. */
+.imh-cl-seg {
+  display: flex;
+  flex: none;
+  border-radius: 10px;
+  border: 1px solid var(--imh-line);
+  overflow: hidden;
+  background: #f8f9fc;
+}
+.imh-cl-b {
+  padding: 6px 11px;
+  border: 0;
+  border-left: 1px solid var(--imh-line);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--imh-ink-2);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color .15s, background .15s;
+}
+.imh-cl-b:first-child { border-left: 0; }
+.imh-cl-b:hover { background: #fff; }
+.imh-cl-b.on {
+  color: #fff;
+  background: linear-gradient(135deg, var(--imh-ia-a), var(--imh-ia-b));
+}
+.imh-cl-b:focus-visible { outline: 2px solid #e9a8cc; outline-offset: -2px; }
+.imh-cl-rien[hidden] { display: none; }
+
+@media (max-width: 760px) {
+  .imh-cl { flex-wrap: wrap; }
+  .imh-cl-seg { width: 100%; }
+  .imh-cl-b { flex: 1; text-align: center; }
+}
+
 .imh-lc {
   border-radius: 14px;
   border: 1px solid var(--imh-line);

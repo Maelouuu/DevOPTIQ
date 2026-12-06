@@ -2545,6 +2545,27 @@ TRANSLATIONS = {
         'imph.rp_rapprochees': '{n} rapprochée|{n} rapprochées',
         'imph.rp_examinees': '{n} tâche examinée|{n} tâches examinées',
         'imph.rp_titre': "Compte rendu de l'IA",
+        'imph.cl_titre': 'Savoirs et savoir-faire',
+        'imph.cl_examines': '{n} libellé examiné|{n} libellés examinés',
+        'imph.cl_consigne': "L'IA propose une nature pour chaque libellé de la colonne « Skills / Knowledge ». Corrigez ce qui ne va pas : un libellé laissé en compétence est importé comme aujourd'hui.",
+        'imph.cl_q': 'Chercher un libellé…',
+        'imph.cl_vide': 'Aucun libellé ne correspond.',
+        'imph.cl_savoir': 'Savoir',
+        'imph.cl_savoir_faire': 'Savoir-faire',
+        'imph.cl_competence': 'Compétence',
+        'imph.cl_bilan': '{s} · {f} · {c}',
+        'imph.cl_n_savoir': '{n} savoir|{n} savoirs',
+        'imph.cl_n_savoir_faire': '{n} savoir-faire|{n} savoir-faire',
+        'imph.cl_n_competence': '{n} compétence|{n} compétences',
+        'imph.cl_non_classe': "L'IA ne l'a pas classé.",
+        'imph.cl_appliquer': 'Garder {n} classement|Garder {n} classements',
+        'imph.cl_applique': '{s} et {f} retenus',
+        'imph.ia_classer': "Classer avec l'IA",
+        'imph.ia_classer_texte': "{n} libellé dans la colonne Skills / Knowledge. L'IA dit si c'est un savoir ou un savoir-faire.|{n} libellés dans la colonne Skills / Knowledge. L'IA dit lesquels sont des savoirs et lesquels des savoir-faire.",
+        'imph.ia_reclasser': 'Revoir le classement',
+        'imph.classer_sans_ia': '{n} libellé dans la colonne Skills / Knowledge. Sans clé IA, il est importé comme compétence.|{n} libellés dans la colonne Skills / Knowledge. Sans clé IA, ils sont importés comme compétences.',
+        'imph.res_savoirs': 'savoir ajouté|savoirs ajoutés',
+        'imph.res_savoir_faires': 'savoir-faire ajouté|savoir-faire ajoutés',
         'imph.leg_ignore': 'Ces tâches ne seront pas importées',
         'imph.leg_a_rattacher': 'Aucune activité ne correspond : choisissez-la',
         'imph.leg_ia': "Activité proposée par l'IA",
@@ -5236,6 +5257,27 @@ TRANSLATIONS = {
         'imph.rp_rapprochees': '{n} matched|{n} matched',
         'imph.rp_examinees': '{n} task examined|{n} tasks examined',
         'imph.rp_titre': 'AI report',
+        'imph.cl_titre': 'Knowledge and practical skills',
+        'imph.cl_examines': '{n} label examined|{n} labels examined',
+        'imph.cl_consigne': 'The AI suggests a nature for each label of the “Skills / Knowledge” column. Correct what is wrong: a label left as a skill is imported as it is today.',
+        'imph.cl_q': 'Search a label…',
+        'imph.cl_vide': 'No label matches.',
+        'imph.cl_savoir': 'Knowledge',
+        'imph.cl_savoir_faire': 'Practical skill',
+        'imph.cl_competence': 'Skill',
+        'imph.cl_bilan': '{s} · {f} · {c}',
+        'imph.cl_n_savoir': '{n} knowledge item|{n} knowledge items',
+        'imph.cl_n_savoir_faire': '{n} practical skill|{n} practical skills',
+        'imph.cl_n_competence': '{n} skill|{n} skills',
+        'imph.cl_non_classe': 'The AI did not classify it.',
+        'imph.cl_appliquer': 'Keep {n} choice|Keep {n} choices',
+        'imph.cl_applique': '{s} and {f} kept',
+        'imph.ia_classer': 'Classify with AI',
+        'imph.ia_classer_texte': '{n} label in the Skills / Knowledge column. The AI says whether it is knowledge or a practical skill.|{n} labels in the Skills / Knowledge column. The AI says which are knowledge and which are practical skills.',
+        'imph.ia_reclasser': 'Review the classification',
+        'imph.classer_sans_ia': '{n} label in the Skills / Knowledge column. Without an AI key it is imported as a skill.|{n} labels in the Skills / Knowledge column. Without an AI key they are imported as skills.',
+        'imph.res_savoirs': 'knowledge item added|knowledge items added',
+        'imph.res_savoir_faires': 'practical skill added|practical skills added',
         'imph.leg_ignore': "These tasks won't be imported",
         'imph.leg_a_rattacher': 'No activity matches: pick one',
         'imph.leg_ia': 'Activity suggested by the AI',
@@ -5558,9 +5600,42 @@ def hsc_level_label(raw, lang: str | None = None) -> str:
 # fil du temps (français, anglais) : on reconnaît une famille, pas une liste.
 _ROLE_STATUTS = {
     'realisateur': 'task.role_doer',   'doer':     'task.role_doer',
+    # ⚠️ « executant » est le dialecte de l'IMPORT : `injecter_groupes` l'a
+    # écrit pendant des mois, et il n'était reconnu par personne — le badge
+    # s'affichait brut (« executant ») et sans style, dans les deux langues.
+    # C'est ce que le pilote rapportait sous « on ne récupère pas les doer ».
+    # L'import écrit désormais la valeur canonique (`STATUTS_TACHE`), mais
+    # cette ligne reste : les lignes DÉJÀ en base doivent se lire.
+    'executant':   'task.role_doer',   'executor': 'task.role_doer',
     'conseil':     'task.role_advisor', 'advisor':  'task.role_advisor',
     'approbateur': 'task.role_approver', 'approver': 'task.role_approver',
     'ressource':   'task.role_resource', 'resource': 'task.role_resource',
+}
+
+# La classe CSS de chaque FAMILLE. `activities_list.css` ne déclare que ces
+# quatre formes : un statut écrit autrement (« executant », « Approver »)
+# doit y retomber, sinon le badge n'a aucune couleur.
+_ROLE_CLASSES = {
+    'task.role_doer': 'realisateur',
+    'task.role_advisor': 'conseil',
+    'task.role_approver': 'approbateur',
+    'task.role_resource': 'ressource',
+}
+
+#: La valeur CANONIQUE écrite en base pour chaque famille — celle que
+#: l'écran pose dans `tasks_partial.html`. Tout code qui crée un lien
+#: rôle ↔ tâche lit ici, jamais une chaîne à lui : c'est ce qui évite un
+#: troisième dialecte.
+#:
+#: ⚠️ La casse COMPTE dans l'autre sens : `activity_roles.status` avait
+#: déjà payé ce défaut en 2026-08 (« garant » minuscule, la page Rôles
+#: cherchait « Garant », et un garant n'apparaissait NULLE PART dans sa
+#: fiche).
+STATUTS_TACHE = {
+    'doer': 'Réalisateur',
+    'advisor': 'Conseil',
+    'approver': 'Approbateur',
+    'resource': 'Ressource',
 }
 
 
@@ -5594,9 +5669,22 @@ def role_status_label(raw, lang: str | None = None) -> str:
 
 
 def role_status_class(raw) -> str:
-    """La classe CSS du badge, dérivée du statut brut (`.realisateur`…).
+    """La classe CSS du badge, dérivée de la FAMILLE du statut (`.realisateur`…).
 
     ⚠️ Elle suit la DONNÉE, pas la langue : `activities_list.css` ne déclare
     que les quatre formes françaises normalisées.
+
+    ⚠️⚠️ Elle rendait le statut brut normalisé, donc `executant` → `.executant`,
+    `Doer` → `.doer`, `Approver` → `.approver` : AUCUNE de ces trois classes
+    n'est déclarée, et le badge sortait sans couleur. On passe par la famille,
+    ce qui ramène les trois sur leur classe. Un statut qu'aucune famille ne
+    reconnaît garde sa forme normalisée — la colonne est du texte libre, et un
+    badge neutre vaut mieux qu'un badge effacé.
+
+    ⚠️ La même règle vit dans `classeStatutRole` (tasks_roles.js), qui sert
+    après un ajout ou un retrait : `tests/test_178_roles_de_tache_affiches.py`
+    confronte les deux.
     """
-    return _statut_normalise(raw).replace(' ', '')
+    nu = _statut_normalise(raw).replace(' ', '')
+    cle = _ROLE_STATUTS.get(_statut_normalise(raw))
+    return _ROLE_CLASSES.get(cle, nu)

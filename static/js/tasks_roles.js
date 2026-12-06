@@ -119,17 +119,52 @@ fetch(`/tasks/${taskId}/roles/add`, {
    `const` : `tasks_roles.js` est chargé APRÈS `tasks.js` et redéfinit cinq de
    ses fonctions (c'est lui qui gagne au rendu) ; un `const` répété lèverait
    une SyntaxError et couperait tout le script. */
+// Le statut d'un rôle de tâche est du texte LIBRE, écrit de plusieurs façons
+// au fil du temps. ⚠️ La MÊME table que `_ROLE_STATUTS` (Code/translations.py) :
+// le serveur rend les badges de la liste, ce fichier les refait après un ajout
+// ou un retrait, et `tests/test_178_roles_de_tache_affiches.py` confronte les
+// deux. ⚠️ Déclarée avec `function`, et sa table À L'INTÉRIEUR : ce fichier
+// partage la portée globale avec `tasks.js` et `tools.js`, où un `const`
+// répété lèverait une SyntaxError qui couperait tout le script.
+function normStatutRole(brut) {
+  return String(brut == null ? '' : brut).trim().toLowerCase()
+    .replace(/[éèê]/g, 'e').replace(/à/g, 'a');
+}
+
+function familleStatutRole(brut) {
+  const table = {
+    'realisateur': 'doer', 'doer': 'doer',
+    // ⚠️ « executant » est le dialecte de l'IMPORT, écrit pendant des mois :
+    // les lignes déjà en base doivent se lire.
+    'executant': 'doer', 'executor': 'doer',
+    'conseil': 'advisor', 'advisor': 'advisor',
+    'approbateur': 'approver', 'approver': 'approver',
+    'ressource': 'resource', 'resource': 'resource',
+  };
+  return table[normStatutRole(brut)] || '';
+}
+
 function roleStatusLabel(brut) {
   const L = window.TASK_I18N || {};
-  const cle = String(brut == null ? '' : brut).trim().toLowerCase()
-    .replace(/[éèê]/g, 'e').replace(/à/g, 'a');
-  const table = {
-    'realisateur': L.role_doer, 'doer': L.role_doer,
-    'conseil': L.role_advisor, 'advisor': L.role_advisor,
-    'approbateur': L.role_approver, 'approver': L.role_approver,
-    'ressource': L.role_resource, 'resource': L.role_resource,
+  const libelles = {
+    doer: L.role_doer, advisor: L.role_advisor,
+    approver: L.role_approver, resource: L.role_resource,
   };
-  return table[cle] || brut;
+  return libelles[familleStatutRole(brut)] || brut;
+}
+
+// La classe CSS du badge : `activities_list.css` ne déclare que les quatre
+// formes françaises. ⚠️⚠️ Elle était calculée à la main en bas de ce fichier
+// (`role.status.toLowerCase().replace('é', 'e')`) — une TROISIÈME
+// implémentation, qui laissait `executant`, `Doer` et `Approver` sans aucune
+// couleur, et qui levait sur un statut nul. Elle suit maintenant la FAMILLE,
+// comme `role_status_class` au serveur.
+function classeStatutRole(brut) {
+  const classes = {
+    doer: 'realisateur', advisor: 'conseil',
+    approver: 'approbateur', resource: 'ressource',
+  };
+  return classes[familleStatutRole(brut)] || normStatutRole(brut).replace(/ /g, '');
 }
 
 function loadTaskRolesForDisplay(taskId) {
@@ -151,8 +186,7 @@ fetch(`/tasks/${taskId}/roles`)
         badge.className = 'role-badge';
         badge.dataset.roleId = role.id;
 
-        // Déterminer la classe du status
-        const statusClass = role.status.toLowerCase().replace('é', 'e');
+        const statusClass = classeStatutRole(role.status);
 
         badge.innerHTML = `
           <i class="fa-solid fa-user"></i> ${role.name}

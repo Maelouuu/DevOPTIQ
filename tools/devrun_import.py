@@ -96,7 +96,43 @@ COLLABS = [["Prénom", "Nom", "E-mail", "Statut", "Rôle"],
            ["Priya", "Bhivare", "priya.bhivare@exemple.in", "Coordinateur", ""],
            ["Déjà", "Là", "deja@test.local", "", ""]]
 
+# ⚠️ La FORME du vrai fichier du pilote : dix colonnes, l'activité / le garant
+# / le département écrits sur la seule première ligne de leur bloc, le doer
+# presque partout et l'approbateur rarement, et une colonne
+# « Skills/ Knowleged » (la faute de frappe est dans le fichier) qui mélange
+# des CONNAISSANCES et des PRATIQUES. Sans un fichier de cette forme, le
+# classement ne se voit sur aucun écran.
+PILOTE = [
+    ["ID", "Department", "Activity", "Guarantor", "Task", "Tool", "Doer",
+     "Approver", "Skills/ Knowleged", "MISC"],
+    ["1", "Sales", "Clarify RFQ Requirements", "Sales & customer Relationship",
+     "Read the customer specification", "Teamcenter, Outlook", "Sales engineer",
+     "Sales manager",
+     "Knowledge of specifications, Customer Communication Skills, Documentation",
+     "revu en CFT"],
+    [None, None, None, None, "List open technical questions", "Excel",
+     "Sales engineer", None,
+     "Technical reading, Analytical Thinking, Standards Knowledge", None],
+    ["2", "Finance", "Cost estimation", "Administrative & Financial Management",
+     "Collect child-part prices", "SAP", "Cost engineer", "Finance manager",
+     "Costing, SAP Process Knowledge, Supplier Price Analysis", None],
+    [None, None, None, None, "Build the cost breakdown", "SAP, Excel",
+     "Cost engineer", None,
+     "Cost Breakdown Structuring, Excel Proficiency, Communication", None],
+    ["3", "Purchasing", "Negociation", "Negotiation & supplier Relations",
+     "Prepare the negotiation file", "Excel", "Buyer", "Purchasing manager",
+     "Negotiation, Contract Law Knowledge, Stakeholder Management",
+     "trame groupe"],
+    ["4", "PDE", "Identify Part", "Product Design & Engineering",
+     "Identify the part family", "Teamcenter", "Design engineer",
+     "Engineering manager",
+     "Product knowledge, CAD Proficiency, GD&T Understanding", None],
+    [None, None, None, None, "Check similar existing parts", "Teamcenter",
+     "Design engineer", None, "No Special skills required", None],
+]
+
 _classeur("roles.xlsx", ("Postes", ROLES))
+_classeur("pilote_task_list.xlsx", ("Sheet1", PILOTE))
 _classeur("taches_rfq_client.xlsx", ("RFQ tasks", TACHES))
 _classeur("outils.xlsx", ("Outils", OUTILS))
 _classeur("export_sirh.xlsx", ("Export", [
@@ -198,7 +234,34 @@ _MOTS = {
 _MOTS_NOM_COMPLET = ("collaborateur", "personne", "salarie", "employe", "nom complet")
 
 
+# Une règle grossière, pour que l'écran ait quelque chose à montrer : ce qui
+# porte un mot de CONNAISSANCE est un savoir, ce qui porte un mot de PRATIQUE
+# un savoir-faire, et ce qui ne dit ni l'un ni l'autre revient en « low » —
+# c'est ce cas qui doit arriver DÉCOCHÉ.
+_MOTS_SAVOIR = ("knowledge", "knowleged", "specification", "standard", "norm",
+                "law", "regulation", "principle", "understanding", "savoir")
+_MOTS_FAIRE = ("proficiency", "skills", "analysis", "structuring", "reading",
+               "negotiation", "costing", "management", "thinking")
+
+
 def _ia_simulee(systeme, contenu):
+    if "libelles" in contenu:                       # classer les compétences
+        out = []
+        for x in contenu["libelles"]:
+            b = x.lower()
+            if any(m in b for m in _MOTS_SAVOIR):
+                nat, conf = "savoir", "high"
+            elif any(m in b for m in _MOTS_FAIRE):
+                nat, conf = "savoir_faire", "high"
+            else:
+                nat, conf = "savoir_faire", "low"
+            out.append({"libelle": x, "nature": nat, "confiance": conf,
+                        "raison": "" if conf == "high" else
+                        ("IA simulée : libellé trop vague pour trancher."
+                         if contenu.get("langue_des_remarques") == "français"
+                         else "Simulated AI: label too vague to decide.")})
+        return {"classement": out}
+
     if "unmatched" in contenu:                      # rapprocher des activités
         acts = contenu["db_activities"]
         resolus = []

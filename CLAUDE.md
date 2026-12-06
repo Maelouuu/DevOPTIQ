@@ -15329,6 +15329,221 @@ Tests : `tests/test_192_carte_creation_validation.py` (42 cas).
 
 ---
 
+### L'IMPORT GLOBAL : les doer/approver ne se LISAIENT pas (2026-12-06)
+
+« L'import global ne récupère que les tâches, pas ce qu'il y a à l'intérieur :
+on ne récupère pas les doer, approuver, etc. » Signalé avec le vrai fichier du
+pilote (`PM_Harmonized MAP_Task List`, 186 lignes, 10 colonnes : ID ·
+Department · Activity · Guarantor · Task · Tool · Doer · Approver ·
+`Skills/ Knowleged` · MISC).
+
+⚠️⚠️ **MESURÉ AVANT de toucher à quoi que ce soit**, en rejouant le pipeline du
+hub sur ce fichier : **les données ARRIVAIENT bien.**
+
+| | relevé |
+|---|---|
+| tâches | 185 |
+| outils | 107, pour **260 liens** |
+| rôles | 52, pour **181 liens de tâche** |
+| compétences | 251 |
+| savoirs / savoir-faire | 0 / 0 |
+
+Ce n'était donc pas la lecture qui perdait quelque chose. **Ce qui ne se LISAIT
+pas, c'était le statut** :
+
+| brut (en base) | libellé FR | libellé EN | classe CSS | CSS déclarée ? |
+|---|---|---|---|---|
+| `Réalisateur` (l'écran) | Réalisateur | Doer | `realisateur` | oui |
+| **`executant` (l'import)** | **executant** | **executant** | `executant` | **NON** |
+| `approbateur` (l'import) | Approbateur | Approver | `approbateur` | oui |
+| `Approver` (anglais) | Approbateur | Approver | `approver` | **NON** |
+| `Doer` (anglais) | Réalisateur | Doer | `doer` | **NON** |
+
+`injecter_groupes` écrivait `status='executant'` — un **TROISIÈME dialecte**,
+que `_ROLE_STATUTS` ne reconnaissait pas : le badge d'un réalisateur importé
+s'affichait **brut (« executant ») et sans couleur**, dans les deux langues.
+137 liens sur ce fichier. La ligne était bien en base ; c'est son statut qui ne
+se lisait pas, et c'est ça, « on ne récupère pas les doer ».
+
+⚠️ C'est exactement le défaut que `activity_roles.status` avait déjà payé en
+2026-08 (« garant » minuscule, la page Rôles cherchait « Garant », et un garant
+n'apparaissait NULLE PART dans sa fiche). Le même piège, dans la table d'à côté.
+
+**Le correctif tient en trois morceaux, et il en faut trois :**
+1. ⚠️ **`STATUTS_TACHE`** (`Code/translations.py`) porte la valeur canonique de
+   chaque famille — celle que l'écran pose (`<option value="Réalisateur">`). Un
+   cliquet confronte les deux jeux : deux chaînes finiraient par diverger.
+2. ⚠️ **`_ROLE_STATUTS` reconnaît `executant` / `executor`** : les lignes DÉJÀ
+   en base (le pilote en a des centaines) doivent se lire. C'est ce qui évite
+   une migration de données pour un défaut d'affichage.
+3. ⚠️⚠️ **`role_status_class` passe par la FAMILLE.** Elle rendait le statut
+   brut normalisé, donc `executant` → `.executant`, `Doer` → `.doer`,
+   `Approver` → `.approver` : **aucune de ces trois classes n'est déclarée**, et
+   le badge sortait sans couleur. Un statut qu'aucune famille ne reconnaît garde
+   sa forme normalisée — la colonne est du texte libre, et un badge neutre vaut
+   mieux qu'un badge effacé.
+
+⚠️ **Et le JS calculait la classe une TROISIÈME fois** :
+`role.status.toLowerCase().replace('é', 'e')` — même angle mort, plus deux
+défauts à lui : `.replace` avec une CHAÎNE ne remplace que la PREMIÈRE
+occurrence, et un statut nul y levait. `familleStatutRole` /
+`classeStatutRole` (tasks_roles.js) mirroitent désormais le serveur, et
+`test_178` confronte les deux tables.
+
+⚠️⚠️ **Et il y avait un QUATRIÈME site**, trouvé en cherchant le mot dans TOUT
+le dépôt plutôt qu'en lisant l'import : `tools/provisioning/provision.py` — le
+script qui écrit les rôles de tâche **chez les clients AFDEC** — portait sa
+propre copie (`('doer', 'executant'), ('approver', 'approbateur')`). Corriger
+l'import et laisser celui-là, c'était garder le défaut sur le chemin qui écrit
+chez le client.
+
+⚠️ D'où un cliquet **GÉNÉRAL**, pas un cas par site : aucun fichier de `Code/`
+ni de `tools/` n'écrit un statut de lien rôle ↔ tâche depuis une chaîne tapée
+sur place. Il regarde trois formes — le dernier argument de
+`_link_role_to_task`, un `status=` posé dans `task_roles`, et le dialecte
+**posé une ligne plus haut** dans un couple qu'une boucle dépaquette (la forme
+exacte de `provision.py`). ⚠️ Cette troisième est une HEURISTIQUE de
+voisinage, et elle est écrite comme telle : « executor » est aussi un synonyme
+de COLONNE parfaitement légitime, cinq cents lignes plus loin dans le même
+fichier — chercher le mot partout accuserait deux lectures saines.
+
+ℹ️ **Aucune migration de données n'est jouée**, et c'est une décision : les
+lectures passent toutes par `_ROLE_STATUTS` (insensible à la casse), donc les
+trois dialectes se lisent. Rien ne filtre sur la chaîne exacte — vérifié.
+Toucher aux lignes d'un client pour un défaut d'affichage déjà fermé coûterait
+plus que ça ne rapporte.
+
+⚠️ Au passage, **« MISC » n'était reconnue par rien** : c'est la dernière
+colonne des tableaux du pilote, et son commentaire ne rejoignait pas la
+description de la tâche. Sept synonymes de plus sur le champ `description`.
+
+### La colonne « Skills / Knowledge » se range en SAVOIR ou SAVOIR-FAIRE
+
+« Cela doit aller dans les savoirs et savoir-faire, donc l'IA doit proposer si
+pour lui c'est soit knowledge soit technical skills. »
+
+La colonne mélange une **CONNAISSANCE** (un savoir) et une **PRATIQUE** (un
+savoir-faire) ; tout allait en bloc dans `Competency`. Mesuré sur le fichier du
+pilote : **210 libellés distincts pour 315 occurrences**.
+
+- **`POST /api/import/classer`** — l'IA dit, pour chaque libellé, savoir ou
+  savoir-faire, avec sa confiance et sa raison. ⚠️ Elle ne lit ni n'écrit la
+  base : c'est pour cela qu'elle ne demande aucune carto, contrairement à
+  `rapprocher`.
+- ⚠️⚠️ **Les libellés partent TELS QUELS et reviennent tels quels.** Un libellé
+  que l'IA aurait réécrit ou inventé est ÉCARTÉ : ces chaînes sont ENREGISTRÉES
+  (`Savoir.description`), et ce modèle n'a **aucune colonne par langue** pour
+  rattraper une traduction — contrairement à `Competency`. Le prompt le dit en
+  toutes lettres, dans ses deux variantes.
+- ⚠️ **Le prompt vit dans le CATALOGUE** (`import.classer.fr` / `.en`), jamais
+  dans la route : ce fichier est exclu de l'image client et servi chiffré.
+- ⚠️ **Sans clé IA, tout reste en `Competency`** — exactement le comportement
+  d'avant. On ne devine pas la nature d'une compétence à partir de son libellé :
+  ce serait présenter un repli comme une analyse. **L'écran le DIT** (« sans clé
+  IA, ils sont importés comme compétences ») : un silence laisserait croire que
+  la colonne est perdue.
+- ⚠️ **`cle_competence`** (`import_full`) relie ce que l'IA a classé à ce que
+  l'import écrit. Les DEUX côtés la calculent là : chacun la sienne, et un
+  classement se perdrait sur une espace en trop.
+- ⚠️ **`natures` vient du navigateur** : on croit l'utilisateur sur le CHOIX,
+  jamais sur la FORME. Une nature inconnue est écartée, et le libellé retombe en
+  compétence — le comportement sans IA.
+
+**L'écran** reprend la grammaire du compte rendu de RAPPROCHEMENT
+(`.imh-rapport`) : les deux parlent de la même chose — ce que l'IA propose, en
+attente de validation — et deux vocabulaires finiraient par dire deux choses du
+même geste.
+- ⚠️ **La barre vient APRÈS celle du rapprochement** : rattacher les activités
+  décide de ce qui s'importe, classer les compétences n'est qu'un affinage.
+  L'ordre des barres est l'ordre des décisions.
+- ⚠️ **Trois états, pas une case à cocher** : Savoir · Savoir-faire ·
+  Compétence. L'IA propose, on CORRIGE — et la troisième marche est ce qui se
+  passe sans classement. Une case à cocher ne saurait que JETER la proposition.
+- ⚠️ **Ce dont l'IA DOUTE arrive décoché** (`confiance === 'low'` → Compétence) :
+  un « low » pré-retenu se glisserait dans l'import.
+- ⚠️ **L'ordre est FIXÉ au rendu** — ce dont elle doute d'abord, c'est ce qu'on
+  doit regarder — et il ne bouge plus : une ligne qui changerait de place en
+  changeant de nature se déroberait sous le pointeur. Mesuré : **0 px**.
+- ⚠️ **La mise à jour est SUR PLACE** (`majClassement`) : réécrire la liste
+  ferait sauter la ligne qu'on vient de toucher et perdrait le texte du champ de
+  recherche. Et le filtre MASQUE, écoute `input` (pas `change`), et passe par
+  `correspond`, le normaliseur de cette fenêtre.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.imh-cl` pose un `display` :
+  `.imh-cl[hidden]` est déclaré à la main. **Douzième fois** que ce piège se
+  présente.
+
+**Mesuré après, sur le même fichier** : statuts `Réalisateur` 137 /
+`Approbateur` 44 (plus aucun `executant`), colonne MISC lue (`description: 9`),
+et 251 compétences → **33 savoirs + 89 savoir-faire + 129 compétences** avec un
+classement d'essai : 33 + 89 + 129 = 251, **rien ne se perd**.
+
+#### Trois pièges, et le premier n'a été vu que SUR CAPTURE
+
+- ⚠️⚠️ **« 2 compétence ».** `cl_bilan` était une phrase plate à TROIS nombres,
+  et la règle du singulier n'est pas la même d'une langue à l'autre. Les trois
+  morceaux passent maintenant par `P()` et le bilan les assemble. Invisible à la
+  mesure : il a fallu regarder l'écran.
+- ⚠️⚠️ **L'analyse des clés d'un JS doit lire les TERNAIRES.** Le premier
+  contrôle cherchait `L('cl_…')` : il ratait `L(n === 'savoir' ? 'cl_savoir' :
+  …)` et `P('cl_examines', n)`, soit la moitié des clés — c'est son garde-fou de
+  volume qui l'a dit (7 clés relevées sur 18). On cherche désormais toute chaîne
+  du JS qui porte le nom d'une clé de ces familles. Même leçon que pour
+  `time.tm_*`.
+- ⚠️ **Le heredoc a ENCORE mangé un antislash** : un fichier qui porte des
+  échappements ou du texte français se pose avec la Write tool. C'est écrit ici
+  depuis des mois, et ça se représente à chaque session.
+
+⚠️ **Et trois cas de `test_16` affirmaient le DÉFAUT**
+(`status == 'executant'`, `== 'approbateur'`) : ils sont **RÉÉCRITS** sur la
+valeur canonique, pas supprimés — un cas qui affirme une règle remplacée ne
+garde plus rien, et le supprimer ne garde rien non plus. Ils lisent
+`STATUTS_TACHE` plutôt que d'épingler une chaîne : ce serait un quatrième
+dialecte, dans les tests cette fois.
+
+⚠️ Deux rouges relevés en chemin (`test_24`, `test_78`) étaient des artefacts de
+la mesure : **la suite tournait pendant que j'éditais**. C'est écrit ici, et je
+l'ai refait.
+
+⚠️⚠️ **Et un troisième rouge était une VRAIE pollution, trois fichiers plus
+loin.** `test_24` tombait sur « la carto a posé un garant toute seule » — un
+sujet qui n'a rien à voir. Mon décor effaçait bien ses TÂCHES (la docstring le
+disait) mais pas les lignes d'`activity_roles` que l'import pose : SQLite
+réemploie le rowid libéré par l'activité effacée, et l'activité de `test_24`
+héritait du lien `Garant` orphelin. **La règle est plus large que ce que
+j'avais écrit** : un décor qui efface une activité efface TOUT ce qui pointe
+son id, pas seulement ce qu'il a créé lui-même. Et le symptôme ne désigne
+jamais sa cause.
+
+⚠️⚠️ **Deux façons de polluer, le même jour et dans le même fichier.** La
+seconde : un cas posait `active_entity_id` sur la carto du décor et ne le
+rendait pas. La carto effacée derrière lui, `test_16` repartait sur une entité
+qui n'existe plus et son import rendait **400 — « Aucune entité active »**, sur
+29 cas d'un fichier qui ne parle ni de statuts ni de savoirs.
+
+⚠️ Et la suite complète était VERTE sur ce défaut, par chance d'ORDRE :
+`test_16` passe avant `test_193` dans l'ordre alphabétique, et rien après ne
+s'en souciait. C'est en jouant les deux fichiers ENSEMBLE, dans l'autre sens,
+que ça s'est vu. La vérification finale se fait donc aussi en ordre ALÉATOIRE
+(sans `-p no:randomly`), celui que la CI emploie : un décor qui ne rend pas ce
+qu'il a emprunté ne se voit pas autrement.
+
+**La règle, dans sa forme complète** : un fichier de tests rend la base ET la
+session telles qu'il les a trouvées — les lignes qu'il a écrites, celles qui
+pointent ce qu'il efface, et toute clé de session qu'il a posée.
+
+Tests : `tests/test_193_import_global_recupere_tout.py` (**35 cas**, NEUF ;
+**37 défauts remis un par un, 37 cliquets tombés**), `test_178` (+1 cas, deux
+RÉÉCRITS), `test_16` (trois RÉÉCRITS). Éprouvé au banc
+(`tools/devrun_import.py`, qui sème désormais un fichier à la FORME du pilote —
+dix colonnes, blocs d'activité, `Skills/ Knowleged` — et une IA simulée qui
+classe) dans les DEUX langues : parcours complet, bascule d'une nature
+(0 px de saut), filtre (frappe, focus gardé, aucun résultat), import —
+**5 tâches · 3 outils · 6 rôles · 1 compétence · 5 savoirs · 9 savoir-faire** —
+badges relus sur la fiche d'activité (`realisateur = Réalisateur`,
+`approbateur = Approbateur`, plus aucun « executant »), savoirs et savoir-faire
+retrouvés dans leurs listes, et **zéro fuite française sur l'écran anglais**
+(117 textes relevés, attributs compris).
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

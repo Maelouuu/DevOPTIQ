@@ -64,6 +64,10 @@
       pour: null,      // 'comptes' quand la fenêtre s'ouvre depuis la page Comptes
       options: { creer_roles: false },
       rapport: null,   // rattachements proposés par l'IA, en attente de validation
+      classement: null,  // natures de compétence proposées par l'IA, en attente
+      natures: {},     // ce qui a été RETENU du classement, par part
+      examenCl: {},    // ce que l'IA avait proposé, pour rouvrir l'écran
+      clFiltre: {},    // le filtre de la liste du classement, par part
       lecture: null,   // lecture d'une feuille par l'IA, en attente de validation
       recents: null,   // groupes que l'IA vient de rattacher : mis en évidence
       examen: {},      // ce que l'IA a déjà examiné, par part et par portée
@@ -432,6 +436,7 @@
   function corpsPart(p) {
     if (S.lecture && S.lecture.partId === p.id) return blocLecture(S.lecture.part);
     if (S.rapport && S.rapport.partId === p.id) return blocRapport();
+    if (S.classement && S.classement.partId === p.id) return blocClassement();
     if (S.ignorees[p.id]) return blocIgnoree();
     if (p.type === 'comptes') return blocComptes(p);
     if (aConfirmer(p)) return blocAmbigu(p) + blocSource(p);
@@ -745,11 +750,203 @@
     // dernier groupe ne doit pas refermer l'écran sous le pointeur.
     if (S.inverse[p.id]) return panneauInverse(p, v, restants);
     const bascule = restants.length ? boutonInverse() : '';
+    // ⚠️ APRÈS le rapprochement : rattacher les activités décide de ce qui
+    // s'importe, classer les compétences n'est qu'un affinage. L'ordre des
+    // barres est l'ordre des décisions.
+    const barreCl = barreClasser(p);
     const recents = S.recents && S.recents.partId === p.id ? new Set(S.recents.noms) : new Set();
     const groupes = v.groupes
       .filter(g => !seul || estParIA(g, parIA))
       .map((g, i) => groupe(p, g, i, filtre, v, recents.has(g.activite_fichier))).join('');
-    return `${barre}${bascule}${bilanIA}<div class="imh-groupes">${groupes || `<div class="imh-vide">${esc(L('filtre_vide'))}</div>`}</div>`;
+    return `${barre}${bascule}${barreCl}${bilanIA}<div class="imh-groupes">${groupes || `<div class="imh-vide">${esc(L('filtre_vide'))}</div>`}</div>`;
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  //  Savoirs et savoir-faire : l'IA propose la nature, on tranche
+  // ══════════════════════════════════════════════════════════════════
+  // La colonne « Skills / Knowledge » d'un fichier client mélange une
+  // CONNAISSANCE (un savoir) et une PRATIQUE (un savoir-faire). Tout allait
+  // en « compétence » ; l'IA dit lequel des deux, et c'est l'utilisateur qui
+  // garde ou corrige — jamais l'IA qui écrit.
+  function libellesCompetences(p) {
+    const vus = new Set();
+    const out = [];
+    (p.lignes || []).forEach(l => {
+      String(l.competences || '').split(/[,;\n]/).forEach(c => {
+        c = c.trim();
+        if (c && !vus.has(c.toLowerCase())) { vus.add(c.toLowerCase()); out.push(c); }
+      });
+    });
+    return out;
+  }
+
+  const CL_NATURES = ['savoir', 'savoir_faire', 'competence'];
+  const libNature = n => L(n === 'savoir' ? 'cl_savoir'
+    : n === 'savoir_faire' ? 'cl_savoir_faire' : 'cl_competence');
+
+  // Ce que l'utilisateur a retenu pour cette part : {libellé: nature}. Un
+  // libellé absent reste une compétence — le comportement d'avant.
+  const naturesDe = p => S.natures[p.id] || {};
+
+  function barreClasser(p) {
+    const libelles = libellesCompetences(p);
+    if (!libelles.length) return '';
+    if (!CTX.ia) {
+      // ⚠️ On le DIT : sans clé, ces libellés deviennent des compétences. Un
+      // silence laisserait croire que la colonne est perdue.
+      return `<div class="imh-ia-barre is-sans"><span class="imh-ia-ic"><i class="fa-solid fa-link-slash"></i></span>
+        <span class="imh-ia-txt">${esc(P('classer_sans_ia', libelles.length))}</span></div>`;
+    }
+    const n = naturesDe(p);
+    const s = libelles.filter(x => n[x] === 'savoir').length;
+    const f = libelles.filter(x => n[x] === 'savoir_faire').length;
+    if (s || f) {
+      return `<div class="imh-ia-bilan"><i class="fa-solid fa-wand-magic-sparkles"></i>
+        <span>${esc(F('cl_applique', { s: P('cl_n_savoir', s), f: P('cl_n_savoir_faire', f) }))}</span>
+        <button type="button" class="imh-btn-lien" data-action="reclasser"><i class="fa-solid fa-rotate-left"></i>${esc(L('ia_reclasser'))}</button></div>`;
+    }
+    const enCours = S.occupe === 'classer';
+    return `<div class="imh-ia-barre${enCours ? ' is-anime' : ''}">
+      <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+      <span class="imh-ia-txt">${esc(P('ia_classer_texte', libelles.length))}</span>
+      <button type="button" class="imh-btn-ia" data-action="classer"${enCours ? ' disabled' : ''}>${enCours
+        ? `<i class="fa-solid fa-circle-notch fa-spin"></i>${esc(L('ia_en_cours'))}`
+        : `<i class="fa-solid fa-wand-magic-sparkles"></i>${esc(L('ia_classer'))}`}</button>
+    </div>`;
+  }
+
+  // ⚠️ L'ordre est FIXÉ au rendu — ce dont l'IA doute d'abord, c'est ce qu'on
+  // doit regarder — et il ne bouge plus ensuite : une ligne qui changerait de
+  // place en changeant de nature se déroberait sous le pointeur.
+  function blocClassement() {
+    const r = S.classement;
+    const rang = { low: 0, medium: 1, high: 2 };
+    const ordre = r.libelles.slice().sort((a, b) => {
+      const pa = r.props[a], pb = r.props[b];
+      return (pa ? rang[pa.confiance] : 3) - (pb ? rang[pb.confiance] : 3);
+    });
+    const lignes = ordre.map((x, i) => {
+      const pr = r.props[x];
+      const choisi = r.choix[x] || 'competence';
+      const boutons = CL_NATURES.map(nat => `<button type="button" class="imh-cl-b${choisi === nat ? ' on' : ''}" data-action="cl-nature" data-lib="${esc(x)}" data-nat="${nat}">${esc(libNature(nat))}</button>`).join('');
+      return `<div class="imh-cl" data-lib="${esc(x)}" style="--i:${i}">
+        <div class="imh-cl-t"><strong>${esc(x)}</strong>
+          ${pr && pr.confiance !== 'high' ? jauge(pr.confiance) : ''}
+          ${pr && pr.raison ? `<small>${esc(pr.raison)}</small>` : ''}
+          ${pr ? '' : `<small>${esc(L('cl_non_classe'))}</small>`}</div>
+        <div class="imh-cl-seg" role="group" aria-label="${esc(x)}">${boutons}</div>
+      </div>`;
+    }).join('');
+    return `<div class="imh-rapport">
+      <div class="imh-rp-tete">
+        <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+        <div><h3>${esc(L('cl_titre'))}</h3><p>${esc(P('cl_examines', r.libelles.length))}</p></div>
+      </div>
+      <p class="imh-rp-consigne"><i class="fa-solid fa-circle-info"></i>${esc(L('cl_consigne'))}</p>
+      <div class="imh-cl-barre">
+        <input type="search" id="imh-cl-q" class="imh-cl-q" placeholder="${esc(L('cl_q'))}" value="${esc(S.clFiltre[r.partId] || '')}">
+        <span class="imh-cl-bilan" id="imh-cl-bilan">${esc(bilanClassement())}</span>
+      </div>
+      <div class="imh-cl-liste">${lignes}</div>
+      <div class="imh-vide imh-cl-rien" id="imh-cl-vide" hidden>${esc(L('cl_vide'))}</div>
+    </div>`;
+  }
+
+  function bilanClassement() {
+    const r = S.classement;
+    const c = { savoir: 0, savoir_faire: 0, competence: 0 };
+    r.libelles.forEach(x => { c[r.choix[x] || 'competence']++; });
+    // ⚠️ Chaque morceau passe par `P()` : la règle du singulier n'est pas la
+    // même d'une langue à l'autre, et une phrase plate à trois nombres
+    // écrivait « 2 compétence ».
+    return F('cl_bilan', {
+      s: P('cl_n_savoir', c.savoir),
+      f: P('cl_n_savoir_faire', c.savoir_faire),
+      c: P('cl_n_competence', c.competence),
+    });
+  }
+
+  // ⚠️ SUR PLACE : réécrire la liste ferait sauter la ligne qu'on vient de
+  // toucher, et perdrait le texte du champ de recherche.
+  // ⚠️ On compare `dataset.lib`, on ne bâtit pas de sélecteur : un libellé
+  // porte des guillemets et des crochets, et l'échapper pour CSS serait une
+  // occasion de se tromper pour rien.
+  function majClassement(lib) {
+    const r = S.classement;
+    if (!r) return;
+    dom.corps.querySelectorAll('[data-action="cl-nature"]').forEach(b => {
+      if (b.dataset.lib === lib) {
+        b.classList.toggle('on', b.dataset.nat === (r.choix[lib] || 'competence'));
+      }
+    });
+    const bil = document.getElementById('imh-cl-bilan');
+    if (bil) bil.textContent = bilanClassement();
+    rendrePied();
+  }
+
+  // ⚠️ Le filtre MASQUE, il ne re-rend pas : le curseur du champ qu'on tape ne
+  // doit pas se perdre. Et il passe par `correspond`, le normaliseur de cette
+  // fenêtre — deux normalisations finiraient par ne plus se reconnaître.
+  function filtrerClassement(q) {
+    const r = S.classement;
+    if (!r) return;
+    S.clFiltre[r.partId] = q;
+    let vus = 0;
+    dom.corps.querySelectorAll('.imh-cl').forEach(el => {
+      const ok = correspond(el.dataset.lib || '', q);
+      el.hidden = !ok;
+      if (ok) vus += 1;
+    });
+    const vide = document.getElementById('imh-cl-vide');
+    if (vide) vide.hidden = vus > 0;
+  }
+
+  async function classer(p) {
+    if (S.occupe) return;
+    const libelles = libellesCompetences(p);
+    if (!libelles.length) return;
+    S.occupe = 'classer';
+    rendre();
+    try {
+      const rep = await envoyer('/api/import/classer', { competences: libelles }, true);
+      const props = rep.propositions || {};
+      const choix = {};
+      // ⚠️ Ce dont l'IA DOUTE n'est pas pré-retenu : c'est au lecteur de
+      // trancher, et un « low » pré-coché se glisserait dans l'import.
+      libelles.forEach(x => {
+        choix[x] = props[x] && props[x].confiance !== 'low' ? props[x].nature : 'competence';
+      });
+      S.classement = { partId: p.id, libelles, props, choix };
+    } catch (e) {
+      S.erreur = e.message || L('err_ia');
+    }
+    S.occupe = null;
+    rendre();
+  }
+
+  // On revient sur un classement déjà retenu : il se rouvre TEL QU'IL EST,
+  // propositions de l'IA comprises, pour qu'on voie ce qu'on avait gardé.
+  function reclasser(p) {
+    const libelles = libellesCompetences(p);
+    if (!libelles.length) return;
+    const n = naturesDe(p);
+    const choix = {};
+    libelles.forEach(x => { choix[x] = n[x] || 'competence'; });
+    S.classement = { partId: p.id, libelles, props: S.examenCl[p.id] || {}, choix };
+    rendre();
+  }
+
+  function appliquerClassement() {
+    const r = S.classement;
+    S.classement = null;
+    if (!r) return rendre();
+    const out = {};
+    r.libelles.forEach(x => {
+      if (r.choix[x] === 'savoir' || r.choix[x] === 'savoir_faire') out[x] = r.choix[x];
+    });
+    S.natures[r.partId] = out;
+    S.examenCl[r.partId] = r.props;
+    rendre();
   }
 
   const estParIA = (g, parIA) => g.mode === 'manuel' && parIA[g.activite_fichier]
@@ -1311,6 +1508,8 @@
       if (x.tools_created) details.push(x.tools_created + ' ' + P('res_outils', x.tools_created));
       if (x.roles_created) details.push(x.roles_created + ' ' + P('res_roles', x.roles_created));
       if (x.competencies_created) details.push(x.competencies_created + ' ' + P('res_competences', x.competencies_created));
+      if (x.savoirs_created) details.push(x.savoirs_created + ' ' + P('res_savoirs', x.savoirs_created));
+      if (x.savoir_faires_created) details.push(x.savoir_faires_created + ' ' + P('res_savoir_faires', x.savoir_faires_created));
       if (x.activities_updated) details.push(x.activities_updated + ' ' + P('res_activites', x.activities_updated));
     } else if (x.type === 'users') {
       n = x.crees; lib = P('res_comptes', n);
@@ -1352,6 +1551,11 @@
       const n = S.rapport.retenus.size;
       g = `<button type="button" class="imh-btn-sec" data-action="rp-annuler"><i class="fa-solid fa-xmark"></i>${esc(L('annuler'))}</button>`;
       d = `<button type="button" class="imh-btn-ia" data-action="rp-appliquer"${n ? '' : ' disabled'}><i class="fa-solid fa-check"></i>${esc(P('rp_appliquer', n))}</button>`;
+    } else if (S.ecran === 'revue' && S.classement) {
+      const r = S.classement;
+      const n = r.libelles.filter(x => r.choix[x] === 'savoir' || r.choix[x] === 'savoir_faire').length;
+      g = `<button type="button" class="imh-btn-sec" data-action="cl-annuler"><i class="fa-solid fa-xmark"></i>${esc(L('annuler'))}</button>`;
+      d = `<button type="button" class="imh-btn-ia" data-action="cl-appliquer"><i class="fa-solid fa-check"></i>${esc(P('cl_appliquer', n))}</button>`;
     } else if (S.ecran === 'revue' && S.lecture) {
       const np = S.lecture.part;
       g = `<button type="button" class="imh-btn-sec" data-action="lc-annuler"><i class="fa-solid fa-xmark"></i>${esc(L('annuler'))}</button>`;
@@ -1736,7 +1940,8 @@
       // fichier/feuille voyagent avec la part : l'historique de la carto doit
       // pouvoir dire de QUEL dépôt vient chaque ligne.
       return { type: p.type, id: p.id, fichier: p.fichier, feuille: p.feuille,
-               lignes: p.lignes.filter(l => g.has(l._i)), choix: S.choix[p.id] || {} };
+               lignes: p.lignes.filter(l => g.has(l._i)), choix: S.choix[p.id] || {},
+               natures: S.natures[p.id] || {} };
     });
     if (!parts.length || S.occupe) return;
     // Une seule fois : `S.confirme` posé, le clic suivant écrit.
@@ -1789,6 +1994,17 @@
       case 'rapprocher': return rapprocher(p);
       case 'rp-appliquer': return appliquerRapport();
       case 'rp-annuler': S.rapport = null; return rendre();
+      case 'classer': return classer(p);
+      case 'reclasser': return reclasser(p);
+      case 'cl-appliquer': return appliquerClassement();
+      case 'cl-annuler': S.classement = null; return rendre();
+      case 'cl-nature': {
+        if (S.classement && ds.lib) {
+          S.classement.choix[ds.lib] = ds.nat;
+          majClassement(ds.lib);
+        }
+        return;
+      }
       case 'cf-annuler': S.confirme = null; return rendre();
       case 'seul-ia': S.seulIA[p.id] = !S.seulIA[p.id]; return rendre();
       case 'inverse': S.inverse[p.id] = !S.inverse[p.id]; return rendre();
@@ -1825,6 +2041,7 @@
 
   function changement(e) {
     const el = e.target;
+    if (el.id === 'imh-cl-q') return filtrerClassement(el.value);
     if (el.id === 'imh-inv-q') return filtrerInverse(el.value);
     if (el.id === 'imh-histo-carto') return ouvrirHistorique(el.value);
     if (el.id === 'imh-input' || el.dataset.role === 'ajout') {
@@ -1900,6 +2117,7 @@
     // ⚠️ `change` n'arrive qu'à la perte de focus : un champ de recherche doit
     // écouter `input`, sinon il ne filtre rien pendant qu'on tape.
     dom.racine.addEventListener('input', e => {
+      if (e.target.id === 'imh-cl-q') filtrerClassement(e.target.value);
       if (e.target.id === 'imh-inv-q') filtrerInverse(e.target.value);
     });
     // ⚠️ Un fichier lâché à côté de la zone ouvrirait le navigateur dessus et
