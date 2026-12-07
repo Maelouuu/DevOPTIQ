@@ -188,6 +188,11 @@ DROITS_DEFAUT = {
     "review_carto":       {"user": False, "champion": False, "coordinateur": True},
     # régler qui accède à une carto commune
     "manage_acces":       {"user": False, "champion": False, "coordinateur": True},
+    # ⚠️ CRÉER une cartographie. Demandé le 2026-12-05 : « il faut que les
+    # entités soient créées uniquement par les coordinateurs et les admins ».
+    # Une entité engage toute l'organisation — elle porte des rôles communs,
+    # des activités, des accès — et son créateur en devient le validateur.
+    "cree_cartos":        {"user": False, "champion": False, "coordinateur": True},
     # ouvrir la page Gestion RH
     "acces_rh":           {"user": False, "champion": False, "coordinateur": True},
     # créer des comptes depuis la page Comptes
@@ -212,10 +217,26 @@ def _reglages_stockes():
     un ouvert du début à la fin, si bien que le tout premier réglage lu y
     restait figé pour toute la session.
 
-    La lecture n'a pas besoin de ce cache : `db.session.get()` sur une clé
-    primaire passe par la carte d'identité de SQLAlchemy, donc un seul aller
-    en base par SESSION — c'est-à-dire par requête, exactement la granularité
-    qu'on voulait, et sans la garder plus longtemps que la requête.
+    ⚠️⚠️ **Et cette lecture coûte UNE REQUÊTE PAR APPEL.** Ce commentaire
+    a longtemps affirmé le contraire — « `db.session.get()` sur une clé
+    primaire passe par la carte d'identité, donc un seul aller en base par
+    session ». Mesuré le 2026-12-06, c'est FAUX ici : cinq appels font cinq
+    requêtes, clé présente comme absente.
+
+    Et « une dizaine de lectures par page » n'était qu'une estimation. Compté,
+    sept pages rendues par un client HTTP : **17** pour la page Carte (sur 51
+    requêtes en tout), 13 pour Comptes, 12 pour RH, 11 pour Activités, Rôles,
+    Compétences et Paramètres. Sur Neon (~15 ms l'aller), **165 à 255 ms de
+    pure latence par page**, et un TIERS des requêtes de la page Carte.
+
+    Conséquence, et c'est elle qui compte : **ne jamais appeler `a_le_droit`
+    dans une boucle sur des COMPTES.** Le verdict ne dépend du compte que par
+    `user.status` (`niveau_status`, `is_admin`) : on le demande une fois par
+    STATUT. `carto_validation.confiables` le fait, après que son cliquet de
+    coût eut relevé huit requêtes de plus pour huit comptes de plus.
+
+    Un cache de requête reste à décider : il faudrait un porteur dont la vie
+    est celle de la REQUÊTE, et `flask.g` n'en est pas un ici.
     """
     from flask import has_app_context
     if not has_app_context():
@@ -252,6 +273,16 @@ def droits_effectifs():
         ligne["admin"] = True          # verrouillé — voir plus haut
         table[droit] = ligne
     return table
+
+
+def can_create_cartos(user=None):
+    """Ce compte crée-t-il une cartographie ?
+
+    ⚠️ Passe par le tableau des droits : une entreprise peut l'ouvrir au
+    champion. Le défaut — coordinateur et administrateur — est ce que la
+    demande du 2026-12-05 décrit.
+    """
+    return a_le_droit("cree_cartos", user)
 
 
 def a_le_droit(droit, user=None):

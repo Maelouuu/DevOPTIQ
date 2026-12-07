@@ -72,7 +72,6 @@
 .page--rh,           body:has(.page--rh)           { --pg-accent: #16a34a; --pg-accent-deep: #15803d; }
 .page--tools,        body:has(.page--tools)        { --pg-accent: #ea580c; --pg-accent-deep: #c2410c; }
 .page--settings,     body:has(.page--settings)     { --pg-accent: #6366f1; --pg-accent-deep: #4f46e5; }
-.page--share,        body:has(.page--share)        { --pg-accent: #c026d3; --pg-accent-deep: #a21caf; }
 
 /* ⚠️⚠️ LES QUATRE DÉRIVÉS SE REDÉCLARENT SUR LES MÊMES SÉLECTEURS QUE
    L'ACCENT, et c'est la seule façon qu'ils suivent la couleur de la page.
@@ -104,8 +103,7 @@
 .page--accounts,     body:has(.page--accounts),
 .page--rh,           body:has(.page--rh),
 .page--tools,        body:has(.page--tools),
-.page--settings,     body:has(.page--settings),
-.page--share,        body:has(.page--share) {
+.page--settings,     body:has(.page--settings) {
   --pg-accent-soft: color-mix(in srgb, var(--pg-accent) 10%, #ffffff);
   --pg-accent-softer: color-mix(in srgb, var(--pg-accent) 5%, #ffffff);
   --pg-accent-border: color-mix(in srgb, var(--pg-accent) 28%, #ffffff);

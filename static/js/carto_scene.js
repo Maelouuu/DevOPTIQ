@@ -100,8 +100,17 @@
     }
   }
 
+  let _glisse = null;
   function poserReglages(plie, memoriser) {
     if (!actions) return;
+    // ⚠️ La découpe ne vaut QUE pendant le mouvement : au repos elle
+    // tranchait les bulles des boutons. Posée sur un vrai clic seulement —
+    // au chargement il n'y a pas de transition à couvrir.
+    if (memoriser) {
+      actions.classList.add('cs-glisse');
+      clearTimeout(_glisse);
+      _glisse = setTimeout(() => actions.classList.remove('cs-glisse'), 460);
+    }
     actions.classList.toggle('is-plie', plie);
     if (btnPlier) {
       const lib = L(plie ? 'sc_actions_deplier' : 'sc_actions_plier');

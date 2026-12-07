@@ -2,21 +2,21 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "03/12/2026",
+    "updated_at": "07/12/2026",
     "steps": [
       {
         "id": "coverage",
         "title": "Couverture des pages Flask",
         "status": "in_progress",
         "progress": 99,
-        "note": "Ce run : 181 → ~160 lignes manquantes (outils_communs à 100 %, charge_travail, apercu_competences, ecriture, carto_access, time_view). Le reste : PostgreSQL-only, scripts hors app, code mort signalé."
+        "note": "Python : ~160 lignes manquantes, toutes code mort (gardes doublées par before_request), PostgreSQL-only ou scripts hors app. L effort passe sur le JavaScript exécuté."
       },
       {
         "id": "green",
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 5760 réussis, 43 sautés, 0 échec."
+        "note": "Suite complète verte : 6289 réussis, 1 sauté, 0 échec."
       },
       {
         "id": "isolation",
@@ -42,13 +42,52 @@
       {
         "id": "optiqcarto",
         "title": "Couverture de l'éditeur OptiqCarto (JS)",
-        "status": "todo",
-        "progress": 0,
-        "note": "Tester static/optiqcarto/editor.js : formes, bandes, connexions, import VSDX."
+        "status": "in_progress",
+        "progress": 67,
+        "note": "Couverture CDP de Chromium sur editor.js : 76 fonctions nommées sur 231 encore jamais exécutées (117 sur 217 avant le 07/12). Faits : bandes, contrôle de carto et corrections, alignement, suppression, groupes/piles, renvois, coudes, cadrage, mini-carte, export SVG, calques, création plurielle."
       }
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-07T03:21:39",
+      "date": "07/12/2026 · 03:21",
+      "author": "routine",
+      "title": "Éditeur carto exécuté : cadrage, mini-carte, export, calques, création plurielle — 100 tests, 1 patch",
+      "summary": "Suite verte au départ (6190 réussis, 0 échec) : rien à diagnostiquer, la part correction est allée au défaut que les nouveaux tests ont révélé. Couverture CDP d'editor.js : 117 fonctions nommées jamais exécutées → 76. Les tests des calques ont mis au jour une injection HTML : les noms saisis (calques, bandes, activités, flèches, groupes, fichiers) entraient bruts dans innerHTML, sur une carto partagée par l'entité.",
+      "new_tests": 100,
+      "tests_fixed": 0,
+      "patches": 1,
+      "page": "editeur_minicarte_calques_export",
+      "highlights": [
+        "fitView (11 cas) : carto vide, zoom borné à 2 et à ZOOM_MIN, plancher de vignette, cadrage largeur calé en haut, bornes imposées, Event ignoré, coordonnée NaN sans effet",
+        "Mini-carte (13 cas) : rectangles par type, redessin sur signature, cadre et poignées suivent le zoom, clic/glisser recentrent, poignée de zoom garde le centre, redimension bornée [1, 2], en-tête borné, absente du viewer, présente en consultation",
+        "Export SVG : nom/type, légende et ses 30 familles, repères d'édition retirés de la copie seule, vue englobant l'origine et la légende",
+        "Calques avec fetch simulé : liste, activation (flèches orphelines écartées), erreurs serveur/réseau, modale « non enregistré » (annuler, abandonner, Échap, Ctrl+S), désactivation et rechargement, création, sauvegarde, garde « calque neuf trop différent », report du Master",
+        "Création plurielle : placement par bande sans chevauchement, numérotation, bande pleine, bande masquée, undo, modale et steppers bornés [0, 30], panneau latéral",
+        "Patch app_bug : 9 gabarits innerHTML passent par _esc() — 8 cliquets, tous vérifiés en remettant l'ancien editor.js"
+      ],
+      "next": "Continuer editor.js (76 fonctions) : gestes souris onDown/onMove/onUp/onWheel, lasso, édition de label, exportPDF, newCarto, importVSDX/reroutePostProcess, _computeAutoArrange et la suite d'agencement (_separateLanes, _seatDecorativeDiamonds…). Reporter le correctif d'editor.js dans le dépôt OptiqCarto. Envisager d'ajouter playwright à requirements de test (sinon les tests navigateur sautent)."
+    },
+    {
+      "at": "2026-12-04T03:27:39",
+      "date": "04/12/2026 · 03:27",
+      "author": "routine",
+      "title": "Éditeur carto exécuté : contrôle, corrections, gestes — 89 tests, 0 patch",
+      "summary": "Suite verte au départ (5764 réussis, 0 échec) : toute la capacité va à la couverture. Côté Python il ne reste que ~160 lignes (code mort, PostgreSQL-only, scripts) : ce run attaque la zone aveugle d editor.js. Mesure par la couverture de précision de Chromium : 149 fonctions nommées sur 204 n étaient jamais exécutées ; 117 après ce run.",
+      "new_tests": 89,
+      "tests_fixed": 0,
+      "patches": 0,
+      "page": "editeur_controle_et_gestes",
+      "highlights": [
+        "Diagnosticien de carto exécuté de bout en bout : isolées, renvois orphelins, hors-bande, doublons, chevauchements ; panneau, aperçu, cases à cocher, application, annulation",
+        "Corrections vérifiées : recentrage dans la bande la plus proche, renommage en sautant les noms pris, suppression du renvoi ET de ses flèches, coudes Visio conservés hors formes déplacées",
+        "Gestes : aligner/répartir (8 modes), supprimer (flèches et groupes nettoyés), défaire/refaire, lecture seule respectée",
+        "Groupes et piles : les 5 refus de pile et leur message, cadre et ports d un groupe ; renvoi miroir automatique idempotent",
+        "Attention environnement : sans le paquet Python playwright à la version du Chromium installé (1.63.0), les 64 tests Chromium SAUTENT en silence"
+      ],
+      "next": "Continuer editor.js : agencement auto (_computeAutoArrange, OptiqArrange), minicarte, calques (_activateCalque/_saveCalque avec fetch mocké), création en masse (_openBulkModal/_createBulkShapes), export SVG. Puis vsdx_importer.js."
+    },
     {
       "at": "2026-12-03T03:32:52",
       "date": "03/12/2026 · 03:32",

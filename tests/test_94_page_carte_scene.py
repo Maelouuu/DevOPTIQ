@@ -70,6 +70,29 @@ def scene(app):
         db.session.commit()
 
 
+def _sans_nav(html):
+    """Le HTML privé de la BARRE DE NAVIGATION.
+
+    ⚠️ Depuis le 2026-12-05 la nav porte une cellule d'identité qui dit le
+    compte ET la carto active — sur les neuf pages de l'application. Elle
+    écrit donc le nom de la carto une troisième fois sur CETTE page.
+
+    Ce n'est pas le défaut que ce cliquet garde. Il visait deux éléments de
+    PAGE qui disaient la même chose à 60 px l'un de l'autre : le badge de
+    page et l'en-tête de la carte. La cellule de nav, elle, est une commande
+    de l'application — elle n'est pas rendue au même endroit, pas à la même
+    échelle, et c'est la seule façon de CHANGER de carto. On retire donc la
+    barre avant de compter, pour que la garantie d'origine reste exacte.
+    """
+    d = html.find('<div class="card-nav-container">')
+    if d < 0:
+        return html
+    f = html.find("</nav>", d)
+    if f < 0:
+        return html[:d]
+    return html[:d] + html[f + len("</nav>"):]
+
+
 def _sans_script(html):
     """Le HTML privé de ses blocs `<script>` : ce qui se lit à l'écran."""
     out, reste = [], html
@@ -123,7 +146,7 @@ class TestLaCartoPrendToutePlace:
         ⚠️ On compte ce qui est AFFICHÉ : le nom vit aussi dans un `<script>`
         (`window.ACTIVE_ENTITY`) et dans l'attribut `title` du titre — qui le
         rend quand il est tronqué. Ni l'un ni l'autre ne se LIT."""
-        html = _sans_script(_page(client, app, scene["u"], scene["avec"]))
+        html = _sans_nav(_sans_script(_page(client, app, scene["u"], scene["avec"])))
         assert html.count(">T94 Avec carto<") == 1
         assert html.count("T94 Avec carto") == 2   # le texte, et son title
         assert 'carto-viewer-cardheader' not in html

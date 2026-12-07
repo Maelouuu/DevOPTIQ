@@ -499,13 +499,22 @@ class TestLeChatbot:
     def test_le_refus_de_la_porte_passe_par_le_CATALOGUE(self):
         """Il partait tel quel dans la réponse, et le chatbot l'affiche sans
         le relire : « lecture seule » s'écrivait en plein milieu d'une
-        interface anglaise."""
+        interface anglaise.
+
+        ⚠️ On vérifie que la clé RÉSOUT dans les DEUX langues, pas qu'elle
+        commence par « porte. » : l'intention est « le refus passe par le
+        catalogue, jamais par une phrase écrite en dur », et un préfixe n'est
+        pas cette garantie. Le gel de la carte (`carte.err_en_examen`) vit
+        sous un autre préfixe et respecte pourtant la règle.
+        """
         from Code.ecriture import MOTIF
         from Code.translations import TRANSLATIONS
+        assert MOTIF, "aucun motif : le contrôle ne lirait rien"
         for code, (cle, _statut) in MOTIF.items():
-            assert cle.startswith("porte."), code
-            assert cle in TRANSLATIONS["fr"] and cle in TRANSLATIONS["en"]
-            assert TRANSLATIONS["en"][cle] != TRANSLATIONS["fr"][cle]
+            assert "." in cle, code
+            for lang in ("fr", "en"):
+                assert cle in TRANSLATIONS[lang], "%s absente de %s" % (cle, lang)
+            assert TRANSLATIONS["en"][cle] != TRANSLATIONS["fr"][cle], cle
 
     def test_le_refus_suit_la_langue_de_la_session(self, app):
         from Code.ecriture import _refus

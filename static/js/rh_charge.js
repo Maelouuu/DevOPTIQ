@@ -723,7 +723,11 @@
       if (e.key === 'Escape' && !$('#grh-ch-win').classList.contains('hidden')) fermerDetail();
     });
     document.addEventListener('grh:personnes', remplirCellules);
-    window.RHCharge = { avertir: avertir, verdict: verdict, recharger: () => charger(periode) };
+    /* ⚠️ `niveau` est EXPOSÉE : le panneau des rôles d'une personne
+     (`gestion_rh.js`) peint la pastille de poids sur la MÊME échelle. Deux
+     barèmes pour une seule chaleur finiraient par ne plus dire la même
+     chose du même rôle. */
+  window.RHCharge = { avertir: avertir, verdict: verdict, niveau: niveau, recharger: () => charger(periode) };
     charger(null);
   }
 

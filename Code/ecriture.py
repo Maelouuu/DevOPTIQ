@@ -173,6 +173,11 @@ MOTIF = {
     # l'enverrait chercher un droit qu'il a — c'est la même faute que de dire
     # « lecture seule » là où il faut dire « proposez ».
     "socle_en_examen": ("porte.socle_en_examen", 409),
+    # ⚠️ Le MÊME refus, un cran plus tôt : la CARTE est soumise, et toute la
+    # carto est figée — pas seulement son dessin. Son propre motif, parce que
+    # « proposez » serait faux (elle n'est pas encore commune) et « lecture
+    # seule » aussi (il la remplissait cinq minutes plus tôt).
+    "carte_en_examen": ("carte.err_en_examen", 409),
 }
 
 # ⚠️ Un verdict qui n'est PAS un refus : le geste est détourné vers une
@@ -252,6 +257,20 @@ def _peut_proposer(chemin, methode):
     return bool(entite is not None and can_propose(entite))
 
 
+def _carte_en_examen():
+    """La CARTE de la carto active est-elle soumise à la validation ?
+
+    ⚠️ Rien à voir avec `_socle_en_examen` : celui-ci porte sur le
+    DIAGRAMME, et il vient AVANT dans la vie d'une carto.
+    """
+    from Code.carto_validation import en_examen
+    from Code.models.models import Entity
+    try:
+        return bool(en_examen(Entity.get_active()))
+    except Exception:
+        return False
+
+
 def _socle_en_examen():
     """Le socle de la carto active est-il soumis à l'examen ?"""
     from Code.models.models import Entity
@@ -287,6 +306,14 @@ def porte(chemin, methode, en_test=False):
         # ⚠️ Conséquence à ne pas oublier : passer la suite ne prouve PAS que
         # l'anonyme est fermé. Seul ce fichier de tests le prouve.
         return None if en_test else "non_connecte"
+    # ⚠️⚠️ AVANT tout le reste : pendant l'examen de la CARTE, personne
+    # n'écrit — pas même son propriétaire. Ce qui est soumis est ce qui est
+    # examiné, et toute la carto est figée, pas seulement son dessin.
+    # ⚠️ Et avant `_peut_proposer` : détourner la saisie vers un brouillon
+    # laisserait le champion se construire une seconde pile pendant qu'on
+    # examine la première. C'est la raison qui vaut déjà pour le socle.
+    if _carte_en_examen():
+        return "carte_en_examen"
     if _peut_ecrire():
         return None
     # ⚠️ Avant de refuser : ce geste se PROPOSE-t-il ? Un champion sur une

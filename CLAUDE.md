@@ -3994,9 +3994,25 @@ section 4 de la page RH ; `GET|POST /gestion_rh/droits`.
   CONTEXTE, pas la requête : la suite de tests garde un contexte applicatif
   ouvert du début à la fin (`conftest.app`), si bien que le premier réglage lu
   y restait figé pour toute la session. Deux tests tombaient, et le défaut
-  aurait frappé n'importe quel contexte long. `db.session.get()` sur une clé
-  primaire passe déjà par la carte d'identité : un aller en base par session,
-  c'est-à-dire par requête — la granularité voulue, sans la dépasser.
+  aurait frappé n'importe quel contexte long. **Cette moitié-là reste vraie.**
+- ⚠️⚠️ **Mais la phrase qui suivait était FAUSSE, et elle a fermé
+  l'enquête depuis le 17/09/2026.** Elle disait : « `db.session.get()` sur une
+  clé primaire passe déjà par la carte d'identité : un aller en base par
+  session, c'est-à-dire par requête — la granularité voulue ». Mesuré le
+  2026-12-06 : **cinq appels font cinq requêtes**, clé PRÉSENTE comme absente.
+  Il n'y a aucun raccourci.
+  Coût réel, sept pages rendues et les requêtes comptées : **17 lectures du
+  tableau des droits pour la page Carte (sur 51 requêtes en tout), 13 pour
+  Comptes, 12 pour RH, 11 pour les quatre autres**. Soit, sur Neon
+  (~15 ms l'aller), **165 à 255 ms de pure latence par page**, et un TIERS
+  des requêtes de la page Carte — exactement la forme qui avait coûté 31 s au
+  panel de tests.
+  ⚠️ **Conséquence immédiate : ne jamais appeler `a_le_droit` dans une boucle
+  sur des COMPTES.** Le verdict ne dépend du compte que par `user.status`
+  (`niveau_status`, `is_admin`) : on le demande une fois par STATUT.
+  ℹ️ Le cache par requête, lui, **reste à décider** : il faudrait un porteur
+  dont la vie est celle de la REQUÊTE, et `flask.g` n'en est pas un — c'est
+  le point ci-dessus, qui ne bouge pas.
 
 Tests : `tests/test_80_rh_acces_et_dev.py` (15 cas) et
 `tests/test_81_droits_reglables.py` (11 cas). Suite : 2328 passés.
@@ -14066,6 +14082,10 @@ rouge qu'on vient de retirer.
 ℹ️ **Ce qui ferme la famille, ce n'est pas un cliquet de plus** : c'est de
 passer `tools/repet_image.sh` avant de livrer, ce que la règle du dépôt
 demande déjà dès qu'on touche aux tests. Mesuré après : **17 rouges → 0**.
+⚠️ **Et un saut n'est pas toujours la bonne garde** : voir « `runpy` sait
+lancer un `.pyc` » (06/12) — un contrôle qui EXÉCUTE un script trouve son
+bytecode dans l'arbre d'image, et y vaut alors mieux que là où il lisait la
+source.
 
 Tests : `tests/test_178_roles_de_tache_affiches.py` (15 cas) ; **9 défauts
 remis un par un, 9 cliquets tombés**. Éprouvé dans un vrai navigateur sur un
@@ -15008,6 +15028,2159 @@ après le clic, zéro erreur console, zéro débordement horizontal.
 
 `editor.js` et `style.css` resynchronisés dans le dépôt OptiqCarto.
 
+
+### LA CELLULE D'IDENTITÉ DE LA NAV, et le POIDS d'un rôle (2026-12-05)
+
+Deux demandes d'un coup, chacune avec son défaut mesuré.
+
+#### ⚠️⚠️ La cellule n'était rendue NULLE PART — un NameError avalé
+
+« Rajouter en haut à droite de la nav bar, accessible dans toutes les pages
+(uniquement absente dans l'outil), une cellule qui affiche le nom de
+l'utilisateur et l'entité active. »
+
+`Code/app.py` → `_identite()`, injecté par le processeur de contexte sous
+`compte` ; la cellule est rendue par le SERVEUR dans `header_buttons.html`.
+Le premier jet lisait `session` — qui n'est **pas importée au niveau module**
+de `Code/app.py` (seul `inject_translation` l'importe localement). Le
+NameError tombait dans le `except` qui protège le rendu de la page, et la
+cellule n'existait **sur aucun écran**, sans une ligne de journal. C'est
+exactement la famille déjà écrite ici : *un NameError dans le `try` d'une
+route devient un repli silencieux*.
+
+⚠️ **Et c'est le cliquet qui l'a trouvé, parce qu'il REND les pages.** Un
+contrôle qui lit le gabarit l'aurait déclaré bon : le gabarit était juste.
+
+- ⚠️⚠️ **La LISTE des cartos n'arrive qu'au CLIC.** `readable_entities`
+  appelle `can_read` entité par entité ; la mettre dans le processeur de
+  contexte, c'est la payer sur **chaque page** pour un panneau que presque
+  personne n'ouvre. La cellule ne coûte que deux lectures par clé primaire,
+  déjà dans la carte d'identité de la requête. Un cliquet espionne
+  `readable_entities` pendant un rendu et exige **zéro appel**.
+- ⚠️ **Absente de l'ÉDITEUR sans rien faire** : ni l'éditeur ni le viewer
+  n'incluent cette barre. C'est ce qui le garantit, pas une condition dans
+  un gabarit.
+- ⚠️⚠️ **Le panneau est posé sur le BODY en `position: fixed`** :
+  `.card-nav` est en `overflow: hidden` (c'est ce qui tient son contour
+  arrondi et le halo des cartes au survol) et le découperait au ras. D'où la
+  conversion de zoom — `body.pg` porte `zoom: .8`, un enfant du body en
+  `fixed` voit ses coordonnées MULTIPLIÉES par ce zoom alors que
+  `getBoundingClientRect()` les rend déjà en pixels d'écran. **Huitième fois**
+  que ce piège se présente. Mesuré après : **0,0 px** d'écart avec le bord
+  droit du bouton, 8 px en dessous.
+  ℹ️ La page Carte n'est pas zoomée : `zoomBody()` y rend 1 et le même code
+  vaut.
+- **Changer de carto RECHARGE la page** — les données en dépendent — mais on
+  revient exactement là où l'on était. `sessionStorage` retient la page ET la
+  position ; au retour, on ne replace que si c'est **la même page** et si la
+  trace a moins de 30 s (un retour en arrière une demi-heure plus tard ne
+  doit pas faire sauter le défilement de quelqu'un qui n'a rien demandé).
+  ⚠️ Beaucoup de pages se remplissent par `fetch` : à `DOMContentLoaded` le
+  document est trop court pour qu'on puisse y défiler. On réessaie pendant
+  1,5 s — et le **geste de l'utilisateur l'emporte toujours** (`wheel`,
+  `touchstart`, `keydown` coupent le replacement).
+  Mesuré : 900 px avant, 669 après sur une page plus courte — c'est-à-dire
+  son maximum, ce qui est juste.
+- ⚠️ `stopPropagation` sur le bouton : sans lui, le clic du document que
+  `ouvrir` vient de brancher refermerait le panneau dans la même foulée.
+- ⚠️ **Le cliquet de `test_94`** (« le nom de l'entité ne s'écrit qu'une
+  fois ») est RÉÉCRIT, pas affaibli : il retire la nav avant de compter. Il
+  visait deux éléments de PAGE qui se répétaient à 60 px l'un de l'autre ; la
+  cellule de nav est une commande de l'application, pas un contenu de page —
+  et c'est la seule façon de changer de carto.
+
+#### Le POIDS d'un rôle, là où on le coche
+
+« Dans la page RH, lorsque l'on ajoute un rôle à un user, afficher le poids
+des rôles — que l'on sache si le rôle ajouté a un poids important ou non, ou
+même s'il possède un poids. »
+
+`/gestion_rh/api/tableau` sert `poids` avec chaque rôle, lu par
+`charge_travail.poids_des_roles()` — **la même source que la page Rôles**,
+donc le même chiffre des deux côtés (un cliquet les compare).
+
+- ⚠️ **« Non pesé » n'est pas « zéro »** : un rôle sans analyse de temps ne
+  demande pas rien, on ne sait pas ce qu'il demande — et cela se corrige en
+  le pesant (page Temps), pas en lui ajoutant des gens. La pastille le dit,
+  en creux et en pointillé.
+- ⚠️ **Une seule échelle de chaleur** : `RHCharge.niveau` est exposée et lue
+  par `gestion_rh.js`. Deux barèmes pour une même part de temps plein
+  finiraient par ne plus dire la même chose du même rôle.
+- ⚠️ `flex-shrink: 0` et `nowrap` : c'est le NOM du rôle qui cède, jamais le
+  chiffre — on vient le lire pour décider.
+- Coût : `poids_des_roles` lit tout en bloc (`selectinload`), **+0 requête**
+  pour huit rôles pesés de plus.
+  ℹ️ `api_tableau` coûte par ailleurs ~7 requêtes de plus pour 8 rôles de
+  plus, et c'est **antérieur** (mesuré). Le cliquet vise donc ce qu'on a
+  ajouté, pas la route entière : il tomberait le jour où quelqu'un corrige
+  ce coût-là.
+
+⚠️ **Un cliquet qui ne gardait rien, et c'est le DÉCOR qui le voulait** :
+celui du coût ajoutait des rôles MUETS, or `poids_des_roles` ne touche que
+les rôles pesés — il restait vert en remettant une requête par analyse. Il
+ajoute désormais des rôles PESÉS.
+
+#### ⚠️⚠️ Un fichier de tests rend la base telle qu'il l'a TROUVÉE
+
+Deux rouges en suite COMPLÈTE venaient d'ici, et aucun des deux ne parlait du
+sujet :
+
+- `test_31` attendait « Test User » et lisait **« Jean Dupont »** — le compte
+  PARTAGÉ renommé pour éprouver la cellule, et jamais rendu ;
+- `test_51` comptait **28 noms de carto pour 26 distincts** — mes entités
+  s'appelaient toutes « Carto du poids 1 » et n'étaient jamais effacées.
+
+Les deux passaient seuls. C'est la règle déjà écrite pour `test_82`,
+`test_83` et `test_141`, et **le symptôme ne désigne jamais sa cause** : on
+lit un nom qui n'est pas le bon dans un fichier qui parle du journal
+d'activité. Une fixture `autouse` rend le nom et efface les entités, et
+chaque entité porte une marque UNIQUE.
+
+⚠️ Même famille dans `test_192`, trouvée autrement : il effaçait ses activités
+mais laissait ses **TÂCHES**. SQLite réemploie le rowid libéré, si bien que la
+tâche orpheline se rattachait à l'activité du fichier SUIVANT — `test_169`
+comptait deux lignes pour une.
+
+Tests : `tests/test_191_nav_identite_et_poids.py` (26 cas) ; **25 défauts
+remis un par un, 25 cliquets tombés**.
+
+---
+
+### LE PARTAGE DE CARTO, REPRIS : qui crée, qui dessine, qui valide (2026-12-05)
+
+Demandé en ces termes :
+
+> « Il faut que les entités soient créées uniquement par les coordinateurs et
+> les admins. Le coordinateur crée une entité, la partage à un champion ; le
+> champion crée la carto, la soumet au coordinateur qui valide ; une fois
+> validé la carto devient publique et ouverte au champion en question et au
+> coordinateur. Il faut pouvoir attribuer une carto à des champions de
+> manière indépendante, et pas à tout un rôle ou tout un statut direct.
+> Ajouter dans la page map un bouton pour les champions soumettre la carto. »
+
+`Code/carto_validation.py` porte la règle. Trois états sur l'entité
+(`Entity.carto_etat`) : **`creation` → `soumis` → `valide`**.
+
+#### ⚠️⚠️ Ce n'est PAS le socle, et les deux se SUIVENT
+
+`socle_activites.py` répond à « où en est le remplissage des FICHES » ;
+celui-ci à la question d'avant : « où en est le DIAGRAMME ». Une carto neuve
+naît en `creation` avec son socle en `saisie` — mais **le socle dort tant que
+la carto n'est pas commune** (`en_saisie` exige `is_shared`). Valider la
+carte la rend commune, donc réveille le socle. Le dessin d'abord, les fiches
+ensuite : la séquence tombe juste sans qu'on ait rien à coordonner.
+
+#### L'accès NOMMÉ — `EntityUserAccess`
+
+C'est l'autre moitié de `EntityRoleAccess`, et elle répond à une autre
+question. Un RÔLE ouvre la carto à qui le tiendra demain ; un COMPTE nommé
+l'ouvre à cette personne et à personne d'autre.
+
+- ⚠️ **Elle ouvre la carto COMMUNE OU NON** — c'est tout son intérêt :
+  pendant la création la carto n'est pas commune, et c'est pourtant là qu'un
+  champion doit pouvoir la dessiner.
+- ⚠️⚠️ **Une ligne ici RESTREINT la carto.** Sans cette règle, « commune sans
+  aucun rôle coché » veut dire « ouverte à tous » : confier la carte à un
+  champion nommé l'ouvrirait du même coup à toute l'entreprise, l'exact
+  contraire de ce qu'on demande.
+- ⚠️ `readable_entities` filtre en SQL sur « à lui, sans propriétaire, ou
+  commune » : les cartos CONFIÉES entrent dans les candidates, sinon celle
+  qu'on vient de confier n'apparaîtrait nulle part — ni dans la liste, ni
+  dans le sélecteur de la nav.
+- ⚠️ On règle par **PAIRE** (carto, compte), jamais « voici la liste
+  entière » : deux personnes qui règlent l'accès en même temps s'effaceraient
+  l'une l'autre. C'est la règle déjà tenue par la matrice des accès.
+- ⚠️ Supprimer une carto efface ces lignes : c'est une clé étrangère vers
+  `entities`, donc PostgreSQL refuserait la suppression — et SQLite non, le
+  défaut ne se verrait qu'en production.
+
+#### Créer une carto est réservé — `cree_cartos`
+
+Neuvième ligne du tableau des droits (page Comptes), ouverte par défaut au
+**coordinateur** et à l'administrateur. Une entité engage toute
+l'organisation — elle porte des rôles communs, des activités, des accès — et
+son créateur en devient le validateur. ⚠️ Le défaut EST ce que la demande
+décrit ; une entreprise peut l'ouvrir au champion, mais rien ne bouge sans
+décision explicite.
+
+#### Le champion DESSINE, et c'est la seule fois
+
+⚠️ `can_edit` rend vrai, pendant la création, pour le champion à qui la carte
+est **confiée nommément** (et qui a `propose_carto`). C'est la SEULE
+situation où un champion écrit le diagramme sans passer par une proposition.
+⚠️ Cela **renverse** la note de `can_fill` écrite en novembre — « le rendre
+vrai pour un champion lui donnerait la carte elle-même, qui vient du
+coordinateur et n'est pas à remplir ». Elle supposait que le coordinateur
+dessine ; la demande dit l'inverse, et c'est elle qui tranche.
+
+#### ⚠️⚠️ Pendant l'examen, PERSONNE n'écrit
+
+Pas même le propriétaire. Ce qui est soumis est ce qui est examiné : laisser
+le dessin bouger sous les yeux de qui le regarde, c'est lui faire valider
+autre chose que ce qu'il a vu. Pour corriger, on valide puis on modifie, ou
+on renvoie la carte à son auteur.
+
+⚠️ **Et le MOTIF du refus compte.** `/cartography/api/save` disait « cette
+carto est commune : proposez la modification » — faux deux fois, puisqu'elle
+n'est pas encore commune et qu'il n'y a rien à proposer. Un **troisième**
+motif, `carte_en_examen`, passe avant les deux autres : *on ne corrige pas un
+refus qu'on ne comprend pas*.
+
+#### Qui valide — et le trou qu'un cliquet a trouvé
+
+« Au coordinateur qui lui a créé l'entité » : c'est le **propriétaire**, plus
+l'administrateur (sans lui, une entité dont le propriétaire a quitté
+l'entreprise resterait soumise pour toujours), plus le cas d'une entité SANS
+propriétaire. Et il faut le droit de valider : posséder une entité ne fait
+pas de quelqu'un un arbitre.
+
+⚠️⚠️ **Ce filet ne servait à rien, et c'est un cliquet qui l'a montré** :
+`can_read` refuse une carto PRIVÉE à qui n'en est pas propriétaire,
+administrateur compris — l'admin ne pouvait donc même pas REGARDER la carte
+qu'il doit trancher. Une carte **SOUMISE** s'ouvre désormais à qui doit la
+trancher. ⚠️ Le coût est une lecture d'attribut : `en_examen` rend faux tout
+de suite pour les 99 % de cartos qui ne sont pas à l'examen.
+
+#### Valider rend la carto COMMUNE — sans l'ouvrir en grand
+
+⚠️⚠️ `is_shared` passe à vrai, et le régime normal reprend (une modification,
+une demande). Mais une carto commune sans aucune restriction est ouverte à
+TOUS : si la carte n'avait été confiée à personne, on y inscrit son
+**propriétaire** — sinon la validation ÉLARGIRAIT l'accès au moment précis où
+on la rend officielle.
+
+⚠️ Validation acceptée depuis `creation` aussi : un coordinateur qui dessine
+sa propre carte n'a personne à qui la soumettre, et attendre une soumission
+qui ne viendra jamais le laisserait coincé. Le palier reste exigé.
+
+#### Le palier : une carte VIDE ne se soumet pas
+
+Un diagramme enregistré, et au moins une activité qui en découle. ⚠️ On ne
+compte NI garant, NI tâche, NI outil : c'est le palier du SOCLE, qui vient
+après, et le confondre avec celui-ci demanderait au champion de tout remplir
+avant même que la carte soit validée. ⚠️ Appliqué au SERVEUR, pas seulement
+par le bouton — un bouton éteint n'est pas une sécurité.
+
+#### ⚠️⚠️ La reprise, sans laquelle la livraison est un recul
+
+Le défaut de la colonne est `creation`, et **toutes les lignes existantes
+l'héritent** : sans reprise, des cartes validées depuis des mois
+repasseraient en création, le bouton « Soumettre » s'afficherait partout et
+le régime des propositions sauterait. Marqueur en BASE, **une seule fois** —
+rejouée, elle remettrait en création la carte qu'un champion est en train de
+dessiner (le défaut de `migrer_anciens_champions`).
+
+#### Les écrans
+
+- **Page Carte** : un bandeau AMBRE — la couleur de la gouvernance dans cette
+  application — rendu par le SERVEUR, avec trois visages (je dessine / j'ai
+  soumis / je tranche). Le champ du mot se déplie DANS le bandeau, jamais en
+  fenêtre : une modale par-dessus cacherait justement la carte sur laquelle
+  on décide. Plus une file « n cartes attendent votre validation », toutes
+  cartos confondues — une carte soumise n'était vue qu'en activant sa carto,
+  donc souvent jamais.
+  ⚠️ Le mot est EXIGÉ pour un renvoi (et l'écran le dit AVANT de partir),
+  facultatif pour une soumission et une validation.
+- **Page Partage** : un sous-bloc « Confiée à » dans la section ① — et il
+  s'affiche **même sur une carto non commune**. Il dit en toutes lettres que
+  confier la carto la RESTREINT : c'est le piège de cet écran.
+  ⚠️ La recherche MASQUE, elle ne re-rend pas (le curseur du champ qu'on
+  tape), et elle écoute `input`, pas `change`.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cva-saisie` et `.sh-nommes-l`
+  posent un `display`, leurs `[hidden]` sont déclarés à la main. **Onzième
+  fois** que ce piège se présente.
+
+#### Deux pièges d'outillage, à ne pas refaire
+
+- ⚠️ **L'outil d'écriture retire les espaces de fin** : une ancre multiligne
+  qui traverse une ligne vide INDENTÉE ne correspond jamais au fichier. Les
+  ancres tiennent sur une ligne, ou portent la ligne suivante quand elles ne
+  sont pas uniques (`{% if has_optiqcarto %}` apparaît quatre fois).
+- ⚠️ **Ne jamais jouer la suite pendant qu'on édite** : trois rouges relevés
+  ainsi étaient des artefacts de la mesure, pas des défauts — `test_31` et
+  `test_51` repassaient verts sans rien changer.
+
+#### Cinq défauts trouvés APRÈS coup — trois à l'écran, deux par la suite
+
+- ⚠️⚠️ **Le valideur se soumettait sa carte à lui-même.** `valider()` accepte
+  depuis `creation` — « un coordinateur qui dessine sa propre carte n'a
+  personne à qui la soumettre » — mais le bandeau ne lui offrait que
+  « Soumettre ». En création, qui VALIDE voit « Valider » ; qui ne fait que
+  dessiner voit « Soumettre ».
+- ⚠️⚠️ **`.sh-nommes-l span` visait TOUTES les balises span** — l'avatar
+  compris, qui se retrouvait étiré en **ellipse pleine largeur**. On vise ce
+  qu'on veut, jamais une balise que deux choses emploient. **Vu sur CAPTURE,
+  invisible à la mesure.**
+- ⚠️ **« Cette carto est privée : vous seul y accédez » devient FAUX** dès
+  qu'on l'a confiée — et c'est le cas le plus courant sur cet écran. La
+  phrase ne s'écrit que s'il n'y a personne.
+- ⚠️ **Le motif d'accès disait « ouverte à tous »** pour quelqu'un qui est là
+  par son NOM : l'exact contraire de ce qu'un compte nommé veut dire. Un
+  motif `nomme` passe AVANT le palier et avant « ouverte à tous ».
+- ⚠️⚠️ **Le droit `cree_cartos` n'avait ni libellé ni place dans
+  `ORDRE_DROITS`** : le filtre du rendu le jetait en silence, et il aurait
+  été réglable par personne. C'est `test_185` qui l'a vu — un cliquet qui
+  tient l'invariant « tout droit du tableau s'affiche » attrape le droit
+  qu'on ajoute six mois plus tard.
+
+⚠️ **Et un cliquet d'un autre fichier visait un PRÉFIXE, pas la garantie.**
+`test_162` exigeait que chaque motif de refus commence par `porte.` ; le gel
+de la carte vit sous `carte.err_en_examen` et respecte pourtant la règle. Il
+vérifie désormais que la clé RÉSOUT **dans les deux langues** — l'intention
+(« le refus passe par le catalogue, jamais par une phrase en dur »), pas son
+orthographe.
+
+#### ⚠️ Deux cliquets qui ne gardaient rien, et pourquoi
+
+- « le dessin bouge pendant l'examen » et « le champion valide sa propre
+  carte » restaient VERTS avec la garde retirée : chacun s'arrêtait à une
+  barrière posée **plus tôt** (le motif de `/api/save`, et le fait que le
+  champion n'est ni propriétaire ni administrateur). Deux cas neufs visent
+  ce que ces gardes tiennent VRAIMENT : le gel des DONNÉES (porte
+  d'écriture) et du RENOMMAGE (`can_edit` seul), et un propriétaire qui
+  n'est pas arbitre.
+- ⚠️ **Le décor laissait des tâches orphelines** : SQLite réemploie le rowid
+  libéré par l'activité effacée, si bien que la tâche se rattachait à
+  l'activité du fichier SUIVANT — `test_169` comptait deux lignes pour une,
+  et il passait tout seul. Un fichier de tests rend la base INTACTE, tâches
+  et données comprises.
+
+Tests : `tests/test_192_carte_creation_validation.py` (42 cas).
+
+---
+
+### L'IMPORT GLOBAL : les doer/approver ne se LISAIENT pas (2026-12-06)
+
+« L'import global ne récupère que les tâches, pas ce qu'il y a à l'intérieur :
+on ne récupère pas les doer, approuver, etc. » Signalé avec le vrai fichier du
+pilote (`PM_Harmonized MAP_Task List`, 186 lignes, 10 colonnes : ID ·
+Department · Activity · Guarantor · Task · Tool · Doer · Approver ·
+`Skills/ Knowleged` · MISC).
+
+⚠️⚠️ **MESURÉ AVANT de toucher à quoi que ce soit**, en rejouant le pipeline du
+hub sur ce fichier : **les données ARRIVAIENT bien.**
+
+| | relevé |
+|---|---|
+| tâches | 185 |
+| outils | 107, pour **260 liens** |
+| rôles | 52, pour **181 liens de tâche** |
+| compétences | 251 |
+| savoirs / savoir-faire | 0 / 0 |
+
+Ce n'était donc pas la lecture qui perdait quelque chose. **Ce qui ne se LISAIT
+pas, c'était le statut** :
+
+| brut (en base) | libellé FR | libellé EN | classe CSS | CSS déclarée ? |
+|---|---|---|---|---|
+| `Réalisateur` (l'écran) | Réalisateur | Doer | `realisateur` | oui |
+| **`executant` (l'import)** | **executant** | **executant** | `executant` | **NON** |
+| `approbateur` (l'import) | Approbateur | Approver | `approbateur` | oui |
+| `Approver` (anglais) | Approbateur | Approver | `approver` | **NON** |
+| `Doer` (anglais) | Réalisateur | Doer | `doer` | **NON** |
+
+`injecter_groupes` écrivait `status='executant'` — un **TROISIÈME dialecte**,
+que `_ROLE_STATUTS` ne reconnaissait pas : le badge d'un réalisateur importé
+s'affichait **brut (« executant ») et sans couleur**, dans les deux langues.
+137 liens sur ce fichier. La ligne était bien en base ; c'est son statut qui ne
+se lisait pas, et c'est ça, « on ne récupère pas les doer ».
+
+⚠️ C'est exactement le défaut que `activity_roles.status` avait déjà payé en
+2026-08 (« garant » minuscule, la page Rôles cherchait « Garant », et un garant
+n'apparaissait NULLE PART dans sa fiche). Le même piège, dans la table d'à côté.
+
+**Le correctif tient en trois morceaux, et il en faut trois :**
+1. ⚠️ **`STATUTS_TACHE`** (`Code/translations.py`) porte la valeur canonique de
+   chaque famille — celle que l'écran pose (`<option value="Réalisateur">`). Un
+   cliquet confronte les deux jeux : deux chaînes finiraient par diverger.
+2. ⚠️ **`_ROLE_STATUTS` reconnaît `executant` / `executor`** : les lignes DÉJÀ
+   en base (le pilote en a des centaines) doivent se lire. C'est ce qui évite
+   une migration de données pour un défaut d'affichage.
+3. ⚠️⚠️ **`role_status_class` passe par la FAMILLE.** Elle rendait le statut
+   brut normalisé, donc `executant` → `.executant`, `Doer` → `.doer`,
+   `Approver` → `.approver` : **aucune de ces trois classes n'est déclarée**, et
+   le badge sortait sans couleur. Un statut qu'aucune famille ne reconnaît garde
+   sa forme normalisée — la colonne est du texte libre, et un badge neutre vaut
+   mieux qu'un badge effacé.
+
+⚠️ **Et le JS calculait la classe une TROISIÈME fois** :
+`role.status.toLowerCase().replace('é', 'e')` — même angle mort, plus deux
+défauts à lui : `.replace` avec une CHAÎNE ne remplace que la PREMIÈRE
+occurrence, et un statut nul y levait. `familleStatutRole` /
+`classeStatutRole` (tasks_roles.js) mirroitent désormais le serveur, et
+`test_178` confronte les deux tables.
+
+⚠️⚠️ **Et il y avait un QUATRIÈME site**, trouvé en cherchant le mot dans TOUT
+le dépôt plutôt qu'en lisant l'import : `tools/provisioning/provision.py` — le
+script qui écrit les rôles de tâche **chez les clients AFDEC** — portait sa
+propre copie (`('doer', 'executant'), ('approver', 'approbateur')`). Corriger
+l'import et laisser celui-là, c'était garder le défaut sur le chemin qui écrit
+chez le client.
+
+⚠️ D'où un cliquet **GÉNÉRAL**, pas un cas par site : aucun fichier de `Code/`
+ni de `tools/` n'écrit un statut de lien rôle ↔ tâche depuis une chaîne tapée
+sur place. Il regarde trois formes — le dernier argument de
+`_link_role_to_task`, un `status=` posé dans `task_roles`, et le dialecte
+**posé une ligne plus haut** dans un couple qu'une boucle dépaquette (la forme
+exacte de `provision.py`). ⚠️ Cette troisième est une HEURISTIQUE de
+voisinage, et elle est écrite comme telle : « executor » est aussi un synonyme
+de COLONNE parfaitement légitime, cinq cents lignes plus loin dans le même
+fichier — chercher le mot partout accuserait deux lectures saines.
+
+ℹ️ **Aucune migration de données n'est jouée**, et c'est une décision : les
+lectures passent toutes par `_ROLE_STATUTS` (insensible à la casse), donc les
+trois dialectes se lisent. Rien ne filtre sur la chaîne exacte — vérifié.
+Toucher aux lignes d'un client pour un défaut d'affichage déjà fermé coûterait
+plus que ça ne rapporte.
+
+⚠️ Au passage, **« MISC » n'était reconnue par rien** : c'est la dernière
+colonne des tableaux du pilote, et son commentaire ne rejoignait pas la
+description de la tâche. Sept synonymes de plus sur le champ `description`.
+
+### La colonne « Skills / Knowledge » se range en SAVOIR ou SAVOIR-FAIRE
+
+« Cela doit aller dans les savoirs et savoir-faire, donc l'IA doit proposer si
+pour lui c'est soit knowledge soit technical skills. »
+
+La colonne mélange une **CONNAISSANCE** (un savoir) et une **PRATIQUE** (un
+savoir-faire) ; tout allait en bloc dans `Competency`. Mesuré sur le fichier du
+pilote : **210 libellés distincts pour 315 occurrences**.
+
+- **`POST /api/import/classer`** — l'IA dit, pour chaque libellé, savoir ou
+  savoir-faire, avec sa confiance et sa raison. ⚠️ Elle ne lit ni n'écrit la
+  base : c'est pour cela qu'elle ne demande aucune carto, contrairement à
+  `rapprocher`.
+- ⚠️⚠️ **Les libellés partent TELS QUELS et reviennent tels quels.** Un libellé
+  que l'IA aurait réécrit ou inventé est ÉCARTÉ : ces chaînes sont ENREGISTRÉES
+  (`Savoir.description`), et ce modèle n'a **aucune colonne par langue** pour
+  rattraper une traduction — contrairement à `Competency`. Le prompt le dit en
+  toutes lettres, dans ses deux variantes.
+- ⚠️ **Le prompt vit dans le CATALOGUE** (`import.classer.fr` / `.en`), jamais
+  dans la route : ce fichier est exclu de l'image client et servi chiffré.
+- ⚠️ **Sans clé IA, tout reste en `Competency`** — exactement le comportement
+  d'avant. On ne devine pas la nature d'une compétence à partir de son libellé :
+  ce serait présenter un repli comme une analyse. **L'écran le DIT** (« sans clé
+  IA, ils sont importés comme compétences ») : un silence laisserait croire que
+  la colonne est perdue.
+- ⚠️ **`cle_competence`** (`import_full`) relie ce que l'IA a classé à ce que
+  l'import écrit. Les DEUX côtés la calculent là : chacun la sienne, et un
+  classement se perdrait sur une espace en trop.
+- ⚠️ **`natures` vient du navigateur** : on croit l'utilisateur sur le CHOIX,
+  jamais sur la FORME. Une nature inconnue est écartée, et le libellé retombe en
+  compétence — le comportement sans IA.
+
+**L'écran** reprend la grammaire du compte rendu de RAPPROCHEMENT
+(`.imh-rapport`) : les deux parlent de la même chose — ce que l'IA propose, en
+attente de validation — et deux vocabulaires finiraient par dire deux choses du
+même geste.
+- ⚠️ **La barre vient APRÈS celle du rapprochement** : rattacher les activités
+  décide de ce qui s'importe, classer les compétences n'est qu'un affinage.
+  L'ordre des barres est l'ordre des décisions.
+- ⚠️ **Trois états, pas une case à cocher** : Savoir · Savoir-faire ·
+  Compétence. L'IA propose, on CORRIGE — et la troisième marche est ce qui se
+  passe sans classement. Une case à cocher ne saurait que JETER la proposition.
+- ⚠️ **Ce dont l'IA DOUTE arrive décoché** (`confiance === 'low'` → Compétence) :
+  un « low » pré-retenu se glisserait dans l'import.
+- ⚠️ **L'ordre est FIXÉ au rendu** — ce dont elle doute d'abord, c'est ce qu'on
+  doit regarder — et il ne bouge plus : une ligne qui changerait de place en
+  changeant de nature se déroberait sous le pointeur. Mesuré : **0 px**.
+- ⚠️ **La mise à jour est SUR PLACE** (`majClassement`) : réécrire la liste
+  ferait sauter la ligne qu'on vient de toucher et perdrait le texte du champ de
+  recherche. Et le filtre MASQUE, écoute `input` (pas `change`), et passe par
+  `correspond`, le normaliseur de cette fenêtre.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.imh-cl` pose un `display` :
+  `.imh-cl[hidden]` est déclaré à la main. **Douzième fois** que ce piège se
+  présente.
+
+**Mesuré après, sur le même fichier** : statuts `Réalisateur` 137 /
+`Approbateur` 44 (plus aucun `executant`), colonne MISC lue (`description: 9`),
+et 251 compétences → **33 savoirs + 89 savoir-faire + 129 compétences** avec un
+classement d'essai : 33 + 89 + 129 = 251, **rien ne se perd**.
+
+#### Trois pièges, et le premier n'a été vu que SUR CAPTURE
+
+- ⚠️⚠️ **« 2 compétence ».** `cl_bilan` était une phrase plate à TROIS nombres,
+  et la règle du singulier n'est pas la même d'une langue à l'autre. Les trois
+  morceaux passent maintenant par `P()` et le bilan les assemble. Invisible à la
+  mesure : il a fallu regarder l'écran.
+- ⚠️⚠️ **L'analyse des clés d'un JS doit lire les TERNAIRES.** Le premier
+  contrôle cherchait `L('cl_…')` : il ratait `L(n === 'savoir' ? 'cl_savoir' :
+  …)` et `P('cl_examines', n)`, soit la moitié des clés — c'est son garde-fou de
+  volume qui l'a dit (7 clés relevées sur 18). On cherche désormais toute chaîne
+  du JS qui porte le nom d'une clé de ces familles. Même leçon que pour
+  `time.tm_*`.
+- ⚠️ **Le heredoc a ENCORE mangé un antislash** : un fichier qui porte des
+  échappements ou du texte français se pose avec la Write tool. C'est écrit ici
+  depuis des mois, et ça se représente à chaque session.
+
+⚠️ **Et trois cas de `test_16` affirmaient le DÉFAUT**
+(`status == 'executant'`, `== 'approbateur'`) : ils sont **RÉÉCRITS** sur la
+valeur canonique, pas supprimés — un cas qui affirme une règle remplacée ne
+garde plus rien, et le supprimer ne garde rien non plus. Ils lisent
+`STATUTS_TACHE` plutôt que d'épingler une chaîne : ce serait un quatrième
+dialecte, dans les tests cette fois.
+
+⚠️ Deux rouges relevés en chemin (`test_24`, `test_78`) étaient des artefacts de
+la mesure : **la suite tournait pendant que j'éditais**. C'est écrit ici, et je
+l'ai refait.
+
+⚠️⚠️ **Et un troisième rouge était une VRAIE pollution, trois fichiers plus
+loin.** `test_24` tombait sur « la carto a posé un garant toute seule » — un
+sujet qui n'a rien à voir. Mon décor effaçait bien ses TÂCHES (la docstring le
+disait) mais pas les lignes d'`activity_roles` que l'import pose : SQLite
+réemploie le rowid libéré par l'activité effacée, et l'activité de `test_24`
+héritait du lien `Garant` orphelin. **La règle est plus large que ce que
+j'avais écrit** : un décor qui efface une activité efface TOUT ce qui pointe
+son id, pas seulement ce qu'il a créé lui-même. Et le symptôme ne désigne
+jamais sa cause.
+
+⚠️⚠️ **Deux façons de polluer, le même jour et dans le même fichier.** La
+seconde : un cas posait `active_entity_id` sur la carto du décor et ne le
+rendait pas. La carto effacée derrière lui, `test_16` repartait sur une entité
+qui n'existe plus et son import rendait **400 — « Aucune entité active »**, sur
+29 cas d'un fichier qui ne parle ni de statuts ni de savoirs.
+
+⚠️ Et la suite complète était VERTE sur ce défaut, par chance d'ORDRE :
+`test_16` passe avant `test_193` dans l'ordre alphabétique, et rien après ne
+s'en souciait. C'est en jouant les deux fichiers ENSEMBLE, dans l'autre sens,
+que ça s'est vu. La vérification finale se fait donc aussi en ordre ALÉATOIRE
+(sans `-p no:randomly`), celui que la CI emploie : un décor qui ne rend pas ce
+qu'il a emprunté ne se voit pas autrement.
+
+**La règle, dans sa forme complète** : un fichier de tests rend la base ET la
+session telles qu'il les a trouvées — les lignes qu'il a écrites, celles qui
+pointent ce qu'il efface, et toute clé de session qu'il a posée.
+
+Tests : `tests/test_193_import_global_recupere_tout.py` (**35 cas**, NEUF ;
+**37 défauts remis un par un, 37 cliquets tombés**), `test_178` (+1 cas, deux
+RÉÉCRITS), `test_16` (trois RÉÉCRITS). Éprouvé au banc
+(`tools/devrun_import.py`, qui sème désormais un fichier à la FORME du pilote —
+dix colonnes, blocs d'activité, `Skills/ Knowleged` — et une IA simulée qui
+classe) dans les DEUX langues : parcours complet, bascule d'une nature
+(0 px de saut), filtre (frappe, focus gardé, aucun résultat), import —
+**5 tâches · 3 outils · 6 rôles · 1 compétence · 5 savoirs · 9 savoir-faire** —
+badges relus sur la fiche d'activité (`realisateur = Réalisateur`,
+`approbateur = Approbateur`, plus aucun « executant »), savoirs et savoir-faire
+retrouvés dans leurs listes, et **zéro fuite française sur l'écran anglais**
+(117 textes relevés, attributs compris).
+
+### LA CELLULE SORT DE LA NAV, et le poids se lit (2026-12-06)
+
+Trois retours, et chacun porte sa mesure.
+
+#### La cellule d'identité : dans le COIN, et avec SA couleur
+
+« Il ne faut pas qu'elle soit dans la nav, elle doit se trouver à gauche de
+cette dernière dans le coin. De plus fais-la un peu plus colorée comme elle
+n'a pas besoin de reprendre le style de la nav — c'est visuellement un élément
+à part entière. »
+
+Le reproche était juste, et il porte sur ce que la cellule DIT d'elle-même.
+Posée dans la barre et habillée de son verre gris, elle se lisait comme un
+contenu de la nav. Or la nav dit **où l'on peut aller** ; la cellule dit **qui
+on est et sur quelle carto** — un autre objet.
+
+- Elle devient une **sœur** de `<nav>` dans `.card-nav-container`, posée en
+  absolu dans le coin gauche.
+- ⚠️⚠️ **Le conteneur lui RÉSERVE sa place** (`--moi-w`, consommé par son
+  `padding-left`). Sans cette réserve la barre est centrée sur TOUTE la
+  largeur et se pose sur la cellule. ⚠️ **Et c'est en bas de gamme d'écran que
+  ça mord, pas en haut** : la barre vaut `clamp(640px, 82vw, 1300px)`, donc
+  passé son plafond elle s'écarte d'elle-même. Mesuré, réserve retirée puis
+  remise — chevauchement **+16 px à 1280**, +3 à 1360 comme à 1024, et de la
+  marge seulement à partir de **1440** (−11), 1500 (−21), 1920 (−203) : le
+  seuil est vers **1380 px réels**. La réserve n'est donc pas un confort de
+  grand écran, c'est ce qui rend le coin utilisable sur un portable — là où
+  l'application se lit vraiment.
+  ⚠️ UNE seule constante pour la réserve et pour la largeur de la cellule :
+  deux finiraient par se chevaucher.
+- ⚠️ **Pas de `transform` pour la centrer** : il ferait de la cellule le repère
+  de tout descendant `position: fixed`. On calcule le `top`.
+- ⚠️⚠️ **Sa couleur — RENVERSÉE le jour même**, voir « La finition de la
+  carte confiée » plus bas. Il y avait ici un dégradé émeraude → teal opaque
+  et un avatar BLANC : l'aplat CRIAIT à côté de la barre au lieu de lui
+  répondre. Le fond redevient son verre gris, le CONTOUR porte la couleur, et
+  l'avatar redevient menthe — il n'avait perdu son contraste que SUR
+  L'ÉMERAUDE.
+- ℹ️ **Son texte reste sous le plancher de 11 px RÉELS, et c'est voulu.** Le
+  nom passe de 12,5 à 13,5 px écrits, soit 10,8 réels sous le `zoom: .8` —
+  mais les libellés de la barre voisine sont à 12 px (un nom de page) et 13
+  (la déconnexion) : la cellule est déjà le **plus gros** texte de cette
+  barre. La remonter seule la rendrait plus grosse que les pages à cóté
+  d'elle. Toute la barre tourne sous ce plancher ; c'est un chantier à part,
+  comme le texte secondaire de la page Compétences.
+
+⚠️⚠️ **Et le repli mobile n'a mordu qu'au SECOND essai.** Sous 900 px la barre
+passe en `width: 100%` : il n'y a plus de coin libre, la cellule doit revenir
+DANS le flux, au-dessus. Posé dans le bloc mobile qui existait déjà — et qui
+vit PLUS HAUT dans la feuille que `.nav-moi-hors` — le `position: static`
+**perdait** contre le `position: absolute` de cette règle : à spécificité
+égale, c'est la DERNIÈRE déclaration qui gagne, media ou pas. Le repli est
+donc redit à la FIN du fichier. Mesuré : la cellule chevauchait encore la barre de **144 px**.
+**Quatrième fois** que ce piège se présente dans ce dépôt.
+
+Mesuré après, cellule / barre, sans chevauchement ni débordement :
+
+| largeur réelle | cellule [gauche, droite] | barre [gauche, largeur] |
+|---|---|---|
+| 1920 | [19, 234] | x 550, 1040 |
+| 1600 | [19, 234] | x 390, 1040 |
+| 1280 | [19, 234] | x 330, 840 |
+| 1180 | [19, 176] | x 284, 774 |
+| 960 | [19, 154] | x 235, 630 |
+| 900 | au-dessus | pleine largeur |
+
+#### Le poids d'un rôle : il manquait là où on le cherche, et il était illisible
+
+« Il n'apparaît pas dans la section les rôles, c'est dommage. Et dans la pop-up
+le poids est écrit trop petit, il n'y a pas d'unité, juste un chiffre, et le
+17 % mériterait d'être légèrement plus explicatif. »
+
+- **La section ② le montre maintenant.** Le poids est un fait du RÔLE, comme
+  son nombre de titulaires : on ne devrait pas avoir à ouvrir une fiche pour
+  le connaître. Même `pastillePoids`, donc le même chiffre des deux côtés.
+- ⚠️ **L'unité et la phrase vivent dans le CATALOGUE** : « h/an » se dit
+  « h/yr » en anglais, et « 17 % d'un temps plein » n'a pas la même syntaxe
+  que « 17% of a full-time job ». L'espace avant le signe, lui, reste posé par
+  `pourcent()` au serveur — c'est une convention française, pas une mise en
+  forme d'écran.
+- ⚠️⚠️ **RENVERSÉ** : « sur deux lignes, la pastille ferait grandir toute la
+  ligne » — c'était vrai, et c'était le mauvais arbitrage. Mesuré sous le
+  `zoom: .8` que `body.pg` porte, le chiffre sortait à **10,0 px RÉELS** et la
+  part à **8,8**, quand le plancher de l'échelle est 11. C'est exactement « des
+  chiffres écrits en tout petit ». Deux lignes coûtent 14 px de hauteur ; elles
+  rendent le chiffre lisible (15,5 / 13,5 px écrits) et laissent la place de
+  dire de quoi il s'agit. `nowrap` garde chaque ligne d'un seul tenant — c'est
+  la garantie qui comptait.
+
+Avant : `262  17 %`. Après : **`212 h/an` · `13 % d'un temps plein`**.
+
+#### ⚠️ Et deux cliquets qui lisaient la mauvaise règle
+
+`_regle()` rend la DERNIÈRE règle d'un sélecteur — qui, pour
+`.card-nav-container` comme pour `.nav-moi-hors`, vit dans un `@media` étroit.
+Deux cas y cherchaient une déclaration du cas NORMAL et accusaient une règle
+qui ne s'applique presque jamais ; l'un d'eux (« pas de transform ») serait
+même passé au vert sur le défaut, puisque la règle mobile n'en porte pas. Ils
+passent par `_declare()`, qui regarde TOUTES les règles — le helper le dit déjà
+dans sa docstring, et je ne l'ai pas lu.
+
+Tests : `tests/test_191_nav_identite_et_poids.py` (35 cas : +9, et un RÉÉCRIT
+— il affirmait l'arbitrage renversé) ; **13 défauts remis un par un, 13 cliquets
+tombés**. Éprouvé à l'écran dans les deux langues, de 900 à 1920 px.
+
+### CONFIER LA CARTE : le geste qui manquait (2026-12-06)
+
+« Lorsqu'il la nomme et appuie sur créer, il ne doit pas aller dans l'outil
+automatiquement ; à la place on doit afficher une pop-up qui demande à qui on
+souhaite partager la carto créée, si l'on souhaite y accompagner un message.
+[…] **Et oui car actuellement, lorsqu'un coordinateur crée une entité il doit
+créer une carto avant de pouvoir la transmettre, hors c'est au champion de la
+créer pas au coordinateur, cette restriction n'est pas bonne.** »
+
+#### ⚠️⚠️ La cause, MESURÉE — et ce n'était pas une restriction
+
+Le confiage marchait déjà côté serveur : rejoué en HTTP sur le banc, un
+coordinateur qui vient de créer une entité obtient `can_manage_access: true`,
+la liste des comptes, et la route d'accès nommé répond. Il n'y avait **aucun
+blocage**. Ce qu'il y avait, c'est que **rien ne le proposait nulle part** —
+et surtout que le bandeau disait le contraire.
+
+Pour le **PROPRIÉTAIRE** d'une entité neuve, `je_valide` est vrai. Le bandeau
+affichait donc **« Valider » ÉTEINT** avec, juste en dessous, « Il manque
+encore une carte : un diagramme enregistré, et au moins une activité qui en
+découle ». Il avait trois visages — je dessine, j'ai soumis, je tranche — et
+il lui en manquait un : **« je possède cette carte et j'attends que quelqu'un
+la dessine »**. Lu depuis le siège du coordinateur, « Valider » éteint plus
+« il manque une carte » veut dire **dessine-la toi-même**. C'est exactement le
+reproche, et il était juste.
+
+La création qui jetait dans l'éditeur (`redirect_url: "/cartography/editor"`)
+ne faisait que confirmer cette lecture.
+
+#### Ce qui remplace : la pop-up, la consigne, et le quatrième visage
+
+- **Créer n'ouvre plus l'éditeur.** La réponse porte `confier: true` et
+  l'écran ouvre **« Confier cette carte »** : à qui, et le mot qui
+  l'accompagne. ⚠️ `confier` est FAUX pour qui ne peut pas confier — une
+  entreprise peut ouvrir `cree_cartos` au champion sans lui ouvrir
+  `manage_acces` ; celui-là n'a personne à qui la confier, et part dans
+  l'éditeur comme avant.
+- **`carto_validation.confier()`** écrit les accès nommés ET la consigne en
+  **UNE** transaction : un refus au milieu laisserait une carte confiée sans
+  son mot, ou l'inverse.
+- **Le bandeau a quatre visages**, et c'est le SERVEUR qui tranche lequel
+  (`etat()["visage"]` ∈ confier · attente · dessine · examen). ⚠️ Un switch au
+  gabarit, un verdict au serveur : deux jeux de conditions finiraient par ne
+  plus dire la même chose du même état.
+- **« Il manque encore une carte » ne s'adresse plus qu'à CELUI QUI LA
+  DESSINE.** Dit au coordinateur qui attend, c'est une consigne de travail qui
+  n'est pas la sienne — et c'est précisément ce qui l'envoyait dans l'éditeur.
+- **« Valider » ne paraît QUE si la carte existe** dans les visages *confier*
+  et *attente* : un bouton éteint qui réclame une carte à qui ne la dessine
+  pas est exactement le défaut qu'on vient de retirer.
+
+#### ⚠️⚠️ TROIS mots vivent sur cette entité, et aucun ne se mélange
+
+| colonne | qui l'écrit | quand |
+|---|---|---|
+| `carto_consigne` | le coordinateur | en **confiant** |
+| `carto_message` | le champion | en **soumettant** |
+| `carto_retour` | le coordinateur | en **refusant** |
+
+Les réunir ferait lire une note de soumission comme une consigne de départ.
+`EntityUserAccess.consigne_vue_le` porte le « déjà lue », **par paire** :
+deux champions peuvent recevoir la même carte à deux moments.
+
+⚠️ **Re-confier avec un NOUVEAU mot remet TOUTES les lignes à « pas lue »**,
+y compris celle de qui avait déjà lu. Le mot a changé, et c'est le nouveau
+qu'il doit voir — un « vue » gardé ferait disparaître la consigne pour celui
+qui en a le plus besoin, celui qui a déjà commencé.
+
+⚠️ **Aucune reprise à jouer**, et c'est l'inverse de `carto_etat` : les quatre
+colonnes valent NULL, NULL veut dire « pas de consigne » / « pas encore lue »,
+donc une instance qui prend ce code ne bouge pas d'un pixel tant que personne
+n'a rien confié. Un cliquet interdit tout défaut non nul sur ces colonnes —
+en poser un exigerait une reprise, et c'est ce qui a coûté `reprendre_cartos`.
+
+#### Le champion : notifié, puis la consigne à la PREMIÈRE ouverture
+
+- **Notifié** par la fenêtre de bienvenue (« n cartes vous ont été confiées à
+  dessiner »). C'est le canal de notification de cette application, déjà
+  employé par les propositions, le socle et les séances : un quatrième
+  mécanisme pour la même chose finirait par en avoir un qui ne s'allume pas.
+  ⚠️ Un **COUNT avec une jointure sur deux colonnes indexées**, jamais
+  `a_dessiner()` qui charge les entités : tout ce qui est dans `attentes()` se
+  paie à CHAQUE page.
+- **La fenêtre** (`carto_consigne_popup.html`) est **rendue par le SERVEUR**,
+  pas remplie par un `fetch` : une fenêtre qui paraît une image plus tard se
+  lit comme un défaut, et la page connaît déjà le texte. Elle ne s'empile pas
+  — la bienvenue, le transfert d'entité et la décision sur une proposition
+  passent d'abord (l'idiome de `carto_decision_popup.html`, avec un
+  identifiant de plus à attendre).
+- ⚠️ **« Compris » ferme, il n'EFFACE pas.** Le mot reste lisible dans le
+  bandeau (`.cva-consigne`) : sinon les instructions du coordinateur sont
+  perdues au premier clic.
+
+#### ⚠️⚠️ Un seul écran pour les deux portes, et un piège de ligne
+
+`carto_confier_modal.html` expose `window.cartoConfier.ouvrir()`, appelé par
+la création d'une entité ET par le bouton du bandeau. Deux écrans pour le même
+geste finiraient par offrir deux listes de comptes.
+
+⚠️ **Seuls ceux qui peuvent DESSINER sont offerts.** `can_edit` n'ouvre le
+crayon, pendant la création, qu'à un compte nommé **qui a** `propose_carto` :
+offrir un `user` lui donnerait l'accès sans le crayon, et le coordinateur
+attendrait une carto que l'autre ne peut pas faire. La route **refuse**
+(`pas_dessinateur`) au lieu d'accorder un accès inutile. Et l'acteur ne
+s'offre pas à lui-même : se confier la carte, c'est « je la dessine » — l'écran
+a un bouton pour ça.
+
+#### ⚠️⚠️ `createEntity` était définie DEUX FOIS dans le même fichier
+
+`static/js/activities_map.js`, lignes 506 et 738, **identiques au caractère
+près et au même niveau** : la seconde gagne, la première est morte. J'ai
+failli corriger la mauvaise — l'ancre de mon script a trouvé deux occurrences,
+et c'est ce qui l'a révélé. Même famille que `tools.js` qui redéfinissait
+`showToolForm` de `tasks.js`, et que `tasks_roles.js` qui en redéfinissait
+cinq, mais ici **dans un seul fichier**. La morte est retirée : la laisser,
+c'est le piège suivant.
+
+#### ⚠️⚠️ Et un deuxième écran disait le contraire du premier
+
+Vu sur **CAPTURE**, pas à la mesure : le bandeau annonçait « Vous attendez la
+carte — confiée à Lou Vasseur » et, dix centimètres plus bas, le panneau
+« Aucune cartographie créée » offrait au MÊME compte un gros bouton vert
+« Créer la cartographie ». C'est le défaut qu'on venait de corriger, par un
+autre chemin — et il n'apparaissait pas avant, puisque le coordinateur partait
+dans l'éditeur sans jamais voir cet écran. Le panneau lit désormais le même
+visage que le bandeau, et son bouton disparaît pour qui attend.
+
+#### ⚠️⚠️ `db.session.get()` ÉMET UNE REQUÊTE À CHAQUE APPEL
+
+Trouvé par mon propre cliquet de coût : huit comptes de plus coûtaient **huit
+requêtes de plus** à la liste « à qui confier ». La cause n'est pas dans cette
+liste, elle est dans `permissions._reglages_stockes` — et son commentaire
+**affirmait le contraire**, en toutes lettres :
+
+> « La lecture n'a pas besoin de ce cache : `db.session.get()` sur une clé
+> primaire passe par la carte d'identité de SQLAlchemy, donc un seul aller en
+> base par SESSION. »
+
+Mesuré directement, sur `AppSetting` dont la clé primaire est bien `key` :
+**cinq appels font cinq requêtes**, clé PRÉSENTE comme absente. Le raccourci
+invoqué ne tient pas ici.
+
+⚠️ **Conséquence, et c'est elle qui compte : ne jamais appeler `a_le_droit`
+dans une boucle sur des COMPTES.** Le verdict ne dépend du compte que par
+`user.status` (`niveau_status`, `is_admin`) : on le demande **une fois par
+STATUT** — au plus quatre appels au lieu de N, et c'est toujours la MÊME
+fonction qui tranche. Recopier sa règle sur place en ferait une seconde, qui
+divergerait.
+
+⚠️⚠️ **Et la conséquence dépasse de loin cette liste.** `_reglages_stockes`
+est lu par `droits_effectifs`, donc par CHAQUE `a_le_droit`, donc par toutes
+les pages. Compté — sept pages rendues, les requêtes `app_settings`
+dénombrées : **17 pour la page Carte (sur 51 requêtes en tout)**, 13 pour
+Comptes, 12 pour RH, 11 pour Activités, Rôles, Compétences et Paramètres.
+Sur Neon (~15 ms l'aller), **165 à 255 ms de pure latence par page**, et un
+TIERS des requêtes de la page Carte. Le détail et la décision qui reste à
+prendre vivent dans « Page RH ④ : ce que chaque palier ouvre se RÈGLE », où
+la règle est écrite.
+
+⚠️ **C'est ce commentaire faux qui m'a fait écrire la boucle.** Une note qui
+affirme une propriété de coût sans l'avoir mesurée est pire qu'une note
+absente : elle ferme l'enquête. Elle le disait à DEUX endroits — le docstring
+et CLAUDE.md — et les deux disent maintenant ce qui a été mesuré.
+ℹ️ Un cache de requête reste à décider : il faudrait un porteur dont la vie
+est celle de la REQUÊTE, et `flask.g` n'en est pas un (la suite garde un
+contexte ouvert du début à la fin — c'est déjà écrit plus haut).
+
+#### ⚠️ Deux rouges en suite complète, et les deux étaient à moi
+
+- **`test_94` avait raison.** J'avais posé `data-carto="{{ etat_carte.carto }}"`
+  sur le bandeau pour passer le nom à la fenêtre : il écrivait le nom de
+  l'entité une **troisième** fois dans la page, et ce cliquet garde justement
+  qu'il ne s'écrit que deux (le texte, et son `title`). L'attribut n'était
+  qu'un libellé provisoire que la fenêtre écrase quatre millisecondes plus
+  tard avec ce que rend `/confiables` — et `data-visage` n'était lu par
+  personne. Les deux s'en vont : le nom vit à UN seul endroit.
+- **`test_192` affirmait la structure remplacée** (`etat_carte.je_dessine`
+  gardait le bouton de soumission). Il est **RÉÉCRIT** sur ce qui reste vrai —
+  « Soumettre » n'existe que dans le visage *dessine*. Un cas qui affirme une
+  règle remplacée ne garde plus rien, et le supprimer ne garde rien non plus.
+
+#### ⚠️ Quatre cliquets ne gardaient RIEN, et c'est quatre fois la même faute
+
+Sur 32 défauts remis un par un, quatre sont restés VERTS au premier essai —
+tous parce qu'ils visaient la **présence d'un nom** au lieu de son emploi :
+
+- `etat_carte.visage` figure aussi dans `data-visage` et dans le panneau
+  vide : il fallait viser le `{% set %}` ;
+- `j_attends` était vérifié présent, pas **tiré du visage** — `{% set
+  j_attends = False %}` passait ;
+- `window.cartoConfier` reste dans le corps du `if` même condition cassée :
+  il faut **compter** (la garde plus l'appel) ;
+- `cdp-overlay` paraît **deux fois** dans la fenêtre du champion (la garde et
+  l'observateur) : un `in` trouve la seconde.
+
+La règle, écrite pour la énième fois : **un cliquet vise l'emploi exact, dans
+un texte dont les commentaires sont retirés, sur un fragment qui n'est la
+sous-chaîne de rien d'autre — et il COMPTE quand il y a plusieurs sites.**
+
+Tests : `tests/test_194_confier_la_carte.py` (33 cas, NEUF) ; **33 défauts
+remis un par un, 33 cliquets tombés** — dont celui du COÛT, qui a trouvé un
+vrai défaut dans mon propre code. Éprouvé au banc
+(`tools/devrun_partage.py`) à 1600 px dans les deux langues : parcours complet
+coordinateur → confiage → champion → consigne → « Compris », les deux fenêtres
+relues sur capture, **zéro fuite française sur l'écran anglais** et zéro clé
+brute.
+
+**Reste à éprouver par l'utilisateur** : la suite du circuit — soumettre la
+carte une fois finie, la valider, et le réglage de qui accède à l'entité une
+fois validée. C'est ce qu'il ne pouvait pas atteindre.
+
+### La finition de la carte confiée : la cellule, la section, les deux bandeaux (2026-12-06)
+
+Suite immédiate de la section ci-dessus. « C'est bien mieux dans l'ensemble,
+mais il y a encore quelques détails à peaufiner. » Cinq points, et chacun
+porte sa mesure.
+
+#### La cellule d'identité : OVALE, sobre, assortie par son CONTOUR
+
+« J'aimerais des bords plus ovales et non un rectangle avec les angles un peu
+arrondis, j'aimerais que le fond soit plus sobre mais que le contour de la
+cellule lui soit coloré à l'instar du contour de la nav, qu'ils soient
+assortis. »
+
+⚠️⚠️ **C'est un RENVERSEMENT de ce qui était écrit la veille.** La note disait
+« sa COULEUR dit que c'est un objet à part » et son cliquet exigeait un
+dégradé sur son fond. Le dégradé émeraude CRIAIT à côté de la barre au lieu de
+lui répondre — on voyait deux objets étrangers, pas une famille. Le fond
+redevient le verre gris de la barre ; **c'est le CONTOUR qui porte la couleur**
+(vert menthe, rose sur l'arête du haut), et c'est lui qui les assortit.
+
+- ⚠️ **Le cliquet COMPARE les deux règles** (`border`, `border-top-color`,
+  `background`) au lieu d'épingler une couleur : une valeur épinglée tombe à la
+  première palette, une égalité survit — et c'est l'égalité qui est demandée.
+- ⚠️⚠️ Il doit lire la déclaration dans l'ENSEMBLE des règles du sélecteur :
+  `_regle` rend la DERNIÈRE, et pour `.card-nav` c'est le repli étroit, où il
+  ne reste qu'un `width`. Mesuré, la comparaison y lisait `None` et accusait
+  une règle qui ne déclare rien. C'est le piège que `_regles` documente déjà
+  dans ce fichier même, et je l'ai refait.
+- **OVALE veut dire `999px`**, pas un rectangle adouci : la barre a un rayon de
+  32 pour 68 px de haut — presque une pilule ; à 54 px de haut, seule une vraie
+  pilule lui répond. La pastille de carto qui vit dedans la suit : un rectangle
+  arrondi DANS une pilule se voit.
+- ⚠️ **L'avatar redevient MENTHE**, et c'est un second renversement assumé. La
+  note disait « blanc, pas menthe : une pastille menthe sur un fond émeraude
+  n'a plus de contraste ». C'était vrai SUR L'ÉMERAUDE. Le fond étant redevenu
+  le verre gris, la menthe y porte — et elle noue l'avatar au contour, ce que
+  l'aplat empêchait.
+- ⚠️ Le chiffre « 1848 px » de la note de la veille était FAUX : il n'avait
+  pas été mesuré. Le seuil réel est vers **1380 px** — le relevé complet vit
+  dans la section précédente, et un cliquet le porte.
+
+#### La fenêtre de la consigne : le MOT en héros
+
+« Il faut que la pop-up qui affiche le message soit plus esthétique et moins de
+petites phrases explicatives nulles. »
+
+⚠️ `cg_d` (« X vous confie la carte Y. À vous de la dessiner. ») disait **trois
+fois** ce que l'écran montre déjà : le bandeau dit qu'une carte vous est
+confiée, le titre dit laquelle, et la fin n'ajoute rien. Elle part. Ne restent
+que **QUI** — une ligne de signature, avatar et nom — et **ce qu'il a écrit**,
+en 15,5 px contre 14,5 pour le nom, avec son liseré ambre à gauche.
+
+- ⚠️ **Plus aucune phrase à composer, donc plus rien à insérer en HTML** : le
+  nom est rendu par le GABARIT, qui l'échappe. L'`esc()` maison et son
+  `innerHTML` partent avec la phrase.
+- ⚠️ **Sans nom, pas de signature** : `_nom()` rend la chaîne VIDE quand le
+  compte de l'auteur n'existe plus, et un disque vide à côté d'un libellé vide
+  se lit comme un défaut de chargement.
+- `cg_sans_mot` passe de « Aucune instruction particulière : la carte est à
+  vous. » à « Sans instruction particulière. » ℹ️ Elle n'est d'ailleurs
+  atteignable par aucun chemin — `consigne_pour` ne rend rien sans mot — elle
+  reste comme filet.
+
+#### « Une carte vous a été transmise »
+
+« Lorsque le coordinateur transfère l'entité à un champion, il n'a aucun moyen
+d'en être informé à part s'il active l'entité. »
+
+Un bandeau ambre sur la page Carte, avec **« Aller consulter »** qui active la
+carto — la fenêtre de la consigne s'ouvre alors au rechargement.
+`confiees_non_lues(user, sauf_id)` le nourrit.
+
+- ⚠️ **La carto ACTIVE en est écartée** : là, c'est la FENÊTRE qui parle, et un
+  bandeau qui redirait la même chose dessous ferait deux annonces pour un seul
+  fait.
+- ⚠️⚠️ **`/consulter` marque la ligne lue SEULEMENT quand il n'y a pas de
+  mot** : sans ça la fenêtre n'aurait rien à montrer, la ligne resterait « pas
+  lue » pour toujours, et le bandeau reviendrait à CHAQUE page. S'il y a un
+  mot, c'est « Compris » qui le marquera — le faire ici ferait disparaître le
+  message avant qu'on l'ait vu.
+- ⚠️ Un identifiant venu du navigateur n'est pas un droit : la route passe par
+  `can_read`.
+- ℹ️ La **fenêtre de bienvenue** l'annonçait déjà (« 2 cartes vous ont été
+  confiées à dessiner ») — vérifié à l'écran. Ce bandeau est l'autre moitié :
+  la bienvenue ne paraît qu'une fois.
+
+#### La section de suivi se REPLIE, et devient un bouton
+
+« L'affichage du message prend pas mal de place ; s'il est long cela prendrait
+encore plus d'espace. Il faudrait une flèche en bas de section permettant de la
+réduire, avec une animation qui la transforme en bouton comme le bouton expand
+the settings, même forme mais marron pas vert, qui vient se placer entre le
+bouton vert et la section à sa gauche. »
+
+Mesuré : la section fait **222 px** ; repliée, le dessin les récupère.
+
+- ⚠️ **La flèche est EN BAS** : en haut, elle inviterait à fermer avant d'avoir
+  regardé. Le cliquet vise les CLASSES des trois paragraphes — `cva-mot` nomme
+  aussi l'id du champ de saisie, qui vit APRÈS la flèche, et un cliquet qui
+  lirait celui-là passerait au vert sur une flèche remontée en tête.
+- ⚠️⚠️ **`height: auto` ne s'anime pas** : on MESURE (`scrollHeight`), on
+  anime, et on repose `auto` à la fin — figée à la hauteur d'un message, la
+  section couperait celui qu'on allonge.
+- ⚠️ **Le bouton marron vit HORS de `cs-actions`** : dedans, replier les
+  réglages l'emporterait avec eux et la section serait irrécupérable. Mesuré :
+  il se pose à 1248 px, les réglages à 1322 — entre le dessin et eux, comme
+  demandé.
+- ⚠️ **MÊME géométrie que son voisin vert** (`--cs-rond`), délibérément : deux
+  disques de tailles différentes côte à côte se liraient comme un défaut. Le
+  cliquet compare au lieu d'épingler une taille.
+- ⚠️ Il est rendu **MASQUÉ, pas absent** : le JS l'allume. Un bouton créé à la
+  volée n'aurait ni ses libellés traduits ni sa place dans la rangée.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et la règle pose un
+  `display: grid` : `.cva-rond[hidden]` et `.cva[hidden]` sont déclarés à la
+  main. **Douzième occurrence** de ce piège.
+- ⚠️ Le chevron passe **au-dessus** des deux pseudo-éléments : ils sont
+  positionnés, donc ils peindraient par-dessus un contenu qui ne l'est pas.
+- ⚠️ **La clé de mémoire porte l'ÉTAT** (`cva-plie:<entité>:<état>`) : un
+  changement d'état est une information NEUVE, et le choix d'hier ne doit pas
+  la cacher. Chaque accès au stockage est en try/catch.
+- **Repliée par défaut une fois la carte SOUMISE** : on attend le retour du
+  coordinateur, il n'y a rien à y faire. Vérifié à l'écran des deux côtés.
+- ⚠️ Sous `prefers-reduced-motion`, le repli RESTE — c'est lui qui rend la page
+  lisible ; seul son mouvement s'arrête.
+
+#### Le bouton vert, et la phrase retirée
+
+« Il faut également faire un bouton soumettre qui passe en vert, c'est plus
+visuel. » C'est le **SEUL** vert de ce bandeau : l'ambre de la gouvernance ne
+le distinguait pas des réglages voisins, et deux verts côte à côte, c'est aucun
+geste mis en avant.
+
+Et `carte.b_creation_d` (« Rien n'est officiel. Quand elle est prête,
+envoyez-la à votre coordinateur. ») part sur demande : elle redisait le titre
+et le bouton. ⚠️ La clé quitte le catalogue **avec son seul lecteur** — une clé
+qu'on retire sans retirer son lecteur s'affiche TELLE QUELLE à l'écran, sans
+rien lever.
+
+#### La file du coordinateur ne s'annonce plus sur sa propre carte
+
+« Si on est déjà dessus il faut la supprimer, ou même une fois cliqué sur le
+bouton et le switch fait, on ne doit pas continuer d'afficher la section. »
+
+`_cartes_a_valider(entity)` écarte la carte qu'on regarde. Son propre bandeau
+porte déjà « Valider » et « Renvoyer » ; une file qui annonce « 1 carte attend
+votre validation » au-dessus de la carte en question dit deux fois la même
+chose, avec un bouton qui ne mène nulle part. C'est aussi ce qui la fait
+disparaître d'elle-même après la bascule : le clic active la carto, et au
+rechargement elle n'est plus dans la liste.
+⚠️ Le cliquet garde les DEUX moitiés — absente ici, PRÉSENTE depuis ailleurs :
+sans la seconde il passerait aussi sur une file toujours vide.
+
+#### Mesures
+
+`test_194` passe de 33 à **65 cas**, `test_191` de 35 à **37** ; **36 défauts
+remis un par un, 36 cliquets tombés**. Un cas de `test_191` est **RÉÉCRIT** sur
+la vérité neuve (il exigeait le dégradé qu'on vient de retirer) : un cas qui
+affirme une règle remplacée ne garde plus rien, et le supprimer ne garde rien
+non plus.
+
+Éprouvé au banc (`tools/devrun_partage.py`, 1600 px) dans les DEUX langues, sur
+CAPTURE : la file des fenêtres (bienvenue → consigne), la cellule à **−14 px**
+de la barre (de l'air, pas un chevauchement), le repli et son retour, « Aller
+consulter » qui bascule bien de carto, le coordinateur sur sa carte et
+ailleurs. **Zéro fuite française sur l'écran anglais** (155 textes relevés,
+attributs compris), zéro clé brute, zéro débordement horizontal, zéro erreur
+console.
+
+⚠️ Le banc sème désormais **la consigne** et une **seconde carte confiée sans
+un mot** : sans elles, ni la fenêtre ni le pluriel du bandeau ne se voient. Et
+`/devrun/reconfier` les remet d'aplomb — « Compris » écrit `consigne_vue_le` en
+BASE, donc une passe de mise au point **consomme ce que la suivante vient
+regarder**. C'est la règle des fichiers de tests, appliquée à un banc.
+
+⚠️ Vérifié plutôt que supposé : le badge « Lecture seule » de la page Carte est
+`map.viewer_readonly` — il dit que la VIGNETTE est en lecture, pas que le
+compte n'a pas le crayon. Il s'affiche pour tout le monde dès qu'il y a une
+carto, et il est antérieur.
+
+### ⚠️⚠️ `runpy` sait lancer un `.pyc` : un contrôle qui EXÉCUTE n'a pas à sauter (2026-12-06)
+
+`tests/test_180_scripts_autonomes.py` rougissait **à chaque exécution** dans
+l'arbre d'image — cinq cas, depuis toujours. Ils lancent le bloc
+`if __name__ == "__main__":` de `Code/scripts/extract_visio.py` par
+`runpy.run_path`, et l'arbre d'image ne porte **aucun `.py` sous `Code/`**
+(Dockerfile : `compileall -b`, puis suppression des sources) : cinq
+`FileNotFoundError`, et un contrôle qui rougit toujours n'est plus lu — c'est
+précisément le reproche fait au panel de tests.
+
+**Et il ne fallait PAS les faire sauter.** `compileall -b` écrit le `.pyc`
+**À CÔTÉ** de la source (layout legacy — c'est tout l'objet du `-b`), et
+`runpy.run_path` accepte un bytecode comme `__main__`. Mesuré :
+`Code/scripts/extract_visio.pyc` est bien dans l'arbre, et les cinq assertions
+y tiennent toutes. La résolution essaie donc `.py` puis `.pyc`, et les cinq cas
+exercent là-bas **exactement ce qui part dans l'image** — un contrôle PLUS
+FORT que sur la source. Mesuré : **5 rouges → 10 passés**, sur l'arbre normal
+comme sur l'arbre d'image.
+
+- ⚠️ **L'ORDRE est la décision** : la source d'abord. Un `.pyc` posé à côté
+  d'une source serait périmé — et `python` écrit de toute façon dans
+  `__pycache__`, jamais à côté : seul `compileall -b` emploie ce layout,
+  c'est-à-dire l'image, où la source n'existe plus.
+- ⚠️⚠️ **Le garde-fou de VOLUME** (la leçon de `test_176`) :
+  `test_l_arbre_COURANT_resout_le_script` échoue si la résolution rend `None`.
+  Sans lui, les cinq cas **sauteraient en silence** le jour où le script
+  disparaît — et un contrôle qui saute ne garde rien de plus qu'un contrôle qui
+  rougit. Mesuré, le relais retiré : l'arbre d'image rend **5 sautés et
+  2 rouges**, dont celui-là, qui NOMME ce qui manque.
+- ⚠️ **Les cliquets de la résolution ne lisent PAS l'arbre réel** : ils
+  bâtissent les quatre formes d'arbre dans `tmp_path`, donc ils tournent
+  PARTOUT — y compris là où le script lui-même serait absent. C'est tout
+  l'intérêt d'un cliquet posé sur la résolution plutôt que sur ce qu'elle
+  trouve.
+- ⚠️ Le filet de saut reste, pour un arbre qui ne porterait ni l'une ni
+  l'autre : ni l'image ni un poste de développement n'est dans ce cas, donc un
+  saut ici est un SIGNAL, pas un état normal.
+
+ℹ️ **Ce que cela change pour la famille** (dixième occurrence relevée le
+30/11) : avant de poser une garde de saut, se demander si le contrôle **LIT**
+ou s'il **EXÉCUTE**. Un contrôle qui lit du TEXTE ne peut pas se rabattre sur
+le bytecode — c'est pourquoi `test_127` est passé au scan de `co_consts` ; un
+contrôle qui EXÉCUTE, si.
+**Reste à regarder, et c'est un autre fichier** : la fixture `pulse_app`
+(`test_61`) charge `pulse/app.py` par `spec_from_file_location`, et
+`pulse/app.pyc` est dans l'arbre — `SourcelessFileLoader` saurait le prendre.
+Non fait ici : son saut est documenté depuis des mois, et le remplacer se
+mesure sur ses 14 cas.
+
+Cliquets : `tests/test_180_scripts_autonomes.py` passe de 5 à **10 cas** ;
+**quatre défauts remis un par un, quatre cliquets tombés** — le bytecode retiré
+de la résolution (et c'est lui qui prouve le relais), l'ordre inversé, une
+exception au lieu de `None`, la résolution rendue nulle.
+
+### Ce que la carte PORTE, et la validation qui s'ANNONCE (2026-12-06)
+
+Trois demandes après la passe précédente : retirer trois phrases de plus,
+remplir une section « fonctionnelle mais très vide », et poser une pastille
+sur le bouton marron « pour mentionner un changement, car comme par défaut la
+section est pliée on ne verra pas bien ».
+
+#### Les trois phrases, et ce qui part avec elles
+
+« L'entité est créée. C'est au champion de dessiner la carte… », « Seuls les
+comptes qui peuvent dessiner une carte sont proposés. », « Le champion le lira
+à sa première ouverture de la carte… ». Les trois décrivaient ce que l'écran
+montre déjà : le titre dit la carte, la liste ne contient que des
+dessinateurs, et le mot se relit dans le bandeau.
+⚠️ Les six lignes de catalogue partent **avec leur seul lecteur** — une clé
+retirée sans lui s'afficherait TELLE QUELLE à l'écran, sans rien lever — et
+les deux classes CSS (`.cfc-sub`, `.cfc-hint`) avec elles : une règle que plus
+rien ne vise est une règle qui pourrit.
+
+#### QUATRE CHIFFRES — `carto_validation.statistiques`
+
+Activités · bandes · connexions · tâches. C'est la seule question qu'on se
+pose devant cette section : qu'est-ce que je dessine, qu'est-ce que je
+soumets, qu'est-ce que je valide.
+
+- ⚠️⚠️ **`activites` est le MÊME compte que le tiroir de la page Carte**
+  (`Activities.query.filter_by(entity_id=…)`, toutes les formes comprises) :
+  les deux chiffres sont à vingt centimètres l'un de l'autre sur le même
+  écran, et deux comptes de la même grandeur se liraient comme un défaut.
+  `palier()` prend désormais un argument `stats` et **reçoit** ce compte au
+  lieu de le refaire — une grandeur, une requête.
+- ⚠️ **`bandes` vient de `roles_permanents._bandes`**, la source unique du
+  diagramme ENREGISTRÉ. Elle rend les libellés DISTINCTS, et c'est juste ici :
+  deux bandes de même libellé ne font qu'un rôle et qu'un accès dans toute
+  l'application. Celles sans libellé ne comptent pas — `_sync_carto_to_db` les
+  saute, elles ne produisent rien.
+- ⚠️ **Un diagramme illisible rend `None`, jamais 0**, et la tuile n'est alors
+  PAS rendue : « on ne sait pas » et « il n'y en a aucune » ne se corrigent
+  pas de la même façon.
+- ⚠️ **Les tâches sont cadrées par un JOIN sur l'ENTITÉ**, jamais par un
+  `IN (…)` d'identifiants d'activités : une carto du pilote en porte 601, et
+  SQLite borne le nombre de paramètres liés. Le cliquet compte les
+  **paramètres**, pas le mot.
+- ⚠️ Chaque chiffre a son **singulier ET son pluriel** dans les deux langues :
+  « 1 activités » est une faute, et la règle du singulier n'est pas la même
+  d'une langue à l'autre.
+- ⚠️ Les libellés sont **RÉSOLUS dans la liste** que parcourt la boucle, pas
+  assemblés dedans : une clé construite échappe au contrôle de couverture.
+- Coût : trois requêtes indexées et un parse JSON, sur la seule page Carte.
+
+#### ⚠️⚠️ La validation était INVISIBLE pour le champion
+
+C'est ce que la demande a mis au jour, et c'était plus grave que ce qu'elle
+décrivait. `etat()` éteint le bandeau dès que la carte est validée
+(`actif = courant != ETAT_VALIDE`), et la section est **repliée par défaut
+depuis la soumission** : le champion qui a dessiné la carte ne l'apprenait
+**nulle part**. Il n'y avait donc rien sur quoi poser une pastille.
+
+`EntityUserAccess.validation_vue_le` (migration à chaud) — la même forme que
+`consigne_vue_le`, et pour la même raison : deux champions peuvent recevoir la
+même carte à deux moments. Le bandeau vit **un pas de plus**, avec un
+cinquième visage — « Cette carte a été validée », qui l'a validée, son mot, et
+« Compris ».
+
+- ⚠️⚠️ **AUCUNE reprise à jouer**, et c'est le point qui rend la livraison
+  sûre : la colonne est NULLABLE et sans défaut, et une carto validée AVANT
+  cette fonctionnalité n'a **aucune ligne d'accès nommé**. Une instance qui
+  prend ce code ne bouge donc pas d'un pixel tant que personne n'a validé quoi
+  que ce soit — l'inverse de `carto_etat`, dont le défaut aurait remis toutes
+  les cartos en création.
+- ⚠️⚠️ **DEUX gardes, et chacune couvre ce que l'autre laisse passer.**
+  La première : on n'annonce qu'à qui était là AVANT la décision
+  (`created_at` de la ligne comparé à `carto_le`) — sans elle, confier une
+  carto DÉJÀ validée depuis la page Partage ou la matrice d'accès annoncerait
+  une validation qui ne concerne pas la personne. La seconde : `valider()`
+  marque sur place la ligne de **celui qui valide** — sans elle, un
+  coordinateur à qui l'on avait CONFIÉ la carte (sa ligne est alors antérieure)
+  se verrait annoncer ce qu'il vient lui-même de décider.
+  ⚠️ Le cliquet de la seconde est resté **VERT deux fois** avant de mordre :
+  son décor s'arrêtait chaque fois à la PREMIÈRE garde. Il vérifie désormais
+  l'antériorité de la ligne avant d'éprouver quoi que ce soit — *un cliquet
+  qui passe parce qu'une autre garde répond n'éprouve rien.*
+- ⚠️ `valider()` écrit aussi `carto_par_id` : c'est le VALIDATEUR que le
+  bandeau nomme. Il écrase l'auteur de la soumission, dont le visage vient de
+  disparaître — plus rien ne le lit.
+- ⚠️ « Compris » est la **seule** façon d'éteindre ce bandeau. Le marquer à
+  l'ouverture de la page le ferait disparaître avant qu'on l'ait lu, puisque
+  la section peut être repliée.
+
+#### LA PASTILLE, et le défaut qu'elle a révélé
+
+Elle s'allume quand le bandeau porte quelque chose que je n'ai pas vu, et le
+SERVEUR le dit (`etat()["nouveau"]`) : le décider en JS demanderait de
+reconstruire le verdict, et deux jeux de conditions finiraient par ne plus
+dire la même chose du même état. Deux cas, et le premier est un défaut que
+personne n'avait signalé :
+
+1. ⚠️⚠️ **le COORDINATEUR sur une carte soumise.** Le repli par défaut sur
+   `soumis` avait été écrit pour le champion (« on attend le retour du
+   coordinateur, il n'y a rien à y faire ») — et il s'applique au
+   coordinateur, pour qui il y a justement **une décision à prendre**, avec
+   ses deux boutons, cachée dans une section fermée ;
+2. le **champion** qui replie l'annonce de validation sans accuser réception.
+
+- ⚠️⚠️ **Elle est DEDANS le disque, et c'est une contrainte, pas un choix.**
+  `.cva-rond` est en `overflow: hidden` + `border-radius: 50%` — ce que le
+  verre liquide exige (ses pseudo-éléments débordent de 45 %). Une pastille au
+  coin supérieur droit tomberait HORS du disque et serait **rognée net** :
+  mesuré, le coin d'un point de 11 px posé à 6 px du bord est à 28,3 px du
+  centre pour un rayon de 26. Centrée en haut à 7 px, son coin le plus
+  lointain est à **19,8 px** — elle tient entièrement. Le cliquet **rejoue la
+  géométrie** plutôt que d'épingler une position.
+- ⚠️ `z-index: 4` : au-dessus des deux pseudo-éléments (1 et 2) ET du chevron
+  (3) — c'est elle qu'on doit voir.
+- ⚠️ **Un point n'a rien à dire tout seul** : c'est le LIBELLÉ du bouton que
+  le JS remplace (`title` et `aria-label`), sinon la nouveauté n'existe que
+  pour l'œil.
+- ⚠️ La mémoire porte l'ÉTAT (`cva-neuf:<entité>:<état>`), comme celle du
+  repli : une fois la section ouverte la pastille ne revient plus, mais un
+  état NEUF rallume — c'est une information qu'on n'a pas vue.
+- ⚠️ Sous `prefers-reduced-motion` la pastille **RESTE** : c'est elle qui
+  porte l'information, seul son battement s'arrête.
+
+#### ⚠️ Et la même sous-chaîne a piégé TROIS fois dans la journée
+
+`carte.cf_d` est une sous-chaîne de `carte.cf_deja`. Elle a fait passer au
+vert, successivement : l'assertion de mon script de retrait, puis le cliquet
+qui vérifie que le gabarit ne lit plus la clé. On vise la clé **CITÉE**,
+apostrophes comprises. Et `cva-stats` est une sous-chaîne de `cva-stats-off` :
+le cliquet des tuiles est resté vert sur un simple renommage avant de viser
+l'attribut entier.
+*Un cliquet vise l'emploi EXACT, sur un fragment qui n'est la sous-chaîne de
+rien d'autre* — c'est écrit dans ce fichier depuis des mois, et c'est la faute
+la plus facile à refaire.
+
+⚠️⚠️ **Et `pkill -f` s'est tué LUI-MÊME.** Une commande qui commence par
+`pkill -f devrun_partage.py` et qui enchaîne sur la suite complète porte ce
+motif dans sa PROPRE ligne de commande : le shell s'est terminé sur un
+SIGTERM, et le journal est resté vide — un échec dont le symptôme ne désigne
+pas la cause. C'est la même famille que le `pgrep -f "pytest tests/"` qui
+s'auto-trouvait et faisait croire que la suite tournait. **Tout `pkill -f` /
+`pgrep -f` lancé depuis un shell dont la ligne de commande contient le motif
+doit employer la classe de caractères** (`'[d]evrun_partage'`), ou vivre dans
+une commande séparée.
+
+Cliquets : `tests/test_192_carte_creation_validation.py` passe de 46 à
+**70 cas** ; **24 défauts remis un par un, 24 cliquets tombés** — dont trois
+qui ne gardaient rien au premier essai.
+Éprouvé au banc (`tools/devrun_partage.py`, 1600 px) dans les DEUX langues,
+sur CAPTURE : les quatre chiffres (42 activités · 18 bandes · 72 connexions ·
+0 tâches, le même 42 que le tiroir), le visage « validée » avec son
+validateur et son mot, la pastille à **19,8 px du centre pour un rayon de 26**,
+le repli qui la rallume et « Compris » qui éteint le bandeau pour de bon.
+**Zéro fuite française sur l'écran anglais**, zéro débordement horizontal,
+zéro erreur console.
+
+⚠️ Le banc sait montrer le visage « validée » (`/devrun/carte/valide` nomme le
+validateur et pose son mot) et `/devrun/reconfier` remet aussi
+`validation_vue_le` à NULL : « Compris » écrit en BASE, donc une passe de mise
+au point consomme ce que la suivante vient regarder.
+
+## Éditeur carto : les noms saisis s'affichent en TEXTE (2026-12-07, routine)
+
+⚠️ **Neuf gabarits d'`editor.js` injectaient des noms saisis dans `innerHTML`
+sans échappement** : la liste des calques (`renderCalqueListUI`), la fenêtre de
+report du Master (`_offerMasterPropagation`), la modale de création plurielle
+(`_openBulkModal`, texte ET attribut `title` de la bande), la liste latérale
+(`renderCanvasMap` : groupes, membres, bandes, formes, flèches — et les
+couleurs des pastilles, qui sortaient de leur `style`), et la fenêtre
+d'ouverture (`openLoadDialog`). La carto et ses calques sont PARTAGÉS par
+l'entité : un `<img onerror=…>` écrit par un collègue ou lu dans un Visio
+s'exécutait chez qui ouvrait l'éditeur. Tout passe désormais par `_esc()`.
+**Règle : toute valeur venue de l'état de la carto ou du serveur qui entre
+dans un gabarit `innerHTML` passe par `_esc()`** (ou se pose en `textContent`).
+
+Reste NON corrigé (hors de ce lot) : `_showSaveWarningModal` interpole aussi
+des libellés bruts, mais n'est appelée nulle part (code mort). Le libellé
+« Création plurielle » du panneau latéral est écrit en dur en français.
+
+⚠️ Synchronisation OptiqCarto : le dépôt `OptiqCarto` n'est pas accessible à la
+routine — le correctif d'`editor.js` reste à reporter dans
+`OptiqCarto/static/js/editor.js`.
+
+Cliquets : `tests/test_195_editeur_minicarte_calques_export.py` — 100 cas
+(cadrage `fitView`, mini-carte, export SVG + légende, cycle complet des
+calques avec `fetch` simulé, écart entre calques, report du Master, création
+plurielle). 8 cliquets anti-injection, tous vérifiés en remettant l'ancien
+`editor.js`. Couverture CDP de Chromium : 117 fonctions nommées jamais
+exécutées → 76 (sur 231 nommées, les fonctions internes comptées).
+
+⚠️ Le venv de la routine n'embarque pas Playwright (absent de
+`requirements.txt`) : sans `pip install playwright==1.63.0`, les tests
+navigateur (173/174/188/189/190/194/195) SAUTENT et la suite paraît verte.
+
+### SUPPRIMER : la règle est le SCHÉMA, plus une liste tenue à la main (2026-12-07)
+
+Rapporté par le client sur Kunz, deux captures à l'appui :
+
+> « J'ai fait un test dans Kunz car je voulais remettre tout à zéro. Or je n'ai
+> pas pu supprimer l'entité "Production". […] dans l'onglet RH, je ne peux pas
+> supprimer 3 rôles (alors que les autres l'ont été) et pourtant je n'ai aucun
+> titulaire sur ces rôles. Du coup j'ai aussi essayé de supprimer les
+> utilisateurs et là encore j'ai un message d'erreur. »
+
+    update or delete on table "data"  violates "notes_evaluation_data_id_fkey"
+    update or delete on table "users" violates "notes_evaluation_user_id_fkey"
+
+#### ⚠️⚠️ Le client n'a vu qu'UNE table sur treize, et TROIS sites sur huit
+
+PostgreSQL s'arrête à la **PREMIÈRE** violation. `notes_evaluation` n'était
+donc pas le défaut : c'était le premier d'une file. Relevé sur `db.metadata` :
+
+| cascade | clés étrangères traitées | sur |
+|---|---|---|
+| `delete_user` | **6** | 19 |
+| `roles.delete_role` | **2** | 11 |
+| `gestion_rh.delete_role` | **0** | 11 |
+| `_do_sync` (rôle) | **4** | 11 |
+| `test_panel.clone_entity` | **0** | 11 + 24 |
+| `delete_entity` | 20 | 24 |
+
+Le banc PostgreSQL l'a montré en rejouant l'ancienne logique : la première
+violation tombe sur `plans_formation_role_id_fkey` pour un rôle, sur
+`entity_user_access_user_id_fkey` pour un compte — **pas** sur la table citée
+dans la capture. Corriger celle-là n'aurait rien réglé : on aurait livré, et
+la suivante serait tombée.
+
+⚠️ **Et cinq des huit sites n'étaient pas dans le signalement.** Ils ont été
+trouvés en CHERCHANT (`grep` sur tout `Code/`), pas en suivant le symptôme —
+dont le plus grave : `_do_sync`, qui tourne à **chaque enregistrement de
+carto**, et dont une violation fait échouer la sauvegarde entière.
+
+#### C'est la QUATRIÈME fois, et la liste était la cause
+
+`_do_sync` en oubliait huit sur les activités (01/12), `delete_entity` quatre,
+`delete_user` treize, les deux routes de rôle neuf, le panel tout. Chaque fois
+le même geste : on ajoute les lignes manquantes. Chaque fois la suite reste
+VERTE — **PostgreSQL applique les clés étrangères, SQLite non** — et c'est le
+client qui trouve. Une cinquième liste n'aurait fait que repousser la sixième.
+
+**`Code/suppression.py` : la règle EST le schéma**, et elle tient en une
+phrase que chaque colonne déclare déjà :
+
+> une clé étrangère **NOT NULL** dit « cette ligne n'existe pas sans cet
+> objet » → on **EFFACE** ; une clé **NULLABLE** dit « on peut ne pas
+> savoir » → on **DÉTACHE**.
+
+Elle n'a pas été inventée pour l'occasion. Relevée sur `db.metadata`, elle
+donne **28 décisions pour un compte et 12 pour un rôle, toutes justes** — pas
+une n'a demandé d'exception. Et une table ajoutée demain est traitée sans que
+personne ait à y penser.
+
+- ⚠️ **La récursion est NÉCESSAIRE, pas un raffinement.** Effacer une ligne de
+  `time_role_analysis` (son `role_id` est NOT NULL) viole à son tour la clé de
+  `time_role_line`, **qui ne référence pas le rôle du tout**. Le plan redescend
+  dans chaque table qu'il efface, et l'ordre enfants → parents tombe juste tout
+  seul : un cliquet vérifie que `time_role_line` précède `time_role_analysis`.
+- ⚠️ **On travaille par SÉLECTEURS, jamais par listes d'identifiants** : un
+  `IN (…)` de six cents éléments dépasse le nombre de paramètres liés que
+  SQLite accepte — c'est le défaut déjà payé ailleurs. Une sous-requête ne
+  plafonne pas.
+- ⚠️ **Une table d'ASSOCIATION a une clé composée** : on ne sait pas y
+  redescendre. Ce n'est pas un manque — personne ne référence une table
+  d'association. Si cela changeait, le cliquet qui compare le plan au schéma le
+  dirait avant le client.
+- ⚠️ **`delete_entity` garde sa liste, et c'est délibéré** : sa cascade est
+  plus FINE que la règle générale — un lien dont les deux bouts partent doit
+  être EFFACÉ alors que ses colonnes sont nullables, un rôle ou un outil commun
+  SURVIT à la carto qui l'a vu naître. Elle reçoit les quatre lignes qui
+  manquaient, et c'est le cliquet comportemental qui la tient.
+
+#### ⚠️⚠️ Le défaut que le CLIQUET a trouvé, et que l'inventaire taisait
+
+Un rôle **survit** à sa carto (il est commun à l'entreprise depuis le 23/09) —
+mais il gardait son `entity_id`, qui est une **clé étrangère vers `entities`**.
+PostgreSQL refuse donc la suppression de l'entité. C'est très probablement la
+cause directe du « je n'ai pas pu supprimer Production », plus que
+`notes_evaluation`.
+
+Et le premier correctif ne suffisait pas : il ne visitait que `role_ids`, qui
+vient d'**`activity_roles`**. Un rôle créé hors de la carte — import, page RH,
+garant désigné à la main — n'y figure pas, donc n'était **jamais visité**. Le
+détachement est désormais global (`Role.query.filter_by(entity_id=…)`), à côté
+de ceux de `User.entity_id` et `UserRole.entity_id` qui existaient déjà.
+⚠️ Le MÊME traitement était déjà écrit dix lignes plus bas **pour l'OUTIL**,
+qui survit pour exactement la même raison. Le rôle avait été oublié.
+ℹ️ Mettre `entity_id` à NULL ne retire d'accès à personne : depuis la mise en
+commun, cette colonne ne dit que l'ORIGINE et ne filtre plus rien.
+
+#### Les DEUX portes du rôle ne faisaient pas la même chose
+
+`roles_view.html` appelle `DELETE /roles/<id>` ; `gestion_rh.js` appelle
+`POST /gestion_rh/delete_role/<id>`. La première exigeait l'administrateur et
+nettoyait deux tables ; **la seconde n'exigeait RIEN et ne nettoyait RIEN**.
+
+Or « supprimer un rôle : l'administrateur, et lui seul » est une décision
+écrite le 03/11 — elle n'était appliquée qu'à une des deux portes. Ce n'est
+donc pas un resserrement, c'est un trou. Les deux passent maintenant par la
+même cascade et la même garde.
+⚠️ Et le bouton de la page RH se masque hors administrateur : le masquage
+n'est pas une sécurité — la route refuse de son côté — mais un bouton qui
+échoue toujours est pire que pas de bouton. La page recevait déjà
+`D.droits.admin`, il n'y avait rien à ajouter côté serveur.
+
+⚠️⚠️ **CHANGEMENT DE COMPORTEMENT, à savoir avant de livrer** : un
+coordinateur ne supprime plus un rôle depuis la page RH. Il le pouvait par
+cette porte-là, et par elle seule — la page Rôles le lui refusait déjà. Sur
+Kunz et DEMO OPTIQ les deux comptes semés sont administrateurs, donc sans
+effet ; sur le pilote et l'officielle, un coordinateur perd ce geste. Le
+RENOMMAGE, lui, ne bouge pas.
+
+#### ⚠️ Un cliquet qui passe parce qu'une AUTRE garde répond n'éprouve rien
+
+« La page RH exige l'administrateur » est resté **VERT** la garde retirée : le
+`before_request` du blueprint ferme déjà toute écriture à qui n'a pas
+`can_access_rh`, et le décor employait un simple `user`. Il faut un
+**coordinateur** — qui franchit la porte du blueprint et que seule cette
+garde-ci arrête. Même famille que le cliquet du 06/12 sur `valider()`.
+
+⚠️ Et `test_166::test_le_coordinateur_supprime_toujours` **figeait
+l'omission** : son sujet est « le `before_request` n'enferme pas ceux qui
+doivent passer », et il l'illustrait justement avec le seul geste RH réservé à
+l'administrateur. Il est **RÉÉCRIT sur le RENOMMAGE** — que la décision du
+03/11 distingue explicitement (« c'est réversible, ceci ne l'est pas ») —
+plus un cas neuf qui dit la règle. Même sujet, même porte, geste qui ne
+contredit aucune décision.
+
+#### Le contrôle ne nomme presque AUCUNE table
+
+C'est tout l'intérêt de `tests/test_196_suppression_sans_orphelin.py` : il lit
+les clés étrangères sur `db.metadata` et vérifie l'INVARIANT — après une
+suppression, **aucune ligne ne pointe un identifiant qui n'existe plus**. Une
+table ajoutée demain y entre toute seule.
+
+- ⚠️ **Et il mord sur SQLite**, où le défaut est pourtant invisible :
+  PostgreSQL REFUSE l'écriture (d'où le 500 chez le client), SQLite l'accepte
+  et laisse la ligne ORPHELINE. C'est elle qu'on compte. Un contrôle qui
+  n'aurait tourné que sur PostgreSQL n'aurait jamais tourné.
+- ⚠️ On relève AVANT et APRÈS et on n'exige que l'absence de **NOUVELLE**
+  orpheline : la base de test est partagée, et un autre fichier a pu en
+  laisser. Exiger zéro dans l'absolu ferait dépendre ce contrôle de l'ordre des
+  fichiers.
+- ⚠️ **Deux garde-fous de volume** : le décor doit porter de quoi casser (sans
+  lignes dans les tables neuves, les trois cas passeraient au vert sans rien
+  éprouver), et le plan doit être conséquent (un plan vide validerait tout).
+- ⚠️ **C'est LUI qui a trouvé trois des huit sites** : `roles.entity_id`, et
+  les deux du clone du panel — dont les activités, qu'un `db.session.delete`
+  nu laissait avec six orphelines (le cascade ORM ne joue que les relations
+  déclarées).
+
+#### Éprouvé sur un VRAI PostgreSQL 16
+
+Conteneur jetable, schéma monté par le **démarrage NORMAL** de l'application,
+et les deux moitiés jouées : on **REPRODUIT** d'abord le refus avec l'ancienne
+logique — sans quoi on ne saurait pas que le correctif porte sur quelque chose
+de réel — puis on vérifie les routes corrigées. Scène de Kunz : une carto
+« Production », trois comptes (Alice, Benoît, Clara), trois rôles dont un sans
+titulaire qui porte un plan de formation, des notes d'évaluation, des paliers,
+une séance, un diagnostic, un niveau de domaine, un accès nommé.
+
+Mesuré : les deux refus reproduits · les trois rôles, les trois comptes et
+l'entité supprimés · une entité supprimée d'un seul geste · les comptes qui
+survivent détachés · les rôles survivants à `entity_id` NULL · **aucune
+orpheline dans toute la base**.
+
+Cliquets : `tests/test_196_suppression_sans_orphelin.py` (16 cas), plus deux
+cas de `test_166` ; **20 défauts remis un par un, 20 cliquets tombés** — dont
+un qui ne gardait rien au premier essai.
+
+⚠️ Un échec observé en chemin était un **artefact de la mesure** : un `.pyc`
+périmé, laissé par le harnais de vérification rouge quand deux écritures
+tombent dans la même seconde. La règle « ne jamais lancer la suite pendant
+qu'on édite » couvre aussi les harnais qui injectent puis restaurent.
+
+#### ⚠️ Ce qui N'EST PAS fait, et qui est demandé
+
+Le client pose une seconde question, qui n'est pas ce défaut :
+
+> « Aurions-nous moyen de sauvegarder tout un environnement (carto, détail des
+> activités, analyse de temps, évaluation…) pour pouvoir tout effacer (remise à
+> zéro) puis réuploader l'ensemble ? L'idée est de pouvoir se servir d'un même
+> environnement en personnalisant des démos sans être pollué par les données
+> d'un autre environnement. »
+
+C'est une **fonctionnalité**, pas un correctif : un export/import d'entité
+complet. ⚠️ Le paquet `.optiqcarto` existe déjà mais ne transporte que le
+DIAGRAMME — ni tâches, ni outils, ni compétences, ni analyses de temps, ni
+évaluations. L'étendre demande de décider ce qui suit l'entité (les comptes ?
+les rôles et les outils, qui sont communs à l'entreprise ?) et ce qui reste.
+À trancher.
+
+### NEUF POINTS RELEVÉS À L'USAGE, dont deux refontes (2026-12-07)
+
+Sept détails et deux morceaux : l'accès à une carto, et l'import. Chacun porte
+sa mesure.
+
+#### ⚠️⚠️ Les bulles de la barre de la page Carte étaient coupées EN DEUX
+
+Signalé sur deux captures, dont une sur l'écran d'un portable où « plusieurs
+des autres boutons » le font aussi. La cause est une seule ligne, et le
+symptôme ne la désigne pas.
+
+`.cs-pliable` est en `overflow: hidden` — c'est ce qui fait glisser les tuiles
+dans la poignée au repli — et il avait reçu de l'**air en bas**
+(`padding-bottom: var(--cs-tt-air)` plus une marge négative) pour que la bulle
+d'un bouton n'y soit pas tranchée. ⚠️ **Cet air ne réglait que la
+VERTICALE.** Une bulle de 250 px centrée sur une tuile de ~102 en déborde de
+~74 **de chaque côté** : elle sortait tranchée à gauche comme à droite, et
+c'est exactement ce que montrent les captures (« ACCÈS / Régler qui ouvre
+quelles cartogra… », « TOR / ap: shapes, bands and »).
+
+**La découpe ne sert qu'à DEUX moments** — replié (largeur nulle) et pendant
+les 420 ms du glissement, où sans elle les tuiles déborderaient de la boîte
+qui s'élargit. Elle ne vaut donc que là : `overflow: visible` au repos,
+`hidden` sous `.is-plie` et sous `.cs-glisse`, que `carto_scene.js` pose
+autour du mouvement.
+- ⚠️ **Et seulement sur un vrai clic** : au chargement il n'y a pas de
+  transition à couvrir, et la poser là couperait les bulles pour rien.
+- ⚠️ Une solution en `position: fixed` posée sur le body a été écartée : elle
+  demande des coordonnées, donc la conversion de zoom, pour un défaut qu'une
+  déclaration règle. ⓘ Et `.carto-scene`, l'autre boîte en `overflow: hidden`,
+  ne coupe rien ici : la rangée est en HAUT et la bulle sort vers le bas.
+
+#### ⚠️⚠️ Les activités hachurées ne ressortaient pas en mode Connexions
+
+« On avait pourtant déjà traité ce point et il n'est plus là. » Le correctif
+était bien là — et il ne pouvait pas se voir.
+
+`_cxApply` pose `s.color = '#3b82f6'` sur les formes extco et `#e2e8f0` sur
+tout le reste : l'écart est franc. Mais **une forme extco n'est pas peinte par
+`s.color`** — elle l'est par sa HACHURE (`fill: url(#hatch_…)`), et cette
+hachure est **PASTEL** (`bandPastel`) avec des traits à **0,65 d'opacité**.
+Posée à côté d'un gris très clair, elle tombait presque dessus.
+
+`ensureHatchPattern(vividHex, fort)` a donc **deux forces**. Au repos, la
+hachure dit « cette activité vient d'une autre carto » sans crier. En mode
+Connexions, celle d'une forme DÉSIGNÉE passe en version franche — fond blanc,
+traits pleins et plus épais — et son auréole s'épaissit avec elle : une seule
+désignation, dite deux fois plutôt qu'une.
+- ⚠️ **L'id du motif DIFFÈRE selon la force** (`hatch_f_…`) : sans ça le
+  premier motif créé serait réemployé pour l'autre, et le mode ne changerait
+  rien du tout.
+
+#### Le bouton qui ne peut pas servir est GRIS
+
+`.cva-b:disabled` portait `filter: saturate(.35)` — le vert de « Soumettre »
+restait reconnaissable : on lisait le geste qu'on vient faire, et il ne
+répondait pas. Il passe en `grayscale(1)` avec son propre fond.
+⚠️ **Le survol est neutralisé avec** : sans cette règle, `.cva-b:hover` et
+`.cva-b--vert:hover` relâchaient la couleur au passage du pointeur.
+⚠️ C'est un **renversement** du feu rouge/vert posé le 06/12 pour le socle —
+celui-là ne bouge pas, il porte un ÉTAT (le palier atteint ou non) ; ici le
+bouton n'en porte aucun, il est seulement hors d'usage.
+
+#### « Champion », plus « dessinateur »
+
+`carte.b_confier_t` et `carte.err_sans_personne` disaient « dessinateur » ;
+l'anglais disait déjà « Nobody is building this map yet ».
+ⓘ `carte.err_pas_dessinateur` garde son nom : une clé n'est pas un affichage,
+et sa phrase (« ce compte ne peut pas dessiner une carte ») reste juste.
+
+#### La cellule d'identité dit QUI VOUS ÊTES
+
+Son nom est tronqué à 150 px et **son palier ne se lit nulle part dans
+l'application**. Au survol, une bulle donne le nom entier, le palier et le
+nombre de rôles.
+- ⚠️ **Dessinée par la page, jamais un `title`** : celui du système met une
+  seconde à sortir, ne se voit pas au clavier, et se poserait PAR-DESSUS la
+  nôtre si les deux cohabitaient. L'attribut qui était là est retiré ;
+  `aria-label` porte la même phrase.
+- ⚠️ **Rien à calculer en JS** : `.nav-moi` vit HORS de `.card-nav`, la seule
+  boîte en `overflow: hidden` de cette barre. Un `position: absolute` suffit —
+  et c'est pour ça que le piège du zoom ne se présente pas ici.
+- ⚠️ `pointer-events: none` : ce qui explique ne vole jamais le clic de ce
+  qu'il explique, et le bouton de carto est à deux centimètres.
+- ⚠️ **Un COUNT indexé, jamais la liste** : cette cellule est rendue à CHAQUE
+  page. Et **les quatre clés de palier sont ÉCRITES** — une clé assemblée
+  échappe au contrôle de couverture (`bienvenue.PHRASE_PALIER`, même règle).
+
+#### ⚠️⚠️ L'ACCÈS : une troisième section, et elle vient EN PREMIER
+
+« On regroupe la section par personne dans la pop-up Accès. […] D'ailleurs la
+sélection par user surdomine les catégories globales. »
+
+**Cette dernière règle existait déjà, et nulle part on ne la disait.**
+`can_read` rend la main dès qu'un compte est nommé — ligne 5 de la fonction,
+AVANT le palier et avant les rôles. Décocher « champion » ne retire donc rien
+à celui qui est nommé à côté. Il n'y avait rien à coder : il y avait à
+l'écrire, et à mettre les trois réglages au même endroit.
+
+La matrice porte donc **trois sections**, dans une seule table — l'en-tête des
+colonnes est écrit une fois, et chaque groupe n'ajoute qu'une bande :
+**Par personne · Par statut · Par rôle**, dans cet ordre. ⚠️ **La position dit
+la priorité**, et la règle est écrite en toutes lettres dans la bande.
+- ⚠️ **Nommer quelqu'un ne rend PAS la carto commune**, contrairement à cocher
+  un rôle : l'accès nommé ouvre une carto PRIVÉE aussi, et c'est tout son
+  intérêt — pendant la création elle ne l'est pas encore, et c'est pourtant là
+  qu'un champion doit pouvoir la dessiner.
+- ⚠️ **Et une ligne RESTREINT** : « commune sans aucune case cochée » veut dire
+  « ouverte à tous » tant qu'il n'y a AUCUNE restriction. La bande le dit.
+- ⚠️ **Par CASE, comme les deux autres** : jamais la table entière — deux
+  personnes qui règlent l'accès en même temps s'effaceraient l'une l'autre.
+- ⚠️ **Une requête pour les comptes, une par carto pour ses nommés** — jamais
+  une par (compte, carto) : c'est la forme qui a mis le tableau des
+  compétences à deux minutes et demie.
+- **L'en-tête passe sur fond de NUIT** : l'aplat teal était à la même
+  température que la table en dessous, et l'ensemble se lisait comme un seul
+  bloc. Le teal reste la couleur de l'écran — il vit dans la pastille et dans
+  le halo. Chaque section garde sa teinte du liseré jusqu'à la case à cocher
+  (indigo, ambre, teal).
+
+#### LA PAGE PARTAGE S'EN VA
+
+Partis : `share.html`, `static/js/share.js`, `static/share.css`, le blueprint
+`share_page_bp` et sa route, le bouton violet « Accès à la carto » de la
+pop-up des entités, l'accent `.page--share`, la clé `map.entity_btn_share` et
+`tests/test_68_share_page.py`.
+- ⚠️ **La virgule de la ligne précédente part avec le sélecteur** dans
+  `ui-theme.css` : une liste qui se termine par une virgule est invalide, et
+  c'est TOUTE la règle des quatre dérivés qui tomberait — donc le gris sur les
+  neuf pages restantes. Les deux planchers de volume de `test_168` passent de
+  20 à 18 (neuf pages × deux sélecteurs).
+- ⚠️ **Le bouton « Envoyer une copie » RESTE** : déposer une copie est autre
+  chose — le destinataire repart avec SA carto, qui ne reçoit plus rien.
+- ⚠️ **Les routes d'API ne sont PAS retirées**, et c'est délibéré :
+  `/api/access/previews`, `/thumbnail.svg`, `/api/access/<e>/roles` et
+  `/api/access/<e>/comptes/<u>` n'ont plus d'appelant côté écran, mais elles
+  sont couvertes par `test_143`, `test_119` et `test_66`, et
+  `/roles/<r>/holders` sert encore à la page RH. Les retirer dans la même
+  passe que neuf autres points, c'est risquer ce qu'on ne mesure pas. **Ménage
+  à faire à part.**
+
+#### ⚠️⚠️ L'IMPORT : « pourquoi on a que une section tâche ? »
+
+La question était juste, et la réponse n'est pas un défaut de lecture.
+**Mesuré** sur le fichier du pilote : l'import récupère bien tout — 185 tâches,
+107 outils, 52 rôles, 251 compétences. Le rail de gauche liste les **FEUILLES**
+du fichier, pas les natures de données : un classeur à une seule feuille de
+tâches n'affiche donc qu'une carte, et les garants, les rôles de tâche, les
+outils et les compétences sont des **COLONNES** de cette feuille.
+
+Ce n'était donc pas la lecture, c'était **l'écran qui ne disait pas ce qu'il
+allait écrire**. `_apporte()` compte, et la carte l'affiche : « Cette feuille
+apporte aussi · 25 activités · 52 rôles · 107 outils · 251 compétences ».
+- ⚠️ **Des valeurs DISTINCTES** : « 185 outils » pour 185 lignes qui en citent
+  trois ne dirait rien de ce qui sera créé.
+- ⚠️ **Le découpage est celui de l'import** (`_liste`) : deux découpages
+  finiraient par annoncer autre chose que ce qui est écrit.
+- ⚠️ **Une nature à zéro ne s'affiche pas**, et la rangée disparaît quand la
+  feuille n'apporte rien d'autre. Les quatre libellés sont ÉCRITS : une clé
+  assemblée échappe au contrôle de couverture.
+
+#### Le classement des savoirs se fait SANS ATTENDRE
+
+« Il oubliera sûrement, donc cela devient trop brouillon. » Exact : le
+classement attendait un clic, et sans lui toute la colonne « Skills /
+Knowledge » partait en compétences, en vrac.
+
+`classerAuto(p)` part à la fin de chaque vérification d'une feuille de tâches.
+- ⚠️ **Il APPLIQUE, il n'ouvre pas l'écran** : on est venu vérifier les
+  tâches, et détourner le regard serait le brouillon qu'on retire. Il décide,
+  et sa barre dit ce qu'il a décidé.
+- ⚠️ **Ce dont l'IA DOUTE n'est pas retenu** (même règle que le classement à
+  la main) : un « low » posé tout seul se glisserait dans l'import sans que
+  personne ne l'ait vu. Il reste compétence, et la barre dit **combien sont à
+  vérifier** — c'est la seule chose qui invite à rouvrir.
+- ⚠️ **`S.examenCl[p.id]` garde de relancer** : la portée change, la liste se
+  revérifie, et l'IA serait rappelée pour rien — un appel qui coûte.
+- ⚠️ **Un échec est SILENCIEUX** : `S.erreur` bloquerait l'écran pour une
+  analyse que personne n'a demandée. La barre repropose son bouton.
+- **La barre DÉNOTE** (`.imh-ia-pre`, fond d'IA franc) : ce n'est pas un
+  compteur de plus au milieu des tâches, c'est une **décision que personne n'a
+  prise à la main**, et on doit la voir pour la contester.
+
+#### ⚠️ Deux cliquets qui ne gardaient rien, et c'est deux fois la même faute
+
+- **TREIZIÈME occurrence** : le commentaire de `_identite` qui EXPLIQUE
+  pourquoi on n'assemble pas une clé en cite forcément une — le cliquet s'est
+  attrapé dessus. Même chose dans `import_hub.js`. On retire les commentaires
+  avant de chercher, en Python comme en JS.
+- **`/share/` est la sous-chaîne de `/share/candidates`**, une route d'API du
+  dépôt de copie parfaitement vivante : le cliquet accusait du code sain. *Un
+  cliquet vise un fragment qui n'est la sous-chaîne de rien d'autre.*
+
+### LA FENÊTRE D'IMPORT : deux colonnes, et sept bandes de moins (2026-12-07)
+
+« Les fonctionnalités sont là, elles marchent et sont top ; par contre le
+visuel, l'agencement, l'ergonomie, tout ça c'est pas bon. »
+
+#### ⚠️⚠️ Mesuré AVANT de redessiner — on ne voyait aucune donnée
+
+Au banc (1600 × 1000, fenêtre 1120 × 860, corps visible 703 px) :
+
+| | relevé |
+|---|---|
+| avant la première tâche | **704 px** — le corps en montre 703 |
+| bandes empilées au-dessus de la liste | **8** : 42 + 43 + 58 + 45 + 62 + 65 + 41 + 65 |
+| en-tête d'un groupe d'activité | **134 px** |
+| une ligne de tâche | **76 px**, 7 à 12 pastilles |
+| fichier du pilote (185 lignes / 25 activités) | **≈ 17 500 px** de défilement |
+| pastilles à l'écran sur ce fichier | **≈ 1 850** |
+
+On ouvrait l'écran de vérification **sans voir une seule tâche**.
+
+**Tranché sur maquette**, à l'échelle réelle, avant d'écrire une ligne — trois
+organisations proposées (le tableau, deux colonnes, le sommaire replié), **deux
+colonnes** retenue. C'est la quinzième fois que la méthode évite une journée
+écrite pour rien.
+
+Mesuré après, sur le même banc : ligne d'identité **43 px**, bandeau **90**,
+donc **133 px avant la première tâche** — et le corps **ne défile plus du
+tout** (703 pour 703). La ligne de tâche passe de 76 à **68 px**.
+
+#### La vraie décision de cet écran, ce sont les 25 RATTACHEMENTS
+
+Pas les 185 lignes. La colonne de **gauche** porte les activités du fichier —
+elle tient presque en entier — et la **droite** montre les tâches de celle
+qu'on choisit.
+
+- ⚠️ **Prix assumé, et il est réel** : pour relire les 185 lignes il faut
+  passer activité par activité. Les **rôles et les outils gardent leur liste à
+  plat** : ils n'ont rien à rattacher, et deux colonnes y donneraient une
+  colonne de gauche vide.
+- ⚠️ **Le corps ne défile plus** : ce sont les colonnes, chacune pour soi. Deux
+  ascenseurs imbriqués feraient partir la colonne de gauche hors de vue dès
+  qu'on descend dans les tâches — or c'est elle qui porte la décision.
+- ⚠️ **L'ordre de la colonne ne bouge JAMAIS** : c'est celui du fichier. Trier
+  par urgence déplacerait sous le pointeur la ligne qu'on vient de rattacher.
+  D'où un interrupteur « n à rattacher » qui **filtre**, et jamais un tri.
+- ⚠️ **On entre sur ce qui reste à faire** : la première activité qui réclame
+  une décision, sinon la première du fichier. Sans cela la moitié droite
+  s'ouvre sur ce qui est déjà réglé.
+- ⚠️ **L'état d'un rattachement se dit à UN seul endroit** (`etatActivite`) :
+  les deux colonnes le lisent, et deux libellés pour un même fait finiraient
+  par diverger — c'est ce que faisait l'ancienne `legende`.
+- ⚠️ La recherche de la colonne **MASQUE**, elle ne re-rend pas (le curseur du
+  champ qu'on tape), elle écoute `input` et non `change`, et elle passe par
+  `correspond`, le normaliseur de cette fenêtre.
+- ⚠️ Un groupe **sans nom d'activité** porte la chaîne VIDE : on teste
+  `ds.activiteSel !== undefined`, jamais sa vérité — sinon il ne s'ouvrirait
+  jamais.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.imh-ca` et `.imh-col-rien`
+  posent un `display`, leurs `[hidden]` sont déclarés à la main. **Treizième
+  fois** que ce piège se présente dans ce dépôt.
+
+#### UNE ligne d'identité au lieu de trois bandes
+
+Le titre nomme la **FEUILLE** — « pourquoi il s'appelle Tâches alors que c'est
+ni le nom du fichier ni le nom de la feuille ? », la question était juste : le
+rail de gauche liste les feuilles. La **nature** devient un bouton qui se
+conteste, et c'est lui qui remplace le lien **« Ce n'est pas ça ? »**, lequel
+occupait une bande à lui tout seul. Le nom du fichier et « n lignes » passent
+en méta de la même ligne ; la **correspondance des colonnes** devient une
+pastille qui s'ouvre dessous, la **destination** une barre à droite.
+
+⚠️ Et l'écran ne dessine plus la portée une seconde fois : en import multiple,
+`ecranRevue` et `tetePart` l'auraient rendue deux fois.
+
+#### ⚠️⚠️ Les TROIS bandes de l'IA n'en font plus qu'UNE
+
+« Les deux bandes rose-violet pour l'IA avec un bouton entre, c'est pas beau et
+on comprend rien. » Il y en avait **trois** — rapprocher, « classé par l'IA
+sans attendre », « l'IA a rattaché n tâches » — soit **171 px**, chacune avec
+son bouton à droite et son dégradé.
+
+**Et surtout : le travail de l'IA ne vit plus dans une bande.** Il se voit **là
+où il s'applique** —
+- le **classement** dans le compte de chaque ligne, qui sépare les savoirs des
+  savoir-faire ;
+- le **rattachement** dans le menu et l'état de chaque activité.
+
+La ligne qui reste ne fait que **résumer** ce qui a été fait, dire ce qui reste,
+et rouvrir. C'est la réponse à « l'IA n'est accessible que par un bouton, pas
+direct dans la pop-up ».
+
+- ⚠️ `barreIA` couvre les **quatre** cas des trois anciennes bandes
+  (rapprocher · revoir ses propositions · classer · revoir le classement), et
+  rend la chaîne vide quand il n'y a rien à dire : une bande proposerait sinon
+  un geste qui ne mène nulle part.
+- ⚠️ **Sans clé IA, elle le DIT** (ambre) : un silence laisserait croire que la
+  colonne « Skills / Knowledge » est perdue.
+
+#### La ligne de tâche se COMPTE, elle ne s'énumère plus
+
+Sept à douze pastilles par ligne — ≈ 1 850 sur le fichier du pilote — noyaient
+le nom de la tâche, qui est la seule chose qu'on vient y lire. Les outils et
+les compétences deviennent **des comptes** (« 2 outils · 2 savoirs ·
+1 savoir-faire »).
+
+- ⚠️ **Rien n'est perdu** : le détail revient au survol du compte.
+- ⚠️ Les **deux rôles** restent écrits : il y en a deux, pas douze, et ce sont
+  des noms de personnes qu'un chiffre ne dirait pas.
+- ⚠️ `contenu(p, l)` reçoit la PART et non son seul type : `S.natures` est
+  indexé par part, et sans elle la ligne ne saurait pas ce que l'IA a retenu
+  pour cette feuille.
+
+#### Deux phrases et un bouton
+
+- ⚠️ **« L'IA propose une nature pour chaque libellé de la colonne Skills /
+  Knowledge… »** quitte l'écran de classement : le titre, les trois boutons de
+  chaque ligne et le bilan le disaient déjà.
+- **« Tout cocher »** sort des tuiles et devient un bouton bordé, au bout de la
+  rangée. ⚠️ Il reste dans le **bandeau du haut**, pas dans la colonne de
+  droite : il porte sur TOUTE la feuille, et placé à côté des tâches d'une
+  activité il se lirait comme « toutes celles-ci » — la maquette le posait là,
+  c'était un détail de dessin, pas la structure.
+
+**Huit clés partent avec leur dernier lecteur** (`ap_activites`, `voir_tout`,
+`rp_appliques`, `ia_reclasser`, `cl_auto`, `ia_rapprocher_texte`,
+`feuille_contient`, `cl_consigne`) ; cinq arrivent (`col_titre`, `col_rat`,
+`col_q`, `ia_rattachees`, `ia_reste_rat`). ⚠️ Une clé retirée sans son lecteur
+s'affiche TELLE QUELLE à l'écran, sans rien lever.
+
+⚠️ **Et `ia_en_cours` a été retirée puis REMISE** : morte avec les trois
+bandes, elle a manqué à l'écran — l'état « l'IA travaille » n'avait plus que
+l'icône qui tourne pour se dire, et les boutons éteints sans raison visible.
+Une clé qu'on retire se remet quand son état revient : c'est un ÉTAT, pas un
+décor. C'est la capture qui l'a montré, pas la mesure.
+
+#### ⚠️ Cinq pièges, dont deux neufs
+
+- ⚠️⚠️ **Une borne de suppression doit être la fonction SUIVANTE, pas une
+  fonction plus loin.** Mon remplacement dans `blocSource` allait jusqu'à
+  `function blocListe`, qui vit **trois fonctions après** : il a emporté
+  `bouton`, `comptesAvecRole` et **`blocPortee`** au passage. Le JS parsait
+  encore — ces fonctions ne sont appelées qu'à l'exécution — et c'est un
+  `grep` de vérification qui l'a montré, pas le `node --check`.
+- ⚠️⚠️ **`pkill -f` se tue lui-même, et la classe de caractères ne suffit
+  pas.** `pkill -f '[d]evrun_import'` protège le MOTIF, pas le reste de la
+  ligne de commande : un `pkill … ; nohup … devrun_import.py &` dans la même
+  commande porte le littéral et le shell se termine sur un SIGTERM (code 15).
+  Le kill et le lancement vivent dans **deux appels séparés**.
+- ⚠️ **Le banc doit être REDÉMARRÉ** après une retouche du gabarit : Jinja
+  garde le gabarit compilé, et les clés neuves s'affichaient en clair
+  (`imph.col_titre`) alors qu'elles étaient bien au catalogue.
+- ⚠️ **Un cliquet vise l'EMPLOI, pas la présence du nom** — énième fois :
+  `test_les_deux_ROLES_restent_ecrits` cherchait « l.realisateur » n'importe où
+  dans le corps, et restait **VERT** la condition neutralisée, le nom
+  survivant dans l'interpolation du libellé.
+- ⚠️ **Une ancre d'injection doit être unique** : `filtrerActivites` et
+  `filtrerInverse` partagent leurs lignes, et l'injection ne savait pas
+  laquelle viser.
+
+Cliquets : `tests/test_198_import_deux_colonnes.py` (**45 cas**) ;
+**34 défauts remis un par un, 34 cliquets tombés**. Deux cas de `test_193` et
+**quatre de `test_197`** — mes propres cliquets de la veille — sont
+**RÉÉCRITS** sur la structure neuve, jamais supprimés : un cas qui affirme une
+structure remplacée ne garde plus rien, et le supprimer ne garde rien non
+plus. Les quatre réécrits revérifiés **rouges** à leur tour.
+
+Éprouvé au banc (`tools/devrun_import.py`) à 1600 × 1000 dans les deux langues,
+**sur capture** : clic d'une activité à gauche qui change le volet de droite,
+filtre « à rattacher », recherche qui masque et **garde le curseur**, et
+**zéro fuite française sur l'écran anglais** (125 textes relevés, attributs
+compris), zéro clé brute, zéro débordement horizontal.
+
+### L'IMPORT SE DÉCOUPE EN TROIS ÉTAPES (2026-12-07, même jour)
+
+« Je ne suis encore vraiment pas convaincu, visuellement c'est très chargé, tu
+le vois bien avec le screen. De plus la section sur le côté est importante
+mais nous prend pas mal d'espace. Il faut simplifier, moins surcharger, faire
+des sections déroulantes pour les infos trop nombreuses — pour un user qui ne
+connaît rien, arriver là-dessus c'est ingérable à comprendre. Découpe en
+plusieurs étapes, plusieurs paliers s'il faut. Et l'IA pour les savoirs
+savoir-faire, c'est toujours pas bon : on ne doit pas avoir de bouton pour la
+demander, cela doit se faire lors du chargement, on ne doit pas quitter la
+fenêtre de chargement avant, et on doit arriver sur la pop-up seulement une
+fois qu'on a eu ses retours. »
+
+#### ⚠️⚠️ LA MAQUETTE RETENUE LA VEILLE MENTAIT PAR SON ÉCHANTILLON
+
+Les deux colonnes avaient été **tranchées sur maquette** et retenues — et le
+résultat déplaît quand même. La cause n'est pas la méthode, c'est le JEU DE
+DONNÉES qu'on lui a donné : douze activités aux noms courts, deux ou trois
+pastilles par ligne. Le fichier réel du pilote en porte **41, aux noms
+anglais qui passent sur deux lignes, et quatre pastilles**. Ce que la
+maquette montrait aéré arrive dense.
+
+**Une maquette se dessine au VOLUME RÉEL.** `tools/devrun_import.py` sert
+donc `pilote_lourd.xlsx` (20 activités, 126 lignes, noms longs, colonne
+« Skills/ Knowleged » fournie) : sans un fichier de cette forme, on ne juge
+jamais que le cas heureux — c'est la règle déjà écrite pour les activités non
+chiffrées de la page Temps et pour les trois domaines techniques du banc des
+compétences, appliquée ici à la DENSITÉ.
+
+Le parcours : `Nature → Fichier → ① Chargement → ② Rattacher → ③ Vérifier →
+Import`.
+
+#### ① Le chargement est BLOQUANT, et c'est ce qui supprime les boutons
+
+`preparer()` pose l'écran de chargement, lit le fichier, puis fait tourner
+l'IA — **rapprochement des activités, puis classement des savoirs** — et ne
+pose l'écran suivant qu'une fois qu'elle a répondu. Il n'existe plus un seul
+bouton pour la demander.
+
+- ⚠️⚠️ **Ce qu'on y gagne n'est pas du temps, c'est de ne plus OUBLIER.**
+  C'était déjà la raison du classement automatique (06/12) : tout ce que
+  portait la colonne « Skills / Knowledge » finissait en compétences, en
+  vrac, parce que personne ne pensait à cliquer. Le temps, lui, est le MÊME
+  qu'avant — simplement payé d'un coup, et une seule fois.
+- ⚠️ **Le chargement n'est PAS une étape du rail** : on ne le traverse pas, on
+  l'attend. L'y montrer ferait croire qu'il y a quelque chose à y faire.
+- ⚠️ **Il n'a qu'une sortie : annuler.** On ne revient pas en arrière (le
+  fichier est lu) et on n'avance pas (c'est elle qu'on attend) ; un bouton
+  éteint de plus ne dirait rien que la roue ne dise déjà.
+- ⚠️ **Le rail VIDE gardait son fond et son padding** : une pastille grise
+  flottait à côté de la croix. `.imh-etapes:empty`. Vu SUR CAPTURE.
+- ⚠️ **Changer de carto repasse par le chargement** (`relancer`) : les
+  activités candidates changent, donc ce que l'IA avait rapproché ne vaut
+  plus — `S.examen` est justement clé sur la portée.
+- ⚠️ **L'IA APPLIQUE ce dont elle est sûre**, comme le classement le faisait
+  déjà, et **ce dont elle DOUTE arrive VIDE**. La règle « rien de ce que
+  propose l'IA ne touche la liste sans compte rendu » tient toujours :
+  l'étape ② EST ce compte rendu, chaque rapprochement y porte sa raison et se
+  corrige d'un clic. ⚠️ Un échec est **silencieux** — `S.erreur` bloquerait le
+  chargement pour une analyse que personne n'a demandée, et l'étape ② montre
+  de toute façon ce qui reste.
+
+#### ② Rattacher : une seule question, pleine largeur
+
+`aRattacher()` décide si l'étape existe : **un palier qu'on ne visitera
+jamais n'est pas un palier**, et le rail ne l'affiche qu'alors.
+
+- ⚠️ **La liste est FIGÉE à l'entrée** (`figerRattacher`) : remplir une
+  activité la ferait sortir de `aDecider`, et toutes les suivantes
+  remonteraient sous le pointeur — le piège déjà payé sur l'écran de
+  classement.
+- ⚠️ **On n'EMPÊCHE pas de continuer** : refuser 160 tâches parce que 4
+  activités ne s'apparient pas serait un recul, et l'écran ③ les nomme. Le
+  pied dit ce qui reste, il ne le bloque pas.
+- ⚠️⚠️ **`.imh-sel` porte `flex: 1 1 220px`, écrit pour une RANGÉE.** Posée
+  dans une colonne, cette base de 220 px est une **HAUTEUR** : le select
+  sortait à 218 px de haut et la ligne de rattachement à 280. Mesuré à
+  l'écran, pas au calcul — **5 307 → 1 841 px** pour 19 décisions.
+
+#### ③ Vérifier : trois chiffres, et tout le détail replié
+
+Le récapitulatif dit ce qui va s'écrire (tâches ajoutées · déjà dans la carto
+· activités du fichier) et ce qui part avec (rôles, outils, savoirs,
+savoir-faire, compétences). Le reste vit derrière quatre sections repliées :
+les feuilles, les lignes, le classement de l'IA, ce qui ne partira pas.
+
+Mesuré au banc (1600 × 1000, corps visible 703 px) sur le fichier lourd :
+**424 px de contenu → AUCUN défilement**, là où la liste d'avant en demandait
+≈ 17 500.
+
+- ⚠️ **Une section vide ne se déplie pas : elle ne paraît pas du tout.** Un
+  titre au-dessus de rien se lit comme un défaut.
+- ⚠️ **Recliquer la section ouverte la REFERME** : sans ce retour, on ne
+  revient jamais au récapitulatif qu'on est venu lire.
+- ⚠️ **La destination était rendue DEUX FOIS** en import multiple : dans le
+  récapitulatif, et de nouveau dans la ligne d'identité de la feuille.
+  Vu SUR CAPTURE. Le récapitulatif la porte — c'est lui qui dit ce qui va
+  s'écrire et où.
+- ⚠️ **`blocSavoirs` ne lisait que la PREMIÈRE feuille de tâches**, alors que
+  la marque de la section compte les libellés de TOUTES : en import multiple,
+  le compte et la liste ne disaient pas la même chose.
+- ⚠️ **Le retour mène à l'étape PRÉCÉDENTE**, pas au dépôt : un parcours
+  découpé se remonte marche par marche.
+
+#### ⚠️⚠️ De quelle feuille parle le contrôle qu'on touche
+
+Les deux étapes montrent **PLUSIEURS feuilles à la fois**, là où l'écran
+d'avant n'en montrait qu'une : une case cochée, un `<select>` ou un filtre
+écrirait sinon dans la part ACTIVE, qui n'est pas forcément celle de la ligne
+qu'on vient de toucher. Chaque bloc de feuille porte donc son
+`data-part-id`, et `partDe(el)` tranche — pour le clic comme pour le
+changement.
+
+#### Ce qui part avec les écrans qu'il servait
+
+- **Le tiroir de classement** : plus aucun écran n'émettait
+  `data-action="classer"`. Un écran injoignable est un piège — on croit le
+  tenir à jour. Partis avec lui : `blocClassement`, `filtrerClassement`,
+  `majClassement`, `appliquerClassement`, `classer`, `reclasser`, et
+  **8 clés** (`cl_appliquer`, `cl_titre`, `cl_bilan`, `cl_q`…).
+  ⚠️ `cl_savoir`, `cl_savoir_faire` et `cl_competence` RESTENT : `libNature`
+  les lit, et c'est lui qui nomme les trois boutons de la section. Un
+  nettoyage par PRÉFIXE les aurait emportées.
+- **Le rail des feuilles** (`rail()`), **le compte rendu de rapprochement**
+  (`blocRapport`, `S.rapport`, `appliquerRapport`), **`blocApporte`**,
+  **`montrerRecents`** (plus rien n'écrivait `S.recents`), et **les deux
+  colonnes**.
+- ⚠️⚠️ **`filtrerActivites` n'avait PLUS DE DÉFINITION** : elle était partie
+  avec la colonne de gauche, et l'écouteur qui l'appelle lui avait survécu.
+  Une touche dans un autre champ de la fenêtre aurait levé une
+  ReferenceError. Trouvé par le contrôle « appelée sans définition », pas à
+  l'œil.
+- Bilan : **48 clés** retirées (37 ajoutées), **88 règles CSS**,
+  ≈ 1 100 lignes de JS.
+
+#### ⚠️ Cinq pièges, tous déjà connus
+
+- ⚠️ **Une borne de coupe CSS doit être le DÉBUT d'une règle.** Coupée au
+  milieu d'un sélecteur, le corps reste sur une classe vivante — c'est le
+  défaut déjà payé sur `.imh-ia-ic`.
+- ⚠️ **Un motif d'injection trop strict ne crie pas, il RATE** : quatre
+  injections du gabarit écrivent `| tojson` avec des espaces autour de la
+  barre, et le contrôle les a simplement ignorées.
+- ⚠️ **Une valeur de catalogue qui porte une apostrophe est écrite entre
+  guillemets DOUBLES** : un motif qui n'accepte que les simples n'en relève
+  qu'une des deux, et accuse une traduction parfaitement saine.
+- ⚠️ **`/parametres/set_language` est un POST qui prend du JSON** : un GET
+  rend 405, en silence pour qui ne lit pas la console — et l'écran reste en
+  français pendant qu'on croit mesurer l'anglais.
+- ⚠️ **Un gestionnaire de route Playwright qui dort bloque le greenlet**
+  entier : les `evaluate` qui suivent s'exécutent tous APRÈS, et on lit un
+  état qui n'est plus celui de la capture. La capture, elle, dit vrai.
+
+Tests : `tests/test_198_import_trois_etapes.py` (**61 cas**, qui REMPLACE
+`test_198_import_deux_colonnes` — un fichier qui affirme une structure
+disparue ne garde plus rien) ; **18 cas réécrits** dans `test_193`,
+`test_197` et `test_137`, jamais supprimés. **56 défauts remis un par un,
+56 cliquets tombés.** Suite : **6 377 passés**, 7 sautés.
+
+Éprouvé au banc (`tools/devrun_import.py`) à 1600 × 1000 dans les deux
+langues, **sur capture**, sur le fichier lourd ET sur un classeur à six
+feuilles : les trois écrans, les quatre sections, le classement corrigé sur
+place, **zéro fuite française sur l'écran anglais** (241 textes relevés,
+attributs compris), zéro clé brute, zéro erreur console, zéro débordement
+horizontal.
+
+### LES OUTILS REDEVIENNENT CEUX DE LEUR CARTO (2026-12-08)
+
+« Seul l'outil de manière globale présent sur staging ne doit pas être push —
+d'ailleurs c'est plus chiant qu'autre chose donc on peut l'enlever. Comme ça
+à chaque push on n'aura pas à penser à cela, qui crée une divergence pour
+rien. Ce n'est pas une fonctionnalité importante pour l'instant. »
+
+La mise en commun des outils (01/12) n'a jamais quitté `staging` : DEMO
+OPTIQ, le pilote et Kunz portaient chacun le commit qui la défait, et
+**chaque report demandait de le rejouer**. Une divergence qu'on entretient à
+la main finit par être oubliée — et elle l'a été : la mémoire de session
+portait encore « le seul point que les trois branches de déploiement ne
+doivent PAS recevoir ». Elle est retirée de staging aussi, et les quatre
+branches convergent.
+
+⚠️ **La fonctionnalité n'est pas perdue, et il n'y a rien à redévelopper** :
+le commit de retrait EST son archive, exactement inversée — pour la
+reprendre, `git revert <ce commit>`. La branche **`outils-communs`** garde en
+plus l'état de staging qui la portait (`c13ae771fe`) ; c'est un simple
+signet, aucun workflow ne se déclenche sur ce nom.
+
+#### ⚠️⚠️ Le report n'est PAS « prendre la leur »
+
+Le commit de retrait date du **03/12** : il ne porte donc ni la cascade de
+suppression du 07/12 (`supprimer_role`, qui a fermé les 500 du client) ni le
+droit `cree_cartos` du 06/12. Les trois conflits avaient tous la même forme —
+HEAD portait les deux travaux, la branche d'en face n'en portait aucun. On
+garde donc HEAD et on ne retire **que ce qui touche aux outils** :
+
+| conflit | ce qu'on garde | ce qu'on retire |
+|---|---|---|
+| `delete_entity` | `supprimer_role(r)` | le bloc `outils_communs` → `_del(Tool, …)` |
+| clone du panel | `supprimer_role(r)` | « on n'efface plus les outils » |
+| tableau des droits | `cree_cartos`, `AVERTIT` | `gere_outils` |
+
+Prendre « la leur » en bloc aurait défait deux travaux sans rapport, sans que
+rien ne le dise.
+
+#### Ce que la suite a montré
+
+Cinq cas de `test_190` affirmaient la mise en commun. **Réécrits, jamais
+supprimés** — et l'un d'eux a demandé un vrai arbitrage :
+
+- la pastille ne compte plus de cartos (il n'y en a qu'une) ;
+- la fenêtre des usages ne nomme plus de carto ;
+- le renommage rend `err_nom_pris_autre`, pas `err_nom_pris` : ce n'est pas
+  le même message que la création, et il le dit ;
+- ⚠️⚠️ « un compte sans le droit `gere_outils` est en lecture seule » n'avait
+  **rien** où se réécrire : le droit n'existe plus, et tout le reste serait
+  inventé. Mais la mise en commun avait une **INVERSE**, et c'est elle qu'on
+  rétablit : **la page est cadrée sur la carto ACTIVE**. Le cas garde donc
+  cela — un outil d'une autre carto n'apparaît pas. C'est la garantie exacte
+  du changement, et sans elle rien ne dirait que le catalogue a cessé d'être
+  celui de l'entreprise.
+
+La fixture `lecteur` part avec son dernier consommateur : une fixture sans
+appelant est du code mort.
+
+### L'ANGLAIS DE CE QUI PART CHEZ LE PILOTE, VÉRIFIÉ (2026-12-08)
+
+« Vérifie que pour l'import et ce qu'on a ajouté en plus que n'a pas le
+pilote indien, la traduction anglaise est au top — même dans les boutons,
+les textes dans les pop-up, les coins, etc. »
+
+Quatre contrôles, parce qu'ils ne voient pas la même chose :
+
+| | ce qu'il regarde | résultat |
+|---|---|---|
+| statique · catalogues | 460 clés LUES par les 13 JS neufs | **toutes injectées** |
+| statique · les deux langues | **2 635 clés** de chaque côté | **aucune d'un seul côté**, aucune recopiée |
+| statique · clés ASSEMBLÉES | 38 (`v_*`, `f_*`, `st_*`, `droit_*`) | **aucun trou** |
+| vivant · navigateur, en anglais | **23 193 textes** relevés, attributs compris | **zéro fuite** |
+
+#### ⚠️⚠️ Ce que seul le contrôle VIVANT a trouvé : le SERVEUR
+
+Les écrans étaient traduits ; ce sont les messages que le **serveur** renvoie
+qui ne l'étaient pas — et `gestion_outils.js` affiche `data.error` **tel
+quel**, sans le relire. Un champion anglophone lisait donc « Un outil avec ce
+nom existe déjà. » dans un toast d'une page par ailleurs entièrement
+anglaise. Les **15 messages** de `gestion_outils.py` passent au catalogue.
+
+⚠️ **Deux d'entre eux ont échappé à mon balayage** : des f-strings
+(`f"Usages remplacés."`). Mon motif ne cherchait que les chaînes NUES, et un
+préfixe `f` suffisait à passer dessous. C'est le CLIQUET qui les a vus, pas
+moi — il lit le couple `"message": …`, quel que soit le littéral.
+
+#### ⚠️⚠️ `[Data inconnue]` : traduit, puis RENDU — et il a coûté un 500
+
+Le contrôle vivant l'avait relevé lui aussi, et je l'ai traduit. **C'était la
+mauvaise décision, pour trois raisons mesurées, et la suite l'a dit :**
+
+1. ⚠️⚠️ **`_build_activity_data` porte `for t in tasks:`.** `t` y est donc un
+   LOCAL, et les deux aides imbriquées (`_data_name`, `_resolve_data_name`)
+   fermaient sur ce local. Appelées avant la boucle →
+   `NameError: cannot access free variable 't'` ; appelées **après**, sur
+   l'activité suivante, → **`TypeError: 'Task' object is not callable`**,
+   c'est-à-dire **`/activities/view` en 500**. Toute la liste des activités à
+   terre. C'est la famille documentée le 28/11 (`for _t in (…)` dans
+   `create_app`), à l'identique, dix jours plus tard.
+   ⚠️ Et le symptôme ne désigne pas sa cause : le 14ᵉ échec de la suite était
+   `test_61_pulse::test_view_action_beat_recorded`, un cas d'instrumentation
+   qui ne parle ni d'activités ni de liens.
+2. **Ce code précède tout ce que le pilote n'a pas** : la résolution des liens
+   d'une fiche d'activité est ancienne, elle n'était pas dans le périmètre
+   demandé.
+3. **Un de six** : ses voisins (`[Activité inconnue]`, `[Source ?]`,
+   `[Cible ?]`, `[Data sans nom]`, `Flux externe`) restent français — l'écran
+   serait sorti panaché, ce qui est pire que l'uniformément français.
+
+Les trois sites sont donc rendus et la clé retirée **avec ses lecteurs**.
+⚠️ **Reste à faire, à part** : traduire les SIX d'un coup, et réécrire sur le
+catalogue les quatre fichiers de tests qui les épinglent (`test_17`,
+`test_33`, `test_77`, `test_117`) — ce qui les rendrait plus forts, puisqu'ils
+attraperaient alors une clé qui ne résout pas.
+
+#### ⚠️ Cinq pièges de contrôle, et les deux premiers sont écrits plus haut
+
+- ⚠️⚠️ **L'injection s'écrit `window.X = Object.assign(window.X || {}, { … })`** :
+  prendre la PREMIÈRE accolade après le `=` tombe sur le `{}` du repli.
+  CLAUDE.md le dit depuis septembre, et j'y suis retombé — ici le contrôle a
+  crié (« 460 clés non injectées ») au lieu de verdir en silence, ce qui est
+  la bonne direction, mais c'est le même piège.
+- ⚠️⚠️ **Une insertion ancrée sur un PRÉFIXE pose les deux lignes dans le
+  MÊME dictionnaire.** `tr.index(ancre, tr.index(ancre) + 1)` trouve la
+  deuxième clé `'act_list.` du dictionnaire FRANÇAIS, pas la première de
+  l'anglais : l'anglais n'existait pas, et le français gagnait. On vise les
+  deux dictionnaires par leur **en-tête** (`'fr': {`, `'en': {`), et on
+  insère **en partant de la fin** — une insertion déplace tout ce qui suit.
+- ⚠️ **Un remplacement qui passe `1` à `.replace` croit son auteur.** Mon
+  script de retrait ne traitait qu'un site sur trois dans `chatbot.py`, parce
+  que j'avais lu un diff TRONQUÉ à l'affichage. On COMPTE d'abord
+  (`s.count(motif)`), on exige le compte, puis on remplace tout.
+- ⚠️ **Un fragment qui s'écrit PAREIL en anglais n'est pas un piège** :
+  « Description », « Navigation », « Justification », « Estimation » faisaient
+  crier le détecteur sur des écrans parfaitement anglais. Un contrôle qui
+  crie à tort n'est plus lu : on exige un accent ou un mot-outil français.
+- ⚠️ **Un relevé qui ne bouge pas d'une fenêtre à l'autre ne prouve RIEN** :
+  peut-être qu'aucune ne s'ouvre. Les boutons du bandeau de carto dépendent
+  du « visage » — `#cva-confier` n'existe pas pour un coordinateur sur une
+  carte validée. On SONDE la présence avant de cliquer, et on **imprime ce
+  qui s'est vraiment ouvert**.
+
+ℹ️ Un faux positif confirmé comme tel, à ne pas rechercher : « GO / NO GO
+Décision » est un libellé d'activité du Visio du client
+(`tools/provisioning/carto/fluidclip_comptes_pilote.json`), donc une DONNÉE
+du banc.
 
 ## Notes importantes (suite)
 

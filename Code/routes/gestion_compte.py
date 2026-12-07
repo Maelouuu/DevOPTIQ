@@ -326,34 +326,15 @@ def delete_user(user_id):
 
         print(f"🗑️ Suppression de l'utilisateur: {user.first_name} {user.last_name} (ID: {user_id})")
 
-        # 1. Détacher les entités dont cet user est owner
-        Entity.query.filter_by(owner_id=user_id).update({'owner_id': None})
-        # ⚠️ Et celles dont il a soumis le PREMIER REMPLISSAGE : `socle_par_id`
-        # est une clé étrangère vers `users`, et PostgreSQL les applique quand
-        # SQLite les ignore — oubliée, la suppression d'un compte tomberait en
-        # 500 en production sans qu'aucun test de la suite puisse le voir.
-        # C'est la même famille que `password_resets.user_id`, qui a choisi
-        # l'autre bord (pas de FK du tout) pour la même raison.
-        Entity.query.filter_by(socle_par_id=user_id).update(
-            {'socle_par_id': None})
-
-        # 2. Retirer ce user comme manager d'autres users
-        User.query.filter_by(manager_id=user_id).update({'manager_id': None})
-
-        # 3. Retirer ce user comme manager dans user_roles (manager par rôle)
-        UserRole.query.filter_by(manager_id=user_id).update({'manager_id': None})
-
-        # 4. Supprimer les évaluations de compétences liées (user_id NOT NULL)
-        CompetencyEvaluation.query.filter_by(user_id=user_id).delete()
-
-        # 5. Détacher les analyses de temps liées
-        TimeAnalysis.query.filter_by(user_id=user_id).update({'user_id': None})
-
-        # 6. Supprimer les rôles assignés
-        UserRole.query.filter_by(user_id=user_id).delete()
-
-        # 7. Supprimer l'utilisateur
-        db.session.delete(user)
+        # ⚠⚠ TOUT ce qui pend au compte, déduit du SCHÉMA et non d'une
+        # liste : `Code/suppression.py`. La liste tenue ici à la main couvrait
+        # SIX des dix-neuf clés étrangères vers `users` — les treize autres
+        # (notes d'évaluation, paliers, séances, plans, diagnostics, niveaux de
+        # domaine, accès nommé, propositions…) faisaient tomber la suppression
+        # en 500 sur PostgreSQL. SQLite n'applique pas les FK : aucun test de
+        # la suite ne pouvait le voir, et c'est le client qui l'a trouvé.
+        from Code.suppression import supprimer_compte
+        supprimer_compte(user)
         db.session.commit()
         print(f"   ✅ Utilisateur supprimé")
 

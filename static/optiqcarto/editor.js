@@ -372,10 +372,18 @@ function ensureMarker(color) {
   return id;
 }
 
-function ensureHatchPattern(vividHex) {
-  const id = 'hatch_' + vividHex.replace('#', '');
+/* ⚠️⚠️ DEUX forces, et la seconde existe pour le mode Connexions.
+   Au repos, une hachure dit « cette activité vient d'une autre carto » sans
+   crier : fond PASTEL, traits à 0,65 d'opacité. En mode Connexions tout le
+   reste est éteint à `#e2e8f0` et la forme reçoit `s.color = bleu` — mais
+   c'est la HACHURE qui la peint, pas `s.color` : le pastel bleu tombait
+   presque sur le gris, et « on ne les voyait pas ressortir ».
+   La hachure FORTE garde le signal (on voit que c'est hachuré) et le rend
+   franc : fond blanc, traits pleins et plus épais. */
+function ensureHatchPattern(vividHex, fort) {
+  const id = 'hatch_' + (fort ? 'f_' : '') + vividHex.replace('#', '');
   if (hatchIds.has(id)) return id;
-  const pastelHex = bandPastel(vividHex);
+  const pastelHex = fort ? '#ffffff' : bandPastel(vividHex);
   const defs = canvas.querySelector('defs');
   const pattern = el('pattern', {
     id, width: '10', height: '10',
@@ -384,7 +392,8 @@ function ensureHatchPattern(vividHex) {
   }, defs);
   el('rect', { width: '10', height: '10', fill: pastelHex }, pattern);
   el('line', { x1: '0', y1: '0', x2: '0', y2: '10',
-    stroke: vividHex, 'stroke-width': '3.5', opacity: '0.65' }, pattern);
+    stroke: vividHex, 'stroke-width': fort ? '5' : '3.5',
+    opacity: fort ? '1' : '0.65' }, pattern);
   hatchIds.add(id);
   return id;
 }
@@ -1364,10 +1373,18 @@ function renderShapes() {
         rx: shapeRx + haloGap, ry: shapeRx + haloGap,
         fill: 'none',
         stroke: s.strokeColor || darkenColor(s.color, 0.65),
-        'stroke-width': '2.5',
+        // ⚠️ L'auréole s'épaissit avec la hachure forte : une seule et même
+        // désignation, dite deux fois plutôt qu'une.
+        'stroke-width': (_cxActive && (_cxMatchedIds.has(String(s.id))
+                         || _cxOriginIds.has(String(s.id)))) ? '4' : '2.5',
         'pointer-events': 'none',
       }, g);
-      const shapeFill = isExtCo ? `url(#${ensureHatchPattern(s.color)})` : s.color;
+      // ⚠️ En mode Connexions, la hachure d'une forme DÉSIGNÉE passe en
+      // version forte : c'est elle qu'on est venu voir.
+      const _cxVue = _cxActive && (_cxMatchedIds.has(String(s.id))
+                                   || _cxOriginIds.has(String(s.id)));
+      const shapeFill = isExtCo
+        ? `url(#${ensureHatchPattern(s.color, _cxVue)})` : s.color;
       shapeEl = el('rect', {
         x: s.x, y: s.y, width: s.w, height: s.h,
         rx: shapeRx, ry: shapeRx,
@@ -2096,8 +2113,8 @@ function renderCanvasMap() {
       const header = document.createElement('div');
       header.className = 'cmap-group-header' + (isHL ? ' highlighted' : '') + (isExp ? ' open' : '');
       header.innerHTML = `
-        <span class="cmap-group-dot" style="background:${color}"></span>
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${grp.label || 'Groupe'}</span>
+        <span class="cmap-group-dot" style="background:${_esc(color)}"></span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(grp.label || 'Groupe')}</span>
         <span class="cmap-group-count">${grp.shapeIds.length}</span>
         <i class="fa-solid fa-chevron-right cmap-group-arrow"></i>`;
 
@@ -2124,7 +2141,7 @@ function renderCanvasMap() {
         state.shapes.filter(s => grp.shapeIds.includes(s.id)).forEach(s => {
           const sub = document.createElement('div');
           sub.className = 'cmap-group-subitem';
-          sub.innerHTML = `<span class="cmap-color-swatch" style="background:${s.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.label || '(sans label)'}</span>`;
+          sub.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(s.color)}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(s.label || '(sans label)')}</span>`;
           sub.addEventListener('click', () => {
             selectShape(s.id, false, false);
             if (!propsOpen) setPropsOpen(true);
@@ -2146,7 +2163,7 @@ function renderCanvasMap() {
     state.bands.forEach(band => {
       const item = document.createElement('div');
       item.className = 'cmap-item' + (selectedBand === band.id ? ' selected' : '');
-      item.innerHTML = `<span class="cmap-color-swatch" style="background:${band.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${band.label || '(sans nom)'}</span>`;
+      item.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(band.color)}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(band.label || '(sans nom)')}</span>`;
       item.addEventListener('click', () => {
         selectedShapes.clear(); selectedConn = null;
         selectedBand = (selectedBand === band.id) ? null : band.id;
@@ -2175,7 +2192,7 @@ function renderCanvasMap() {
       const isSel = selectedShapes.has(s.id);
       const item = document.createElement('div');
       item.className = 'cmap-item' + (isSel ? ' selected' : '');
-      item.innerHTML = `<span class="cmap-color-swatch" style="background:${s.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.label || '(sans label)'}</span>`;
+      item.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(s.color)}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(s.label || '(sans label)')}</span>`;
       item.addEventListener('click', () => {
         selectShape(s.id, false, false);
         focusOnShape(s, true);
@@ -2205,7 +2222,7 @@ function renderCanvasMap() {
       const item = document.createElement('div');
       item.className = 'cmap-item' + (isSel ? ' selected' : '');
       const label = c.label || `${from?.label || '?'} → ${to?.label || '?'}`;
-      item.innerHTML = `<span class="cmap-color-swatch" style="background:${c.color};border-radius:50%"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span>`;
+      item.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(c.color)};border-radius:50%"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(label)}</span>`;
       item.addEventListener('click', () => {
         selectConn(c.id);
         if (!propsOpen) setPropsOpen(true);
@@ -4900,7 +4917,7 @@ async function _offerMasterPropagation(apiBase) {
     <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;hover:background:#f8fafc">
       <input type="checkbox" class="calque-propagate-cb" data-id="${c.id}" checked
         style="width:16px;height:16px;accent-color:#ec4899;cursor:pointer">
-      <span style="font-size:0.88rem;color:#1e293b">${c.name}</span>
+      <span style="font-size:0.88rem;color:#1e293b">${_esc(c.name)}</span>
     </label>`).join('');
   overlay.innerHTML = `
     <div style="background:#fff;border-radius:14px;padding:24px;min-width:340px;max-width:460px;box-shadow:0 8px 32px rgba(0,0,0,0.22)">
@@ -5138,7 +5155,9 @@ function renderCalqueListUI() {
     const item = document.createElement('div');
     item.className = 'cal-item' + (activeCalqueId === cal.id ? ' active' : '');
     item.dataset.id = cal.id;
-    item.innerHTML = `<span class="cal-item-name">${cal.name}</span><button class="cal-item-del" title="Supprimer ce calque"><i class="fa-solid fa-trash"></i></button>`;
+    // ⚠️ Le nom est saisi librement et partagé par toute l'entité : brut dans
+    // innerHTML, il devenait du balisage exécuté chez chaque collègue.
+    item.innerHTML = `<span class="cal-item-name">${_esc(cal.name)}</span><button class="cal-item-del" title="Supprimer ce calque"><i class="fa-solid fa-trash"></i></button>`;
     item.querySelector('.cal-item-name').addEventListener('click', async () => {
       const section = document.getElementById('cal-section');
       if (section) section.classList.remove('open');
@@ -5362,7 +5381,7 @@ async function openLoadDialog() {
   for (const name of files) {
     const item = document.createElement('div');
     item.className = 'load-item';
-    item.innerHTML = `<i class="fa-solid fa-diagram-project"></i><span>${name}</span><button class="load-delete" title="Supprimer"><i class="fa-solid fa-trash"></i></button>`;
+    item.innerHTML = `<i class="fa-solid fa-diagram-project"></i><span>${_esc(name)}</span><button class="load-delete" title="Supprimer"><i class="fa-solid fa-trash"></i></button>`;
 
     item.querySelector('span').addEventListener('click', async () => {
       const data = await fetch(_cartoLoadUrl(name)).then(r => r.json());
@@ -7978,7 +7997,7 @@ function _openBulkModal(shapeType, shapeSubtype, shapeName, previewClass) {
     const realIdx = state.bands.indexOf(band);
     return `<div style="display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid rgba(77,184,104,0.07)">
       <span style="width:18px;height:18px;border-radius:4px;background:${band.color};flex-shrink:0;display:inline-block;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></span>
-      <span style="flex:1;font-size:12px;color:#D6EDD9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${band.label || ''}">${band.label || '(sans nom)'}</span>
+      <span style="flex:1;font-size:12px;color:#D6EDD9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${_esc(band.label || '')}">${band.label ? _esc(band.label) : '(sans nom)'}</span>
       <div style="display:flex;align-items:center;gap:0;border:1px solid rgba(77,184,104,0.22);border-radius:8px;overflow:hidden;background:rgba(77,184,104,0.06);flex-shrink:0">
         <button class="_bs-btn _bs-dec" data-bi="${realIdx}">−</button>
         <span class="_bulk-val" data-bi="${realIdx}" style="min-width:26px;text-align:center;font-size:13px;color:#D6EDD9;font-weight:600;user-select:none;padding:0 2px">1</span>

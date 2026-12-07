@@ -20,17 +20,18 @@ from flask import (Blueprint, Response, jsonify, redirect, render_template,
                    request, session, url_for)
 
 from Code.carto_access import (
+    entity_user_ids,
     access_summary, can_edit, can_manage_access, can_read, can_review,
     entity_role_ids, set_access, user_role_ids,
 )
 from Code.extensions import db
 from Code.models.models import CartoChangeRequest, Entity, Role, User, UserRole
 from Code.permissions import current_user, is_admin, is_coordinator
+from Code.translations import t as _t
 
 carto_sharing_bp = Blueprint("carto_sharing", __name__, url_prefix="/cartography")
 
 # La page vit à la racine (/share) : c'est un lieu, pas une API de la carto.
-share_page_bp = Blueprint("share_page", __name__, url_prefix="/share")
 
 
 def _nom_compte(u):
@@ -135,6 +136,35 @@ def _lignes_statuts(cartos, lang):
             for p in PALIERS]
 
 
+def _lignes_personnes(cartos):
+    """Les comptes nommés, carto par carto.
+
+    ⚠️⚠️ UNE ligne ici L'EMPORTE sur tout le reste : `can_read` rend la main
+    dès qu'un compte est nommé, AVANT de regarder son palier ou ses rôles.
+    Décocher « champion » ne retire donc rien à celui qui est nommé à côté —
+    c'est la règle, et l'écran la dit.
+    ⚠️ Et une ligne RESTREINT la carto : « commune sans aucun rôle coché »
+    veut dire « ouverte à tous » tant qu'il n'y a AUCUNE restriction. Nommer
+    quelqu'un en est une.
+    ⚠️ Une requête pour les comptes, une par carto pour ses nommés — jamais
+    une par (compte, carto) : c'est la forme qui a mis le tableau des
+    compétences à deux minutes et demie.
+    """
+    from Code.models.models import User
+    nommes = {e.id: entity_user_ids(e.id) for e in cartos}
+    lignes = []
+    for u in User.query.all():
+        nom = ("%s %s" % (u.first_name or "", u.last_name or "")).strip()
+        lignes.append({
+            "id": u.id,
+            "nom": nom or (u.email or ""),
+            "sous": u.email or "",
+            "cartos": sorted(e.id for e in cartos if u.id in nommes[e.id]),
+        })
+    lignes.sort(key=lambda x: (x["nom"] or "").lower())
+    return lignes
+
+
 def _matrice(user):
     from Code.role_i18n import nom_affiche
     lang = session.get("lang", "fr")
@@ -157,6 +187,7 @@ def _matrice(user):
                     "n_roles": len(ouverts[e.id])} for e in cartos],
         "roles": lignes,
         "statuts": _lignes_statuts(cartos, lang),
+        "personnes": _lignes_personnes(cartos),
     }
 
 
@@ -191,10 +222,12 @@ def post_matrice():
     corps = request.get_json(silent=True) or {}
     cases = corps.get("cases")
     cases_statut = corps.get("cases_statut")
-    if not isinstance(cases, list) and not isinstance(cases_statut, list):
+    cases_pers = corps.get("cases_personne")
+    if not any(isinstance(x, list) for x in (cases, cases_statut, cases_pers)):
         return jsonify({"error": "Cases attendues"}), 400
     cases = cases if isinstance(cases, list) else []
     cases_statut = cases_statut if isinstance(cases_statut, list) else []
+    cases_pers = cases_pers if isinstance(cases_pers, list) else []
 
     reglables = _cartos_reglables(user)
     roles = {r.id: r for r in Role.query.all()}
@@ -215,6 +248,29 @@ def post_matrice():
                 entite.is_shared = True
                 communes.append(eid)
             db.session.add(EntityRoleAccess(entity_id=eid, role_id=rid))
+        elif not case.get("on") and ligne is not None:
+            db.session.delete(ligne)
+
+    # ⚠️ Les personnes : même forme que les rôles — une CASE à la fois,
+    # jamais la table entière.
+    # ⚠️⚠️ Nommer quelqu'un ne rend PAS la carto commune, contrairement à
+    # cocher un rôle : l'accès nommé ouvre une carto privée aussi, et c'est
+    # tout son intérêt — pendant la création elle ne l'est pas encore, et
+    # c'est pourtant là qu'un champion doit pouvoir la dessiner.
+    from Code.models.models import EntityUserAccess, User
+    comptes = {u.id for u in User.query.with_entities(User.id).all()}
+    for case in cases_pers[:2000]:
+        if not isinstance(case, dict):
+            continue
+        try:
+            eid, uid = int(case.get("entity_id")), int(case.get("user_id"))
+        except (TypeError, ValueError):
+            continue
+        if reglables.get(eid) is None or uid not in comptes:
+            continue
+        ligne = EntityUserAccess.query.filter_by(entity_id=eid, user_id=uid).first()
+        if case.get("on") and ligne is None:
+            db.session.add(EntityUserAccess(entity_id=eid, user_id=uid))
         elif not case.get("on") and ligne is not None:
             db.session.delete(ligne)
 
@@ -526,6 +582,8 @@ def get_roles(entity_id):
     comptes = User.query.order_by(User.first_name, User.last_name).all()
     par_id = {u.id: u for u in comptes}
     autorises = entity_role_ids(entity.id)
+    from Code.carto_access import entity_user_ids
+    nommes = entity_user_ids(entity.id)
 
     roles = []
     for r in Role.query.order_by(Role.name).all():
@@ -547,6 +605,11 @@ def get_roles(entity_id):
             continue
         if entity.owner_id == u.id:
             motif = "owner"
+        elif u.id in nommes:
+            # ⚠️ AVANT le palier et avant « ouverte à tous » : un compte à qui
+            # la carto a été CONFIÉE y accède à ce titre, et c'est ce qu'il
+            # faut lire — pas « ouverte à tous », qui dit le contraire.
+            motif = "nomme"
         elif is_admin(u):
             motif = "admin"
         elif is_coordinator(u):
@@ -631,37 +694,6 @@ def post_role_holders(entity_id, role_id):
 
 
 # ─────────────────────────────────────────────
-# PAGE /share — tout le processus au même endroit
-# ─────────────────────────────────────────────
-
-@share_page_bp.route("/")
-def share_home():
-    """Console de partage : accès, titulaires et propositions sur un seul écran."""
-    if not session.get("user_id"):
-        return redirect(url_for("auth.login"))
-
-    user = current_user()
-    entites = Entity.accessible(user.id) if user else []
-    gouverne = can_manage_access(None, user)
-
-    # On arrive souvent depuis la fiche d'une entité de la carte : c'est celle-là
-    # qu'on veut voir, pas l'entité active de la session.
-    demandee = request.args.get("entity_id", type=int)
-    ids = {e.id for e in entites}
-    choisie = demandee if demandee in ids else Entity.get_active_id()
-
-    return render_template(
-        "share.html",
-        entities=[{"id": e.id, "name": e.name,
-                   "is_shared": bool(e.is_shared),
-                   "is_owner": e.owner_id in (None, user.id)} for e in entites],
-        active_entity_id=choisie,
-        can_manage=gouverne,
-        can_review=bool(user and can_review(None, user)),
-    )
-
-
-# ─────────────────────────────────────────────
 # MODIFICATIONS PROPOSÉES
 # ─────────────────────────────────────────────
 
@@ -733,6 +765,288 @@ def _en_json(cr, user, avec_resume=False):
             base = _diagram(cr.entity.optiqcarto_data)
         out["summary"] = _resume_changement(base, _diagram(cr.diagram))
     return out
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  LA CARTE : à qui on la confie, qui la soumet, qui la valide
+#
+#  Demandé le 2026-12-05 : « le coordinateur crée une entité, la partage à un
+#  champion ; le champion crée la carto, la soumet au coordinateur qui valide ;
+#  une fois validé la carto devient publique et ouverte au champion en
+#  question et au coordinateur ».
+#
+#  ⚠️ Ce n'est PAS le socle (`/activities/api/propositions/socle`), qui porte
+#  sur les FICHES et ne commence qu'une fois la carte validée.
+# ═══════════════════════════════════════════════════════════════════════════
+
+@carto_sharing_bp.route("/api/access/<int:entity_id>/comptes/<int:user_id>",
+                        methods=["POST"])
+def post_compte_nomme(entity_id, user_id):
+    """Confie la carto à un compte, ou la lui retire — par PAIRE.
+
+    ⚠️ Jamais « voici la liste entière » : deux personnes qui règlent l'accès
+    en même temps s'effaceraient l'une l'autre, et un compte oublié dans
+    l'envoi fermerait un accès que personne n'a décidé de fermer. C'est la
+    règle déjà tenue par la matrice des accès.
+
+    ⚠️⚠️ Et l'écran doit dire ce que cela CHANGE : confier une carto commune
+    à un compte nommé la RESTREINT (voir `can_read`). La réponse renvoie donc
+    `restreinte`, pour que l'écran l'annonce au lieu de le faire découvrir.
+    """
+    from Code.carto_access import entity_user_ids, set_acces_nomme
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    if not can_manage_access(entity, user):
+        return jsonify({"error": "Non autorisé"}), 403
+
+    cible = db.session.get(User, user_id)
+    if cible is None:
+        return jsonify({"error": "Compte introuvable"}), 404
+
+    corps = request.get_json(silent=True) or {}
+    ouvert = bool(corps.get("ouvert"))
+    set_acces_nomme(entity, user_id, ouvert)
+    db.session.commit()
+    nommes = entity_user_ids(entity.id)
+    return jsonify({"status": "ok", "ouvert": user_id in nommes,
+                    "n_nommes": len(nommes),
+                    "restreinte": bool(nommes)})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/etat")
+def get_carto_etat(entity_id):
+    """Où en est cette carte, et ce que CE compte peut en faire."""
+    from Code.carto_validation import etat as _etat_carte
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    return jsonify(_etat_carte(entity, user))
+
+
+@carto_sharing_bp.route("/api/carto/a_valider")
+def get_cartes_a_valider():
+    """Les cartes qui attendent une décision de ce compte.
+
+    Source unique du compteur et de la liste : le chiffre annoncé et ce qui
+    s'ouvre ne peuvent pas diverger.
+    """
+    from Code.carto_validation import a_valider, etat as _etat_carte
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    return jsonify({"cartes": [_etat_carte(e, user) for e in a_valider(user)]})
+
+
+def _carte_et_corps(entity_id):
+    user = _connecte()
+    if not user:
+        return None, None, None, (jsonify({"error": "Non connecté"}), 401)
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return None, None, None, (jsonify({"error": "Entité introuvable"}), 404)
+    return user, entity, (request.get_json(silent=True) or {}), None
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/confiables")
+def get_carto_confiables(entity_id):
+    """À qui cette carte peut être confiée.
+
+    ⚠️ Seuls ceux qui peuvent la DESSINER : confier à un compte sans
+    `propose_carto` ouvrirait l'accès sans le crayon, et le coordinateur
+    attendrait une carto que l'autre ne peut pas faire.
+    """
+    from Code.carto_validation import confiables, peut_confier
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    if not peut_confier(entity, user):
+        return jsonify({"error": _t('carte.err_pas_confieur'),
+                        "code": "pas_confieur"}), 403
+    return jsonify({"carto": entity.name, "entity_id": entity.id,
+                    "consigne": getattr(entity, "carto_consigne", None) or "",
+                    "comptes": confiables(entity, user)})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/confier", methods=["POST"])
+def post_carto_confier(entity_id):
+    """Le coordinateur confie la carte à des champions, avec son mot.
+
+    ⚠️⚠️ C'est LE geste qui manquait. Sans lui, le propriétaire d'une
+    entité neuve ne lisait que « Valider » éteint et « il faut une carte » :
+    autrement dit « dessine-la toi-même », quand c'est au champion de la
+    faire.
+    """
+    from Code.carto_validation import confier, peut_confier
+
+    user, entity, corps, refus = _carte_et_corps(entity_id)
+    if refus:
+        return refus
+    if not peut_confier(entity, user):
+        return jsonify({"error": _t('carte.err_pas_confieur'),
+                        "code": "pas_confieur"}), 403
+    ok, code = confier(entity, user, corps.get("user_ids"),
+                       corps.get("consigne"))
+    if not ok:
+        return jsonify({"error": _t('carte.err_' + code), "code": code}), 409
+    return jsonify({"status": "ok"})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/consigne")
+def get_carto_consigne(entity_id):
+    """La consigne que CE compte n'a pas encore lue, ou rien.
+
+    ⚠️ Rend 200 avec `consigne: null` plutôt qu'un 404 : « il n'y a rien à
+    lire » est une réponse, pas une erreur, et la fenêtre ne doit pas
+    journaliser un échec à chaque ouverture de la page Carte.
+    """
+    from Code.carto_validation import consigne_pour
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    return jsonify({"consigne": consigne_pour(entity, user)})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/consulter",
+                        methods=["POST"])
+def post_carto_consulter(entity_id):
+    """Ouvrir une carte qu'on vient de vous confier : on l'ACTIVE.
+
+    ⚠⚠ Et si elle a été confiée SANS un mot, on marque la ligne lue au
+    passage : la fenêtre de la consigne n'aurait rien à montrer, la ligne
+    resterait « pas lue » pour toujours, et le bandeau reviendrait à chaque
+    page. S'il y a un mot, en revanche, c'est « Compris » qui le marquera —
+    le faire ici ferait disparaître le message avant qu'on l'ait vu.
+    """
+    from Code.carto_validation import marquer_consigne_vue
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+
+    session["active_entity_id"] = entity.id
+    if not (getattr(entity, "carto_consigne", None) or "").strip():
+        marquer_consigne_vue(entity, user)
+    return jsonify({"status": "ok", "entity_id": entity.id})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/consigne/vue",
+                        methods=["POST"])
+def post_carto_consigne_vue(entity_id):
+    """« Compris » : la fenêtre ne se rouvre plus à ce compte.
+
+    ⚠️ La consigne reste lisible dans le BANDEAU : ce clic ferme la
+    fenêtre, il n'efface pas le mot du coordinateur.
+    """
+    from Code.carto_validation import marquer_consigne_vue
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    marquer_consigne_vue(entity, user)
+    return jsonify({"status": "ok"})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/validation/vue",
+                        methods=["POST"])
+def post_carto_validation_vue(entity_id):
+    """« Compris » sur l'annonce de validation : le bandeau ne revient plus.
+
+    ⚠️ C'est la SEULE façon d'éteindre ce bandeau : une carte validée n'en a
+    plus (`etat()` : `actif` est faux sur 'valide'), et c'est précisément pour
+    qu'on l'apprenne qu'il reste un pas de plus. Le marquer ailleurs — à
+    l'ouverture de la page, par exemple — le ferait disparaître avant qu'on
+    l'ait lu, puisque la section est repliée par défaut.
+    """
+    from Code.carto_validation import marquer_validation_vue
+
+    user = _connecte()
+    if not user:
+        return jsonify({"error": "Non connecté"}), 401
+    entity = db.session.get(Entity, entity_id)
+    # ⚠️ L'identifiant vient du navigateur : seule une carto que ce compte
+    # peut OUVRIR est acceptée.
+    if not entity or not can_read(entity, user):
+        return jsonify({"error": "Entité introuvable"}), 404
+    marquer_validation_vue(entity, user)
+    return jsonify({"status": "ok"})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/soumettre", methods=["POST"])
+def post_carto_soumettre(entity_id):
+    """Le champion déclare la carte finie et l'envoie à son coordinateur."""
+    from Code.carto_validation import soumettre
+
+    user, entity, corps, refus = _carte_et_corps(entity_id)
+    if refus:
+        return refus
+    # ⚠️ Celui qui DESSINE est celui qui soumet : `can_edit` est vrai pendant
+    # la création pour le champion à qui la carte a été confiée. Un compte qui
+    # ne peut pas l'écrire n'a rien à soumettre.
+    if not can_edit(entity, user):
+        return jsonify({"error": _t('carte.err_pas_vous'),
+                        "code": "pas_vous"}), 403
+    ok, code = soumettre(entity, user, corps.get("message"))
+    if not ok:
+        return jsonify({"error": _t('carte.err_' + code), "code": code}), 409
+    return jsonify({"status": "ok"})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/valider", methods=["POST"])
+def post_carto_valider(entity_id):
+    """Le coordinateur valide : la carto devient commune."""
+    from Code.carto_validation import peut_valider, valider
+
+    user, entity, corps, refus = _carte_et_corps(entity_id)
+    if refus:
+        return refus
+    if not peut_valider(entity, user):
+        return jsonify({"error": _t('carte.err_pas_valideur'),
+                        "code": "pas_valideur"}), 403
+    ok, code = valider(entity, user, corps.get("retour"))
+    if not ok:
+        return jsonify({"error": _t('carte.err_' + code), "code": code}), 409
+    return jsonify({"status": "ok"})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/renvoyer", methods=["POST"])
+def post_carto_renvoyer(entity_id):
+    """Le coordinateur rend la main, avec son mot."""
+    from Code.carto_validation import peut_valider, renvoyer
+
+    user, entity, corps, refus = _carte_et_corps(entity_id)
+    if refus:
+        return refus
+    if not peut_valider(entity, user):
+        return jsonify({"error": _t('carte.err_pas_valideur'),
+                        "code": "pas_valideur"}), 403
+    ok, code = renvoyer(entity, user, corps.get("retour"))
+    if not ok:
+        return jsonify({"error": _t('carte.err_' + code), "code": code}), 409
+    return jsonify({"status": "ok"})
 
 
 @carto_sharing_bp.route("/api/changes")

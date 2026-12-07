@@ -87,7 +87,8 @@
       const n = compte(c);
       // Le chiffre seul ne dit pas ce qu'il compte : l'info-bulle le dit, et
       // rappelle ce que fait le clic.
-      const quoi = P(sec === 'statut' ? 'n_statuts' : 'n_roles', n);
+      const quoi = P(sec === 'statut' ? 'n_statuts'
+                     : sec === 'personne' ? 'n_personnes' : 'n_roles', n);
       return `<td>
       <button type="button" class="cacc-col" data-carto="${c.id}" data-sec="${sec}"
               title="${esc(quoi + ' · ' + L('tout_carto'))}">${esc(String(n))}</button>
@@ -98,6 +99,15 @@
         <span class="cacc-bande-t"><i class="fa-solid ${icone}"></i>${esc(titre)}</span>
       </th>${cols}
     </tr>`;
+  }
+
+  /* ⚠️⚠️ LA RÈGLE DE PRIORITÉ, dite LÀ où on coche. Elle existe dans
+     `can_read` depuis le début — un compte nommé passe AVANT le palier et
+     les rôles — mais aucun écran ne la disait, et on ne devine pas qu'une
+     case en haut l'emporte sur une case en bas. */
+  function regle() {
+    return `<tr class="cacc-regle"><td colspan="${D.cartos.length + 1}">
+      <i class="fa-solid fa-circle-info"></i>${esc(L('pers_regle'))}</td></tr>`;
   }
 
   function lignes(sec, liste, titreLigne) {
@@ -112,7 +122,8 @@
                  <span>${esc(l.nom)}</span><i class="fa-solid fa-lock"></i>
                </span>`
             : `<button type="button" class="cacc-lig" data-cle="${esc(String(l.id))}" data-sec="${sec}"
-                       title="${esc(titreLigne)}"><span>${esc(l.nom)}</span></button>`}
+                       title="${esc(titreLigne)}"><span>${esc(l.nom)}</span>${
+                 l.sous ? `<small>${esc(l.sous)}</small>` : ''}</button>`}
         </th>
         ${D.cartos.map(c => `<td>
           <label><input type="checkbox" class="cacc-case" data-sec="${sec}"
@@ -140,7 +151,11 @@
     ];
     return `
       <section class="cacc-ouvre">
-        <p class="cacc-ouvre-h">${esc(L('ouvre_titre'))}</p>
+        <div class="cacc-ouvre-t">
+          <p class="cacc-ouvre-h">${esc(L('ouvre_titre'))}</p>
+          <a class="cacc-ouvre-a" href="/comptes/#acc-bloc-droits">
+            <i class="fa-solid fa-sliders"></i>${esc(L('ouvre_regler'))}</a>
+        </div>
         <ul class="cacc-ouvre-l">
           ${paliers.map(([cle, ic, nom, quoi]) => `
             <li class="cacc-o cacc-o--${cle}">
@@ -148,8 +163,6 @@
               <div><b>${esc(nom)}</b><span>${esc(quoi)}</span></div>
             </li>`).join('')}
         </ul>
-        <a class="cacc-ouvre-a" href="/comptes/#acc-bloc-droits">
-          <i class="fa-solid fa-sliders"></i>${esc(L('ouvre_regler'))}</a>
       </section>`;
   }
 
@@ -165,6 +178,11 @@
       .map(r => ({ id: r.id, nom: r.nom, cartos: r.cartos }));
     const statuts = (D.statuts || [])
       .map(s => ({ id: s.cle, nom: s.nom, cartos: s.cartos, verrou: !!s.verrou }));
+    // ⚠️ Le filtre porte sur le NOM et sur l'adresse : deux « Martin » ne se
+    // distinguent que par la seconde.
+    const personnes = (D.personnes || []).filter(p => !q
+      || (p.nom || '').toLowerCase().includes(q)
+      || (p.sous || '').toLowerCase().includes(q));
 
     // Les statuts d'abord : quatre lignes fixes, donc toujours visibles ;
     // les rôles sont une liste longue, elle prend la suite et défile.
@@ -172,6 +190,12 @@
       ${ceQueCaOuvre()}
       <table class="cacc-table">
         ${enTete()}
+        <tbody class="cacc-grp cacc-grp--personnes">
+          ${bande('personne', L('sec_personnes'), 'fa-user-check',
+                  (c) => (D.personnes || []).filter(p => ouvert(p, c.id)).length)}
+          ${regle()}
+          ${lignes('personne', personnes, L('tout_personne'))}
+        </tbody>
         <tbody class="cacc-grp cacc-grp--statuts">
           ${bande('statut', L('sec_statuts'), 'fa-shield-halved',
                   (c) => statuts.filter(s => ouvert(s, c.id)).length)}
@@ -197,6 +221,11 @@
       const tous = st.every(s => ouvert(s, eid));
       return { cases_statut: st.map(s => ({ statut: s.cle, entity_id: eid, on: !tous })) };
     }
+    if (sec === 'personne') {
+      const ps = D.personnes || [];
+      const tous = ps.length && ps.every(p => ouvert(p, eid));
+      return { cases_personne: ps.map(p => ({ user_id: p.id, entity_id: eid, on: !tous })) };
+    }
     const tous = D.roles.every(r => ouvert(r, eid));
     return { cases: D.roles.map(r => ({ role_id: r.id, entity_id: eid, on: !tous })) };
   }
@@ -208,6 +237,13 @@
       const tous = D.cartos.every(c => ouvert(s, c.id));
       return { cases_statut: D.cartos.map(c => ({ statut: cle, entity_id: c.id, on: !tous })) };
     }
+    if (sec === 'personne') {
+      const uid = Number(cle);
+      const p = (D.personnes || []).find(x => x.id === uid);
+      if (!p) return {};
+      const tous = D.cartos.every(c => ouvert(p, c.id));
+      return { cases_personne: D.cartos.map(c => ({ user_id: uid, entity_id: c.id, on: !tous })) };
+    }
     const rid = Number(cle);
     const role = D.roles.find(r => r.id === rid);
     if (!role) return {};
@@ -216,7 +252,8 @@
   }
 
   async function envoyer(cases) {
-    const combien = (cases.cases || []).length + (cases.cases_statut || []).length;
+    const combien = (cases.cases || []).length + (cases.cases_statut || []).length
+                  + (cases.cases_personne || []).length;
     if (occupe || !combien) return;
     occupe = true;
     $('#cacc-corps').classList.add('est-occupe');
@@ -276,8 +313,11 @@
       const el = e.target;
       if (!el.classList.contains('cacc-case')) return;
       const eid = Number(el.dataset.carto);
-      envoyer(el.dataset.sec === 'statut'
+      const sec = el.dataset.sec;
+      envoyer(sec === 'statut'
         ? { cases_statut: [{ statut: el.dataset.cle, entity_id: eid, on: el.checked }] }
+        : sec === 'personne'
+        ? { cases_personne: [{ user_id: Number(el.dataset.cle), entity_id: eid, on: el.checked }] }
         : { cases: [{ role_id: Number(el.dataset.cle), entity_id: eid, on: el.checked }] });
     });
     const q = $('#cacc-q');

@@ -190,11 +190,40 @@ class TestGestionRhEcritureReservee:
         rv = _client(app, decor["usr"], decor["entity_id"]).get("/gestion_rh/roles")
         assert rv.status_code == 200
 
-    def test_le_coordinateur_supprime_toujours(self, app, decor):
+    def test_le_coordinateur_RENOMME_toujours(self, app, decor):
+        """⚠ Le RENOMMAGE, pas la suppression — et le geste a changé le
+        2026-12-07 pour une raison qui vaut d'être lue.
+
+        Le sujet de ce cas est que le `before_request` du blueprint n'enferme
+        pas ceux qui doivent passer. Il l'illustrait avec la SUPPRESSION d'un
+        rôle — qui se trouve être le seul geste RH réservé à
+        l'administrateur depuis le 03/11, parce qu'un rôle est commun à
+        l'entreprise et que l'effacer emporte ses titulaires et ses liens dans
+        TOUTES les cartos. La route RH, elle, n'appliquait pas cette règle :
+        le cas figeait donc une omission, pas une décision.
+
+        Le renommage, lui, est explicitement laissé à qui le pouvait —
+        « c'est réversible, ceci ne l'est pas ». Même sujet, même porte,
+        geste qui ne contredit aucune décision.
+        """
+        rv = _client(app, decor["coo"], decor["entity_id"]).post(
+            "/gestion_rh/role",
+            data={"id": str(decor["role_id"]), "name": "Renomme par le coo"})
+        assert rv.status_code == 200, rv.get_data(as_text=True)
+        assert _etat_victime(app, decor)["nom_role"] == "Renomme par le coo"
+
+    def test_mais_il_ne_SUPPRIME_pas_un_role(self, app, decor):
+        """⚠⚠ Et ce n'est PAS le `before_request` qui l'arrête — il vient
+        de le franchir au cas précédent. C'est la garde de la route, posée le
+        2026-12-07 : deux portes supprimaient un rôle (`/roles/<id>` et
+        `/gestion_rh/delete_role/<id>`) et une seule exigeait
+        l'administrateur. Deux portes pour un même geste finissent toujours
+        par donner deux comportements."""
         rv = _client(app, decor["coo"], decor["entity_id"]).post(
             "/gestion_rh/delete_role/%d" % decor["jetable_id"])
-        assert rv.status_code == 200 and rv.get_json()["success"] is True
-        assert _etat_victime(app, decor)["jetable"] is False
+        assert rv.status_code == 403, rv.get_data(as_text=True)
+        assert rv.get_json()["error"] == "admin_only"
+        assert _etat_victime(app, decor)["jetable"] is True
 
     def test_le_coordinateur_regle_toujours_les_heures(self, app, decor):
         rv = _client(app, decor["coo"], decor["entity_id"]).post(

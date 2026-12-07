@@ -60,6 +60,11 @@ MAX_OCTETS = 5 * 1024 * 1024
 MAX_LIGNES = 2000
 MAX_FICHIERS = 8
 EXTENSIONS = (".xlsx", ".xlsm", ".csv")
+# Les libellés DISTINCTS de la colonne « Skills / Knowledge » envoyés à l'IA en
+# un appel. Mesuré sur le fichier du pilote : 210 distincts pour 315
+# occurrences — c'est l'ordre de grandeur réel, et au-delà on s'arrête plutôt
+# que de faire une réponse que personne ne relira.
+MAX_COMPETENCES = 400
 # Même règle que la création d'un compte à la main (gestion_compte).
 MDP_MIN = 6
 # L'ordre d'écriture d'un import multiple : les rôles avant les comptes qui
@@ -122,8 +127,12 @@ TYPES = {
              "syn": ["tache", "tâche", "task", "etape", "étape", "step", "operation",
                      "opération"]},
             {"cle": "description", "requis": False, "aide": "description ou commentaire de la tâche",
+             # ⚠️ « MISC » est la dernière colonne des tableaux du pilote : elle
+             # n'était reconnue par rien, donc sa ligne de commentaire ne
+             # rejoignait pas la description de la tâche.
              "syn": ["description", "commentaire", "comment", "commentary", "detail", "détail",
-                     "note", "notes"]},
+                     "note", "notes", "misc", "divers", "remarque", "remarques", "remarks",
+                     "observation", "observations"]},
             {"cle": "outils", "requis": False, "aide": "outils utilisés, séparés par des virgules",
              "syn": ["outil", "outils", "tool", "tools", "logiciel", "logiciels", "software",
                      "equipement", "équipement", "equipment"]},
@@ -906,7 +915,33 @@ def _verifier_taches(lignes, cibles, choix):
             vues.add(nom)
     return {"groupes": groupes, "lignes": [l for g in groupes for l in g["lignes"]],
             "activites": sorted((v["nom"] for v in acts.values()), key=lambda s: s.lower()),
+            "apporte": _apporte(lignes),
             "activites_vides": _activites_sans_taches(acts)}
+
+
+def _apporte(lignes):
+    """Ce qu'une feuille de TÂCHES amène EN PLUS des tâches.
+
+    ⚠️⚠️ Le rail de gauche liste les FEUILLES, pas les natures de données :
+    un fichier à une seule feuille de tâches n'affiche donc qu'une carte, et
+    on a lu « l'import ne récupère que les tâches » — alors qu'il en tire
+    aussi les garants, les rôles de tâche, les outils et les compétences,
+    qui sont des COLONNES de cette feuille. Ce n'était pas un défaut de
+    lecture, c'était un écran qui ne disait pas ce qu'il allait écrire.
+    ⚠️ On compte des valeurs DISTINCTES : « 185 outils » pour 185 lignes qui
+    citent trois outils ne dirait rien de ce qui sera créé.
+    ⚠️ Le découpage est celui de l'import (`_liste`) : deux découpages
+    finiraient par annoncer autre chose que ce qui est écrit.
+    """
+    seuls, multi = {}, {}
+    for cle in ("activite", "garant", "realisateur", "approbateur"):
+        seuls[cle] = {_norm(l.get(cle)) for l in lignes if (l.get(cle) or "").strip()}
+    for cle in ("outils", "competences"):
+        multi[cle] = {_norm(x) for l in lignes for x in _liste(l.get(cle))}
+    roles = seuls["garant"] | seuls["realisateur"] | seuls["approbateur"]
+    return {"activites": len(seuls["activite"]), "garants": len(seuls["garant"]),
+            "roles": len(roles), "outils": len(multi["outils"]),
+            "competences": len(multi["competences"])}
 
 
 def _activites_sans_taches(acts):
@@ -1031,15 +1066,47 @@ def _liste(v):
     return [x.strip() for x in re.split(r"[,;\n]", v or "") if x.strip()]
 
 
-def _importer_taches(lignes, cibles, choix):
+def _natures(brut):
+    """Le classement des compétences venu du navigateur, nettoyé : `{clé:
+    'savoir' | 'savoir_faire'}`.
+
+    ⚠️ C'est l'utilisateur qui a validé ce classement dans le compte rendu : on
+    lui fait confiance sur le CHOIX, jamais sur la FORME. Une nature qu'on ne
+    connaît pas est écartée, et la compétence redevient alors une `Competency`
+    — exactement ce qui se passe sans clé IA.
+
+    ⚠️ La clé se calcule par `cle_competence`, du côté qui écrit : deux
+    normalisations finiraient par ne plus se reconnaître.
+    """
+    from Code.routes.import_full import cle_competence
+    if not isinstance(brut, dict):
+        return {}
+    out = {}
+    for libelle, nature in brut.items():
+        if nature not in ("savoir", "savoir_faire"):
+            continue
+        cle = cle_competence(str(libelle)[:300])
+        if cle:
+            out[cle] = nature
+        if len(out) >= MAX_COMPETENCES:
+            break
+    return out
+
+
+def _importer_taches(lignes, cibles, choix, natures=None):
     """Chaque groupe rattaché passe par le pipeline d'import de l'application
     (`injecter_groupes`), carto par carto : mêmes get-or-create d'outils et de
-    rôles, mêmes liens garant / réalisateur / approbateur, même déduplication."""
+    rôles, mêmes liens garant / réalisateur / approbateur, même déduplication.
+
+    `natures` range la colonne « Skills / Knowledge » en savoirs et
+    savoir-faire — ce que l'utilisateur a retenu du classement de l'IA. Ce
+    qu'il n'a pas retenu reste une compétence."""
     from Code.routes.import_full import injecter_groupes
     verif = _verifier_taches(lignes, cibles, choix)
     acts = _activites(cibles)
     stats = {"tasks_created": 0, "tools_created": 0, "roles_created": 0,
-             "competencies_created": 0, "activities_updated": 0}
+             "competencies_created": 0, "savoirs_created": 0,
+             "savoir_faires_created": 0, "activities_updated": 0}
     ajouts = {e.id: [] for e in cibles}
     for g in verif["groupes"]:
         if not g["choix"]:
@@ -1052,7 +1119,7 @@ def _importer_taches(lignes, cibles, choix):
             continue
         for eid, a in acts[_norm(g["choix"])]["cartos"].items():
             s = injecter_groupes([{"activity_id": a.id, "guarantor": g["garant"],
-                                   "tasks": taches}], eid)
+                                   "tasks": taches}], eid, natures)
             for k in stats:
                 stats[k] += s.get(k, 0)
             ajouts.setdefault(eid, []).extend(
@@ -1320,6 +1387,63 @@ def rapprocher():
     return jsonify({"propositions": propositions}), 200
 
 
+@import_hub_bp.route("/classer", methods=["POST"])
+def classer():
+    """L'IA dit, pour chaque libellé de la colonne « Skills / Knowledge », s'il
+    est un SAVOIR (une connaissance) ou un SAVOIR-FAIRE (une pratique). Rien
+    n'est appliqué : l'écran en fait un compte rendu, l'utilisateur garde ce
+    qu'il veut.
+
+    ⚠️ Cette route ne lit ni n'écrit la base : elle classe des libellés. C'est
+    pour cela qu'elle ne demande aucune carto — contrairement à `rapprocher`,
+    qui a besoin des activités des cartos visées.
+
+    ⚠️ Les libellés partent TELS QUELS et reviennent tels quels : ils seront
+    ENREGISTRÉS (`Savoir.description`), et ce modèle n'a aucune colonne par
+    langue pour rattraper une traduction. Le prompt le dit en toutes lettres.
+    """
+    from Code.prompts import get_prompt
+    moi = _moi()
+    if not _peut(moi, "taches"):
+        return jsonify({"error": t("imph.err_droits")}), 403
+    p = request.get_json(silent=True) or {}
+    vus, libelles = set(), []
+    for c in (p.get("competences") or [])[:MAX_COMPETENCES * 2]:
+        c = str(c)[:300].strip()
+        if c and c.lower() not in vus:
+            vus.add(c.lower())
+            libelles.append(c)
+        if len(libelles) >= MAX_COMPETENCES:
+            break
+    if not libelles:
+        return jsonify({"propositions": {}}), 200
+    systeme = get_prompt("import.classer.%s" % _lang())
+    # La justification s'affiche telle quelle dans le compte rendu : elle doit
+    # être écrite dans la langue de celui qui le lit.
+    brut = _appeler_ia(systeme, {
+        "libelles": libelles,
+        "langue_des_remarques": "français" if _lang() == "fr" else "English",
+    }) if systeme else None
+    if brut is None:
+        return jsonify({"error": t("imph.err_ia")}), 503
+    attendus = {c.lower(): c for c in libelles}
+    propositions = {}
+    for r in (brut.get("classement") or []):
+        if not isinstance(r, dict):
+            continue
+        nature = r.get("nature")
+        libelle = attendus.get(str(r.get("libelle") or "").strip().lower())
+        if libelle is None or nature not in ("savoir", "savoir_faire"):
+            continue
+        conf = r.get("confiance")
+        propositions[libelle] = {
+            "nature": nature,
+            "confiance": conf if conf in ("high", "medium", "low") else "medium",
+            "raison": str(r.get("raison") or "")[:200],
+        }
+    return jsonify({"propositions": propositions}), 200
+
+
 @import_hub_bp.route("/importer", methods=["POST"])
 def importer():
     """Écrit ce que l'utilisateur a gardé, en UNE transaction : un import
@@ -1347,7 +1471,8 @@ def importer():
         for x in sorted(parts, key=lambda x: ORDRE.index(x["type"])):
             lignes = _lignes(x["type"], x.get("lignes"))
             if x["type"] == "taches":
-                res = _importer_taches(lignes, cibles, x.get("choix") or {})
+                res = _importer_taches(lignes, cibles, x.get("choix") or {},
+                                       _natures(x.get("natures")))
             elif x["type"] == "users":
                 res = _importer_users(lignes, moi, cibles, options)
             else:
