@@ -975,5 +975,67 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-01T03:21:20"
+  },
+  {
+    "patch_uid": "2026-12-05-outils-retirer-fichier-null",
+    "title": "Outils : retirer le fichier joint depuis la page ne faisait rien",
+    "node_ids": [
+      "tests/test_190_outils_page_executee.py::TestGestionOutilsEdition::test_retirer_le_fichier_puis_enregistrer_le_detache",
+      "tests/test_190_outils_page_executee.py::TestGestionOutilsContratFichier::test_null_ou_vide_detache_le_fichier[None]"
+    ],
+    "page_slug": "outils_page_executee",
+    "failure_reason": "Après « retirer le fichier » puis Enregistrer dans la modale de la page Outils, le fichier restait en base (assert \"/static/docs/notice_perceuse.pdf\" is None), alors que la page affichait « mis à jour ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "gestion_outils.js envoie {\"file_path\": null} pour retirer le fichier ; update_tool() testait `payload.get(\"file_path\") is not None` et ignorait donc la demande. Seule la fiche tâche (tasks.js), qui envoie \"\", pouvait détacher un fichier.",
+    "fix_description": "update_tool() décide sur la PRÉSENCE de la clé : `\"file_path\" in payload` → valeur nulle ou vide = détachement ; clé absente = inchangé.",
+    "files_changed": [
+      "Code/routes/gestion_outils.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-05T03:39:51"
+  },
+  {
+    "patch_uid": "2026-12-05-outils-option-double-echappee",
+    "title": "Outils : nom double-échappé dans la liste des remplaçants",
+    "node_ids": [
+      "tests/test_190_outils_page_executee.py::TestGestionOutilsGestion::test_le_nom_cree_dans_la_modale_n_est_pas_double_echappe"
+    ],
+    "page_slug": "outils_page_executee",
+    "failure_reason": "Un outil créé depuis la modale de gestion sous le nom « R&D <T190> » apparaissait comme « R&amp;D &lt;T190&gt; » dans la liste « Remplacer par ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "createToolInModal() faisait opt.textContent = escapeHTML(name) : textContent n'interprète pas le HTML, l'échappement s'affichait donc tel quel.",
+    "fix_description": "opt.textContent = name — textContent est déjà sûr contre l'injection.",
+    "files_changed": [
+      "static/js/gestion_outils.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-05T03:39:56"
+  },
+  {
+    "patch_uid": "2026-12-07-editeur-noms-injectes-en-html",
+    "title": "Éditeur carto : noms de calques, bandes, activités, flèches et fichiers injectés en HTML brut",
+    "node_ids": [
+      "tests/test_195_editeur_minicarte_calques_export.py::TestCalquesListe::test_un_nom_de_calque_s_affiche_en_texte_et_n_execute_rien",
+      "tests/test_195_editeur_minicarte_calques_export.py::TestReportDuMaster::test_enregistrer_le_master_propose_le_report_aux_calques",
+      "tests/test_195_editeur_minicarte_calques_export.py::TestModaleCreationPlurielle::test_le_nom_d_une_bande_s_affiche_en_texte",
+      "tests/test_195_editeur_minicarte_calques_export.py::TestNomsAffichesEnTexte::test_libelles_de_forme_de_bande_et_de_fleche",
+      "tests/test_195_editeur_minicarte_calques_export.py::TestNomsAffichesEnTexte::test_fleche_sans_libelle_nommee_par_ses_bouts",
+      "tests/test_195_editeur_minicarte_calques_export.py::TestNomsAffichesEnTexte::test_groupe_deplie_et_ses_membres",
+      "tests/test_195_editeur_minicarte_calques_export.py::TestNomsAffichesEnTexte::test_une_couleur_ne_sort_pas_de_son_attribut",
+      "tests/test_195_editeur_minicarte_calques_export.py::TestNomsAffichesEnTexte::test_un_nom_de_fichier_dans_la_fenetre_d_ouverture"
+    ],
+    "page_slug": "editeur_minicarte_calques_export",
+    "failure_reason": "Un calque nommé '<img src=x onerror=…>' exécutait son script dans la liste des calques et dans la fenêtre de report du Master ; même chose pour un libellé de bande dans la modale de création plurielle, pour les libellés d'activité, de bande, de flèche et de groupe dans la liste latérale (renderCanvasMap), et pour un nom de carto dans la fenêtre d'ouverture.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Neuf gabarits d'editor.js interpolaient des valeurs saisies (cal.name, c.name, band.label, s.label, grp.label, libellé de flèche, nom de fichier, couleurs) dans innerHTML sans échappement. La carto et ses calques sont partagés par l'entité : le balisage écrit par un collègue (ou lu dans un Visio importé) s'exécutait chez quiconque ouvrait l'éditeur.",
+    "fix_description": "Passage par _esc() (déjà présent dans editor.js) de chaque valeur interpolée : renderCalqueListUI, _offerMasterPropagation, _openBulkModal (texte ET attribut title), renderCanvasMap (groupes, membres, bandes, formes, flèches, et les couleurs des pastilles), openLoadDialog. 8 cliquets vérifiés : ils tombent tous sans le correctif.",
+    "files_changed": [
+      "static/optiqcarto/editor.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-07T03:15:40"
   }
 ]

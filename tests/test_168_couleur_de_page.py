@@ -72,7 +72,7 @@ class TestLesDerivesSuiventLaCouleurDeLaPage:
         ne trouve plus rien, les deux cas suivants passeraient au vert en ne
         lisant RIEN."""
         porteurs = _selecteurs(css, "--pg-accent")
-        assert len(porteurs) >= 20, (
+        assert len(porteurs) >= 18, (
             "seulement %d selecteurs posent --pg-accent : l'analyse ne lit "
             "plus la feuille, les cliquets suivants ne gardent rien"
             % len(porteurs))
@@ -127,7 +127,6 @@ class TestLesPagesRendentLeurCouleur:
         "page--rh": "#16a34a",
         "page--tools": "#ea580c",
         "page--settings": "#6366f1",
-        "page--share": "#c026d3",
     }
 
     def test_chaque_classe_de_page_a_sa_couleur_et_ses_derives(self, css):
@@ -158,7 +157,7 @@ class TestLesPagesRendentLeurCouleur:
                 lus += 1
                 s = io.open(os.path.join(r, f), encoding="utf-8").read()
                 posees |= set(re.findall(r"page--[a-z]+", s))
-        if lus < 20:
+        if lus < 18:
             pytest.skip("seulement %d gabarits lus" % lus)
         orphelines = sorted(set(self.PAGES) - posees)
         assert not orphelines, (

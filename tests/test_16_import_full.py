@@ -9,6 +9,11 @@ import json
 import pytest
 import openpyxl
 
+# ⚠️ La valeur canonique d'un statut de rôle de tâche vit à UN endroit —
+# celle que l'écran pose dans `tasks_partial.html`. L'épingler en dur ici
+# ferait un quatrième dialecte, dans les tests cette fois.
+from Code.translations import STATUTS_TACHE
+
 pytestmark = pytest.mark.import_full
 
 
@@ -560,8 +565,16 @@ class TestImportFullInjectEdgeCases:
         data = json.loads(r.data)
         assert "entit" in data["error"].lower()
 
-    def test_inject_with_doer_links_role_as_executant(self, auth_client, ids, app):
-        """Tâche avec doer → entrée dans task_roles avec status='executant'."""
+    def test_inject_with_doer_links_role_as_realisateur(self, auth_client, ids, app):
+        """Tâche avec doer → `task_roles.status` = « Réalisateur ».
+
+        ⚠️⚠️ Ce cas affirmait `status == 'executant'`, c'est-à-dire le DÉFAUT :
+        ce dialecte n'était reconnu par AUCUNE table, et le badge d'un
+        réalisateur importé s'affichait brut (« executant ») et sans couleur,
+        dans les deux langues. C'est le « on ne récupère pas les doer » du
+        pilote — la ligne était bien en base, c'est son statut qui ne se lisait
+        pas. Réécrit sur la valeur canonique, celle que l'écran pose.
+        """
         r = auth_client.post(
             "/api/import-full/inject",
             data=json.dumps({
@@ -592,7 +605,7 @@ class TestImportFullInjectEdgeCases:
                 task_roles.select().where(
                     task_roles.c.task_id == task.id,
                     task_roles.c.role_id == role.id,
-                    task_roles.c.status == "executant",
+                    task_roles.c.status == STATUTS_TACHE["doer"],
                 )
             ).first()
             assert tr is not None
@@ -602,7 +615,13 @@ class TestImportFullInjectEdgeCases:
             db.session.commit()
 
     def test_inject_with_approver_links_role_as_approbateur(self, auth_client, ids, app):
-        """Tâche avec approver → entrée dans task_roles avec status='approbateur'."""
+        """Tâche avec approver → `task_roles.status` = « Approbateur ».
+
+        ⚠️ Ce cas affirmait la forme MINUSCULE écrite par l'import : elle se
+        lisait par chance (`_statut_normalise` abaisse la casse), mais c'était
+        un dialecte de plus. La casse compte dans l'autre sens —
+        `activity_roles.status` l'avait déjà payé avec « garant ».
+        """
         r = auth_client.post(
             "/api/import-full/inject",
             data=json.dumps({
@@ -632,7 +651,7 @@ class TestImportFullInjectEdgeCases:
                 task_roles.select().where(
                     task_roles.c.task_id == task.id,
                     task_roles.c.role_id == role.id,
-                    task_roles.c.status == "approbateur",
+                    task_roles.c.status == STATUTS_TACHE["approver"],
                 )
             ).first()
             assert tr is not None
@@ -642,7 +661,7 @@ class TestImportFullInjectEdgeCases:
             db.session.commit()
 
     def test_inject_doer_and_approver_create_two_task_roles(self, auth_client, ids, app):
-        """Tâche avec doer ET approver → 2 entrées dans task_roles, statuts 'executant' et 'approbateur'."""
+        """Tâche avec doer ET approver → 2 entrées, les deux valeurs canoniques."""
         r = auth_client.post(
             "/api/import-full/inject",
             data=json.dumps({
@@ -672,8 +691,8 @@ class TestImportFullInjectEdgeCases:
             ).fetchall()
             assert len(trs) == 2
             statuses = {tr.status for tr in trs}
-            assert "executant" in statuses
-            assert "approbateur" in statuses
+            assert statuses == {STATUTS_TACHE["doer"], STATUTS_TACHE["approver"]}, (
+                "l'import écrit son propre dialecte : %r" % sorted(statuses))
             db.session.execute(task_roles.delete().where(task_roles.c.task_id == task.id))
             db.session.delete(task)
             db.session.commit()

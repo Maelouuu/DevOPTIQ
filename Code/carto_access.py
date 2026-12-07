@@ -23,7 +23,8 @@ from sqlalchemy import or_
 
 from Code.extensions import db
 from Code.models.models import (
-    Entity, EntityRoleAccess, EntityStatusAccess, Role, UserRole,
+    Entity, EntityRoleAccess, EntityStatusAccess, EntityUserAccess, Role,
+    UserRole,
 )
 from Code.permissions import (PALIERS, can_edit_carto, can_propose_carto,
                               can_review_carto, current_user, famille_statut,
@@ -52,6 +53,46 @@ def entity_role_ids(entity_id):
     """Rôles explicitement autorisés sur cette carto (vide = ouverte à tous)."""
     lignes = EntityRoleAccess.query.filter_by(entity_id=entity_id).all()
     return {a.role_id for a in lignes}
+
+
+def entity_user_ids(entity_id):
+    """Comptes à qui CETTE carto a été confiée NOMMÉMENT.
+
+    ⚠️⚠️ Une ligne ici RESTREINT la carto. Sans elle, « commune sans aucun
+    rôle coché » veut dire « ouverte à tous » (voir `can_read`) : confier une
+    carte à un champion nommé et la voir s'ouvrir à toute l'entreprise serait
+    l'exact contraire de ce qu'on demande.
+    """
+    if not entity_id:
+        return set()
+    return {a.user_id for a in
+            EntityUserAccess.query.filter_by(entity_id=entity_id).all()}
+
+
+def set_acces_nomme(entity, user_id, ouvert):
+    """Ouvre ou ferme une carto à UN compte. Ne commit pas. Rend True si
+    quelque chose a changé.
+
+    ⚠️ Par PAIRE (carto, compte), jamais « voici la liste entière » : deux
+    personnes qui règlent l'accès en même temps s'effaceraient l'une l'autre,
+    et un compte oublié dans l'envoi fermerait un accès que personne n'a
+    décidé de fermer. C'est la règle déjà tenue par la matrice des accès.
+    """
+    from Code.models.models import User
+    if entity is None or not user_id:
+        return False
+    if db.session.get(User, int(user_id)) is None:
+        return False
+    ligne = EntityUserAccess.query.filter_by(entity_id=entity.id,
+                                             user_id=int(user_id)).first()
+    if ouvert and ligne is None:
+        db.session.add(EntityUserAccess(entity_id=entity.id,
+                                        user_id=int(user_id)))
+        return True
+    if not ouvert and ligne is not None:
+        db.session.delete(ligne)
+        return True
+    return False
 
 
 def entity_statuts(entity):
@@ -98,6 +139,26 @@ def can_read(entity, user=None):
         return False
     if entity.owner_id in (None, user.id):
         return True
+    # ⚠️ L'accès NOMMÉ ouvre la carto qu'elle soit commune ou NON — et c'est
+    # tout son intérêt : pendant la création elle n'est pas encore commune,
+    # et c'est pourtant là qu'un champion doit pouvoir la dessiner.
+    nommes = entity_user_ids(entity.id)
+    if user.id in nommes:
+        return True
+    # ⚠️⚠️ Une carte SOUMISE s'ouvre à qui doit la trancher. Sans cela,
+    # l'administrateur — filet du cas où le propriétaire a quitté
+    # l'entreprise — ne pouvait même pas la REGARDER : une carto privée est
+    # refusée à qui n'en est pas propriétaire, administrateur compris. Le
+    # filet de `peut_valider` ne servait donc à rien, et c'est un cliquet qui
+    # l'a montré.
+    # ⚠️ Le coût est une lecture d'attribut : `en_examen` rend faux tout de
+    # suite pour les 99 % de cartos qui ne sont pas à l'examen, et
+    # `peut_valider` ne tourne que pour les autres.
+    from Code.carto_validation import en_examen as _en_examen
+    if _en_examen(entity):
+        from Code.carto_validation import peut_valider as _peut_valider
+        if _peut_valider(entity, user):
+            return True
     if not entity.is_shared:
         return False
     # Le palier du compte ouvre la carto quand il y est autorisé — par défaut
@@ -106,7 +167,10 @@ def can_read(entity, user=None):
     if famille_statut(user.status) in entity_statuts(entity):
         return True
     autorises = entity_role_ids(entity.id)
-    if not autorises:
+    # ⚠️⚠️ « Aucun rôle coché = ouverte à tous » ne vaut que s'il n'y a AUCUNE
+    # restriction. Un compte nommé EN EST une : sans cette condition, confier
+    # une carto à un champion l'ouvrirait du même coup à toute l'entreprise.
+    if not autorises and not nommes:
         return True          # commune sans restriction = tous les comptes
     return bool(autorises & user_role_ids(user.id))
 
@@ -120,10 +184,17 @@ def readable_entities(user=None):
     user = user if user is not None else current_user()
     if user is None:
         return []
+    # ⚠️ Les cartos CONFIÉES entrent dans les candidates : pendant la
+    # création elles ne sont ni à lui ni communes, et sans cette ligne le
+    # champion à qui l'on vient de confier une carte ne la verrait nulle part
+    # — ni dans la liste, ni dans le sélecteur de la nav.
+    confiees = {a.entity_id for a in
+                EntityUserAccess.query.filter_by(user_id=user.id).all()}
     candidates = (Entity.query
                   .filter(or_(Entity.owner_id == user.id,
                               Entity.owner_id.is_(None),
-                              Entity.is_shared.is_(True)))
+                              Entity.is_shared.is_(True),
+                              Entity.id.in_(list(confiees) or [-1])))
                   .order_by(Entity.name)
                   .all())
     return [e for e in candidates if can_read(e, user)]
@@ -151,8 +222,24 @@ def can_edit(entity, user=None):
     user = user if user is not None else current_user()
     if user is None:
         return False
+    from Code.carto_validation import en_creation, en_examen
+    # ⚠️⚠️ Pendant l'EXAMEN de la carte, PERSONNE n'écrit — pas même son
+    # propriétaire. Ce qui est soumis est ce qui est examiné : laisser le
+    # dessin bouger sous les yeux de qui le regarde, c'est lui faire valider
+    # autre chose que ce qu'il a vu. Pour corriger, on valide puis on
+    # modifie, ou on renvoie la carte à son auteur.
+    if en_examen(entity):
+        return False
     if not entity.is_shared:
-        return entity.owner_id in (None, user.id)
+        if entity.owner_id in (None, user.id):
+            return True
+        # ⚠️ LA CRÉATION : la carte est confiée à un champion NOMMÉ, et c'est
+        # lui qui la dessine — import Visio compris. C'est tout l'objet de ce
+        # régime, et c'est la seule situation où un champion écrit le
+        # DIAGRAMME sans passer par une proposition.
+        return bool(en_creation(entity)
+                    and user.id in entity_user_ids(entity.id)
+                    and can_propose_carto(user))
     # ⚠️ Le tableau des droits (page Comptes) porte une ligne « enregistrer
     # directement » : c'est elle qui décide, sinon la cocher ne produirait
     # rien. Son défaut est exactement l'ancienne règle (coordinateur et
@@ -287,10 +374,27 @@ def access_summary(entity, user=None):
                 "granted": r.id in autorises,
                 "holders": UserRole.query.filter_by(role_id=r.id).count(),
             })
+    from Code.carto_validation import etat_brut as _carto_etat
+    # Les comptes nommés ne servent qu'à celui qui règle l'accès — l'éditeur
+    # reçoit ce résumé dans sa page, inutile d'y verser la liste pour rien.
+    nommes = []
+    if entity is not None and gere:
+        from Code.models.models import User
+        confies = entity_user_ids(entity.id)
+        for u in User.query.order_by(User.first_name, User.last_name).all():
+            if u.id in confies:
+                plein = ("%s %s" % (u.first_name or "", u.last_name or "")).strip()
+                nommes.append({"id": u.id, "name": plein or (u.email or ""),
+                               "email": u.email})
     return {
         "entity_id": entity.id if entity else None,
         "entity_name": entity.name if entity else None,
         "is_shared": bool(entity and entity.is_shared),
+        # L'état de la CARTE elle-même : 'creation' → 'soumis' → 'valide'.
+        # ⚠️ Rien à voir avec `socle_etat`, qui porte sur les FICHES et ne
+        # commence qu'une fois la carte validée.
+        "carto_etat": _carto_etat(entity) if entity is not None else None,
+        "comptes_nommes": nommes,
         "is_owner": bool(entity and user and entity.owner_id == user.id),
         "open_to_all": bool(entity and entity.is_shared and not autorises),
         "statuts": sorted(entity_statuts(entity)) if entity is not None else [],

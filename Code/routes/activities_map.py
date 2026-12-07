@@ -238,6 +238,79 @@ def _peut_regler_acces():
         return False
 
 
+def _etat_de_la_carte(entity):
+    """L'état de la carte active, ou None. Un échec n'empêche pas la page."""
+    try:
+        from Code.carto_validation import etat as _etat
+        if entity is None:
+            return None
+        e = _etat(entity)
+        return e if e.get("actif") else None
+    except Exception:
+        return None
+
+
+def _cartes_confiees(entity):
+    """Les cartes qu'on vient de vous confier, et que vous n'avez pas ouvertes.
+
+    ⚠ La carto ACTIVE en est écartée : sur elle, c'est la fenêtre de la
+    consigne qui parle, et un bandeau qui redirait la même chose dessous
+    ferait deux annonces pour un seul fait.
+    """
+    try:
+        from Code.carto_validation import confiees_non_lues
+        from Code.permissions import current_user
+        if not session.get('user_id'):
+            return []
+        return confiees_non_lues(current_user(),
+                                 entity.id if entity is not None else None)
+    except Exception:
+        return []
+
+
+def _consigne_de_la_carte(entity):
+    """Les instructions du coordinateur que ce compte n'a pas encore lues.
+
+    ⚠️ Rendue par le SERVEUR, pas par un `fetch` : une fenêtre qui paraît
+    une image plus tard se lit comme un défaut, et la page connaît déjà le
+    texte. Un échec n'empêche pas la page.
+    """
+    try:
+        from Code.carto_validation import consigne_pour
+        if entity is None or not session.get('user_id'):
+            return None
+        return consigne_pour(entity)
+    except Exception:
+        return None
+
+
+def _cartes_a_valider(entity=None):
+    """Les cartes d'AUTRES entités qui attendent la décision de ce compte.
+
+    ⚠️ Toutes cartos confondues, comme le bandeau des propositions : une
+    carte soumise n'était vue qu'en activant la carto — donc souvent jamais.
+
+    ⚠⚠ Mais JAMAIS celle qu'on regarde. « Si on est déjà dessus il faut la
+    supprimer » : son propre bandeau porte déjà « Valider » et « Renvoyer »,
+    et une file qui annonce « 1 carte attend votre validation » au-dessus de
+    la carte en question dit deux fois la même chose — avec un bouton qui ne
+    mène nulle part, puisqu'on y est. C'est aussi ce qui la fait disparaître
+    d'elle-même une fois qu'on a basculé : le clic active la carto, et au
+    rechargement elle n'est plus dans la liste.
+    """
+    try:
+        from Code.carto_validation import a_valider
+        from Code.permissions import current_user
+        user = current_user() if session.get('user_id') else None
+        if user is None:
+            return []
+        ici = entity.id if entity is not None else None
+        return [{"id": e.id, "nom": e.name}
+                for e in a_valider(user) if e.id != ici]
+    except Exception:
+        return []
+
+
 def _examen_en_attente():
     """Le bandeau « modifications proposées » : {n, cartos, carto} ou None.
 
@@ -421,6 +494,17 @@ def activities_map_page():
         # l'accès (la route refuse de son côté — le masquage n'est pas un droit).
         peut_regler_acces=bool(_peut_regler_acces()),
         examen=_examen_en_attente(),
+        # ⚠️ L'état de la CARTE, rendu par le SERVEUR : un bandeau qui
+        # apparaît une image plus tard se lit comme un défaut. Rien à voir
+        # avec le socle (page Activités), qui porte sur les FICHES.
+        etat_carte=_etat_de_la_carte(active_entity),
+        cartes_a_valider=_cartes_a_valider(active_entity),
+        # ⚠️ « Une carte vous a été confiée » : le mot du coordinateur, à la
+        # PREMIÈRE ouverture seulement. Rendu serveur, comme le bandeau.
+        consigne_carte=_consigne_de_la_carte(active_entity),
+        # ⚠⚠ « Une carte vous a été transmise » : sans ce bandeau, le champion
+        # ne l'apprend qu'en activant l'entité par hasard.
+        cartes_confiees=_cartes_confiees(active_entity),
     )
 
 
@@ -549,6 +633,19 @@ def get_entity_details(entity_id):
 def create_entity():
     data = request.get_json()
     
+    # ⚠️⚠️ CRÉER une carto est RÉSERVÉ. Demandé le 2026-12-05 : « il faut que
+    # les entités soient créées uniquement par les coordinateurs et les
+    # admins ». Une entité engage toute l'organisation — elle porte des rôles
+    # communs, des activités, des accès — et son créateur en devient le
+    # validateur. Le droit passe par le tableau des droits (page Comptes) :
+    # une entreprise peut l'ouvrir au champion.
+    if not session.get('user_id'):
+        return jsonify({"error": "Non connecté"}), 401
+    from Code.permissions import can_create_cartos
+    if not can_create_cartos():
+        return jsonify({"error": _t('map.err_cree_reserve'),
+                        "code": "cree_reserve"}), 403
+
     if not data or not data.get("name"):
         return jsonify({"error": _t('map.err_name_required')}), 400
     
@@ -578,9 +675,23 @@ def create_entity():
     entity_dir = ensure_entity_dir(entity.id)
     print(f"[CARTO] Nouvelle entité créée et activée: {entity.id} -> {entity_dir}")
 
+    # ⚠️⚠️ PLUS de `redirect_url` vers l'éditeur. Demandé le 2026-12-06 :
+    # « il ne doit pas aller dans l'outil automatiquement ; à la place on doit
+    # afficher une pop-up qui demande à qui on souhaite partager la carto
+    # créée ». Jeté dans l'éditeur, le coordinateur en déduisait que la carte
+    # était à lui de dessiner — or c'est au champion de la faire, et c'est
+    # tout le propos du circuit création → soumission → validation.
+    #
+    # ⚠️ `confier` dit à l'écran quoi ouvrir, et il est FAUX pour qui ne peut
+    # pas confier : si une entreprise a ouvert `cree_cartos` au champion sans
+    # lui ouvrir `manage_acces`, celui-là n'a personne à qui la confier — on
+    # le mène alors à l'éditeur, comme avant.
+    from Code.carto_access import can_manage_access
+    peut_confier = bool(can_manage_access(entity))
     return jsonify({
         "status": "ok",
-        "redirect_url": "/cartography/editor",
+        "confier": peut_confier,
+        "redirect_url": None if peut_confier else "/cartography/editor",
         "entity": {
             "id": entity.id,
             "name": entity.name,
@@ -675,6 +786,7 @@ def delete_entity(entity_id):
             TechnicalDomain, HscLevelDescriptor, Performance, TaskLinkAssignment,
             TimeProject, TimeProjectLine, TimeRoleAnalysis, TimeRoleLine,
             TimeWeakness, TimeAnalysis, CartoCalque, UserRole, User,
+            NoteEvaluation, PalierPerformance,
         )
 
         sel = lambda stmt: db.session.execute(stmt).scalars().all()
@@ -719,9 +831,14 @@ def delete_entity(entity_id):
         # effacer une carto commune échouerait.
         from Code.models.models import (ActivityChangeRequest, CartoChangeRequest,
                                         EntityRoleAccess, EntityStatusAccess,
+                                        EntityUserAccess,
                                         ImportRecord)
         EntityRoleAccess.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         EntityStatusAccess.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
+        # ⚠️ L'accès NOMMÉ aussi : c'est une clé étrangère vers `entities`,
+        # donc PostgreSQL refuserait la suppression — et SQLite non, le
+        # défaut ne se verrait qu'en production.
+        EntityUserAccess.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         CartoChangeRequest.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         ActivityChangeRequest.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         ImportRecord.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
@@ -748,6 +865,16 @@ def delete_entity(entity_id):
         _del(ResultDiagnostic, ResultDiagnostic.activity_id, act_ids)
         _del(ResultDiagnostic, ResultDiagnostic.data_id, data_ids)
         _del(ResultDiagnostic, ResultDiagnostic.entity_id, [entity_id])
+        # ⚠⚠ Le REGISTRE des notes et les PALIERS de performance, oubliés
+        # depuis qu'ils existent (10 et 14/11) : quatre clés étrangères NOT
+        # NULL vers `activities` et `data`. C'est l'échec rapporté par le
+        # client — « update or delete on table "data" violates foreign key
+        # constraint "notes_evaluation_data_id_fkey" » — et la suite ne
+        # pouvait pas le voir : SQLite n'applique pas les FK.
+        _del(NoteEvaluation, NoteEvaluation.activity_id, act_ids)
+        _del(NoteEvaluation, NoteEvaluation.data_id, data_ids)
+        _del(PalierPerformance, PalierPerformance.activity_id, act_ids)
+        _del(PalierPerformance, PalierPerformance.data_id, data_ids)
         _del(CompetencyEvaluation, CompetencyEvaluation.activity_id, act_ids)
         _del(Competency, Competency.activity_id, act_ids)
         _del(Softskill, Softskill.activity_id, act_ids)
@@ -788,13 +915,36 @@ def delete_entity(entity_id):
             db.session.flush()
             from Code.roles_communs import est_utilise
             from Code.roles_permanents import est_permanent
+            # ⚠⚠ Par la MÊME cascade que la suppression manuelle : un rôle
+            # sans titulaire peut très bien porter un plan de formation, une
+            # exigence de domaine ou une analyse de temps — `est_utilise` ne
+            # regarde que les titulaires, les activités et les tâches. Un
+            # `db.session.delete` nu violait alors huit clés étrangères.
+            from Code.suppression import supprimer_role
             for r in Role.query.filter(Role.id.in_(role_ids)).all():
                 if not est_utilise(r) and not est_permanent(r.name):
-                    db.session.delete(r)
+                    supprimer_role(r)
+        # L'outil appartient à sa carto : il part avec elle. `task_tools` a
+        # déjà été nettoyée plus haut.
         _del(Tool, Tool.id, tool_ids)
         _del(TechnicalDomain, TechnicalDomain.id, dom_ids)
         HscLevelDescriptor.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         CartoCalque.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
+
+        # ⚠⚠ TOUT rôle qui SURVIT doit lâcher la carto qui disparaît.
+        # `roles.entity_id` est une clé étrangère vers `entities` : PostgreSQL
+        # REFUSE la suppression tant qu'une ligne la pointe, et SQLite
+        # l'accepte en laissant l'orpheline — c'est le « je n'ai pas pu
+        # supprimer l'entité » du client, et c'était déjà traité juste
+        # au-dessus pour l'OUTIL, qui survit pour la même raison.
+        # ⚠ Et sur TOUS les rôles, pas seulement ceux de `role_ids` : celui-ci
+        # vient d'`activity_roles`, donc un rôle créé hors de la carte
+        # (import, page RH, garant désigné à la main) n'y figure pas et
+        # n'était jamais visité. Depuis que les rôles sont communs (23/09),
+        # `entity_id` ne dit que l'ORIGINE : il ne filtre plus rien, et le
+        # mettre à NULL ne retire donc aucun accès à personne.
+        Role.query.filter_by(entity_id=entity_id).update(
+            {Role.entity_id: None}, synchronize_session=False)
 
         # ── Utilisateurs : on DÉTACHE de l'entité (on ne supprime pas les comptes) ──
         User.query.filter_by(entity_id=entity_id).update(

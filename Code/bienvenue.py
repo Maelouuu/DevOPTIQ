@@ -372,6 +372,37 @@ def attentes(user=None, lang=None):
     except Exception:
         pass
 
+    # ── Les cartes qu'on vous a CONFIÉES à dessiner ────────────────
+    # « le champion doit être notifié de cela » (2026-12-06). C'est le canal
+    # de notification de cette application : un quatrième mécanisme pour la
+    # même chose finirait par en avoir un qui ne s'allume pas.
+    #
+    # ⚠️ Un COUNT avec une jointure sur deux colonnes INDEXÉES, jamais
+    # `carto_validation.a_dessiner()` — celui-là charge les entités, et cette
+    # fenêtre est rendue à CHAQUE page.
+    #
+    # ⚠️ Le MOT du coordinateur n'est pas repris ici : cette section compte
+    # ce qui attend, elle ne raconte pas. La fenêtre « Une carte vous a été
+    # confiée » le porte, à la première ouverture de la carte, et le bandeau
+    # le garde lisible ensuite.
+    try:
+        from Code.carto_validation import ETAT_CREATION
+        from Code.extensions import db
+        from Code.models.models import Entity, EntityUserAccess
+        n = (db.session.query(EntityUserAccess.id)
+             .join(Entity, Entity.id == EntityUserAccess.entity_id)
+             .filter(EntityUserAccess.user_id == user.id,
+                     Entity.carto_etat == ETAT_CREATION)
+             .count())
+        if n:
+            liste.append({"cle": "dessiner", "n": n, "ton": "attention",
+                          "libelle": (t('carte.att_dessiner_1', lang) if n == 1
+                                      else t('carte.att_dessiner_n', lang)
+                                      .replace('{n}', str(n))),
+                          "href": "/activities/map"})
+    except Exception:
+        pass
+
     # ── Les séances d'évaluation que VOUS tenez ────────────────────────
     # ⚠️ Un COUNT indexé (`date_prevue`), pas `_sessions_lisibles` : celui-ci
     # charge TOUTES les sessions pour un statut élevé, ce qui n'est pas une

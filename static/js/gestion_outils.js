@@ -430,7 +430,7 @@ async function createToolInModal() {
     if (sel && newTool.id) {
       const opt = document.createElement("option");
       opt.value = newTool.id;
-      opt.textContent = escapeHTML(name);
+      opt.textContent = name;   // textContent n'interprète pas : échapper doublerait
       sel.appendChild(opt);
     }
 

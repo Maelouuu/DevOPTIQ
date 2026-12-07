@@ -93,16 +93,15 @@ def delete_role(role_id):
     role = Role.query.get(role_id)
     if not role:
         return jsonify({"error": "Role not found"}), 404
-    # Supprimer les associations du rôle dans activity_roles et task_roles
-    db.session.execute(
-        text("DELETE FROM activity_roles WHERE role_id=:rid"),
-        {"rid": role_id}
-    )
-    db.session.execute(
-        text("DELETE FROM task_roles WHERE role_id=:rid"),
-        {"rid": role_id}
-    )
-    db.session.delete(role)
+    # ⚠⚠ TOUT ce qui pend au rôle, déduit du SCHÉMA : `Code/suppression.py`.
+    # On n'effaçait ici que `activity_roles` et `task_roles` — DEUX des onze
+    # clés étrangères vers `roles`. Les neuf autres (accès par rôle, plans de
+    # formation, exigences de domaine, analyses de temps, notes, paliers,
+    # séances, titulaires) faisaient refuser la suppression par PostgreSQL,
+    # et SQLite ne l'aurait jamais montré : c'est le « je ne peux pas
+    # supprimer 3 rôles alors qu'ils n'ont aucun titulaire » du client.
+    from Code.suppression import supprimer_role
+    supprimer_role(role)
     db.session.commit()
     return jsonify({"message": "Role deleted"}), 200
 

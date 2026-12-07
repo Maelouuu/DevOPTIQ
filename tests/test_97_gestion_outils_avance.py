@@ -6,6 +6,8 @@ détachement partiel, isolation par entité, ordre des usages.
 Chaque test crée ses propres outils/tâches et les nettoie.
 """
 import json
+import io
+
 import pytest
 
 pytestmark = pytest.mark.tools
@@ -338,3 +340,56 @@ class TestSuppressionAvancee:
                 assert db.session.get(Task, t1) is not None
         finally:
             _cleanup(app, [tid], [t1])
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Les messages du serveur s'affichent TELS QUELS
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLesMessagesPassentParLeCatalogue:
+    """⚠️⚠️ `gestion_outils.js` montre `data.error` sans le relire : un
+    message écrit en dur en français apparaît EN FRANÇAIS sur l'écran
+    anglais. L'écran est traduit depuis le 30/11 ; c'était le SERVEUR qui
+    manquait, et le pilote (anglophone) le lisait.
+    """
+
+    CLES = ["err_nom_requis", "err_nom_pris", "ok_cree", "err_nom_vide",
+            "err_nom_pris_autre", "ok_maj", "err_remplacant",
+            "err_remplacant_introuvable", "err_remplacant_lui_meme",
+            "ok_detache_supprime", "err_utilise", "ok_supprime",
+            "ok_remplaces", "ok_detache",
+            "err_non_connecte"]
+
+    def test_aucun_message_francais_ecrit_en_dur(self):
+        """⚠️ Les commentaires d'abord : un commentaire qui explique un
+        message le cite forcément."""
+        import os
+        import re
+        racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        chemin = os.path.join(racine, "Code", "routes", "gestion_outils.py")
+        if not os.path.exists(chemin):
+            pytest.skip("absent de cet arbre (bytecode-only)")
+        src = io.open(chemin, encoding="utf-8").read()
+        src = re.sub(r"(?m)^\s*#.*$", " ", src)
+        src = re.sub(r'"""', " ", src)
+        fautifs = []
+        for m in re.finditer(r'(?:"error"|"message")\s*:\s*(f?"[^"]*"|f?\'[^\']*\')', src):
+            t = m.group(1)
+            if re.search(r"[éèêàçùô]", t) or re.search(
+                    r"\b(le|la|les|un|une|des|est|pas|ce|cet|cette)\b", t):
+                fautifs.append(t)
+        assert not fautifs, "message écrit en dur : %r" % fautifs
+
+    def test_les_treize_cles_existent_dans_les_deux_langues(self):
+        from Code.translations import TRANSLATIONS
+        for cle in self.CLES:
+            for lang in ("fr", "en"):
+                assert TRANSLATIONS[lang].get("tools.%s" % cle), (
+                    "tools.%s manque en %s" % (cle, lang))
+
+    def test_l_anglais_n_est_pas_le_francais_recopie(self):
+        from Code.translations import TRANSLATIONS
+        for cle in self.CLES:
+            fr = TRANSLATIONS["fr"]["tools.%s" % cle]
+            en = TRANSLATIONS["en"]["tools.%s" % cle]
+            assert fr != en, (cle, fr)

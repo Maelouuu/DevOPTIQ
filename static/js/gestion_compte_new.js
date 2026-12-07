@@ -478,8 +478,17 @@
      ⚠️ La colonne `admin` est cochée et VERROUILLÉE. Se retirer les
      Paramètres, ce serait perdre l'écran depuis lequel on les remettrait —
      la porte se refermerait de l'intérieur, sans poignée. */
-  const ORDRE_DROITS = ['propose_carto', 'edit_carto', 'review_carto', 'manage_acces',
+  /* ⚠️ Un droit ABSENT de cette liste ne s'affiche PAS (le filtre ci-dessous
+     le jette en silence) : tout droit ajouté à `DROITS_DEFAUT` doit venir ici
+     aussi, et un cliquet compare les deux listes. */
+  const ORDRE_DROITS = ['cree_cartos', 'propose_carto', 'edit_carto', 'review_carto', 'manage_acces',
                         'acces_rh', 'cree_comptes', 'modifie_comptes', 'parametres_admin'];
+  /* Les droits dont la portée dépasse l'écran où on les règle : la ligne porte
+     une phrase qui dit jusqu'où ils vont. */
+  const AVERTIT = {
+    parametres_admin: 'droit_parametres_admin_warn',
+    cree_cartos:      'droit_cree_cartos_warn',
+  };
   let DR = null;
 
   async function chargerDroits() {

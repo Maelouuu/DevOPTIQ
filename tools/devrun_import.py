@@ -96,7 +96,115 @@ COLLABS = [["Prénom", "Nom", "E-mail", "Statut", "Rôle"],
            ["Priya", "Bhivare", "priya.bhivare@exemple.in", "Coordinateur", ""],
            ["Déjà", "Là", "deja@test.local", "", ""]]
 
+# ⚠️ La FORME du vrai fichier du pilote : dix colonnes, l'activité / le garant
+# / le département écrits sur la seule première ligne de leur bloc, le doer
+# presque partout et l'approbateur rarement, et une colonne
+# « Skills/ Knowleged » (la faute de frappe est dans le fichier) qui mélange
+# des CONNAISSANCES et des PRATIQUES. Sans un fichier de cette forme, le
+# classement ne se voit sur aucun écran.
+PILOTE = [
+    ["ID", "Department", "Activity", "Guarantor", "Task", "Tool", "Doer",
+     "Approver", "Skills/ Knowleged", "MISC"],
+    ["1", "Sales", "Clarify RFQ Requirements", "Sales & customer Relationship",
+     "Read the customer specification", "Teamcenter, Outlook", "Sales engineer",
+     "Sales manager",
+     "Knowledge of specifications, Customer Communication Skills, Documentation",
+     "revu en CFT"],
+    [None, None, None, None, "List open technical questions", "Excel",
+     "Sales engineer", None,
+     "Technical reading, Analytical Thinking, Standards Knowledge", None],
+    ["2", "Finance", "Cost estimation", "Administrative & Financial Management",
+     "Collect child-part prices", "SAP", "Cost engineer", "Finance manager",
+     "Costing, SAP Process Knowledge, Supplier Price Analysis", None],
+    [None, None, None, None, "Build the cost breakdown", "SAP, Excel",
+     "Cost engineer", None,
+     "Cost Breakdown Structuring, Excel Proficiency, Communication", None],
+    ["3", "Purchasing", "Negociation", "Negotiation & supplier Relations",
+     "Prepare the negotiation file", "Excel", "Buyer", "Purchasing manager",
+     "Negotiation, Contract Law Knowledge, Stakeholder Management",
+     "trame groupe"],
+    ["4", "PDE", "Identify Part", "Product Design & Engineering",
+     "Identify the part family", "Teamcenter", "Design engineer",
+     "Engineering manager",
+     "Product knowledge, CAD Proficiency, GD&T Understanding", None],
+    [None, None, None, None, "Check similar existing parts", "Teamcenter",
+     "Design engineer", None, "No Special skills required", None],
+]
+
 _classeur("roles.xlsx", ("Postes", ROLES))
+_classeur("pilote_task_list.xlsx", ("Sheet1", PILOTE))
+
+# ⚠️⚠️ LE VOLUME RÉEL, et il décide. Le fichier du pilote porte 41 activités
+# et 185 lignes, aux noms anglais qui passent sur deux lignes et avec quatre
+# pastilles par ligne — là où `PILOTE` ci-dessus en a QUATRE et SEPT. Une
+# maquette jugée sur le petit échantillon a été retenue puis refusée à
+# l'écran : « visuellement c'est très chargé, tu le vois bien avec le
+# screen ». Tout écran de cette fenêtre se regarde donc aussi sur ce
+# fichier-là.
+_DEPTS = ["Sales", "Finance", "Purchasing", "PDE", "Quality", "Logistics",
+          "Manufacturing", "Industrialization", "HR", "IT"]
+_ACTS = [
+    "Clarify RFQ Requirements and Technical Scope",
+    "Collect and Consolidate Child-Part Cost Estimates",
+    "Negotiate Supplier Framework Agreements",
+    "Identify Part Family and Existing Similar Parts",
+    "Develop Preliminary Technical Solution",
+    "Run Design Review with Cross-Functional Team",
+    "Validate Dimensional Capability on First Articles",
+    "Qualify the Injection Mould and Tooling Set",
+    "Release the Industrialization Plan to Operations",
+    "Define Packaging and Logistics Flow with Customer",
+    "Issue the Advanced Product Quality Planning File",
+    "Perform Supplier Audit and Capability Assessment",
+    "Build the Manufacturing Process Flow Diagram",
+    "Carry Out the Process Failure Mode Analysis",
+    "Establish the Control Plan and Inspection Frequencies",
+    "Set Up the Measurement System Analysis",
+    "Launch the Production Part Approval Submission",
+    "Monitor Scrap and First-Pass Yield at Ramp-Up",
+    "Handle Customer Change Requests and Deviations",
+    "Close Out the Project and Transfer to Serial Life",
+]
+_TACHES = [
+    "Read the customer specification in full",
+    "List the open technical questions for the customer",
+    "Collect the child-part prices from the suppliers",
+    "Build the cost breakdown structure",
+    "Prepare the negotiation file and the target price",
+    "Check the similar existing parts in the PLM",
+    "Draft the preliminary drawing and tolerance scheme",
+    "Book the review slot and circulate the agenda",
+    "Record the review minutes and the action list",
+]
+_OUTILS = ["Teamcenter", "SAP", "Excel", "Outlook", "Minitab", "Teams",
+           "Zeiss CMM", "Moldflow", "Catia V5", "Power BI"]
+_COMPS = [
+    "Knowledge of Customer Specifications", "Customer Communication Skills",
+    "Technical Documentation Writing", "Analytical Thinking",
+    "Standards and Norms Knowledge", "Costing and Cost Breakdown",
+    "SAP Process Knowledge", "Supplier Price Analysis", "Negotiation",
+    "Contract Law Knowledge", "Stakeholder Management", "CAD Proficiency",
+    "GD&T Understanding", "Statistical Process Control",
+    "Measurement Systems Analysis", "Risk and Change Awareness",
+    "Project Planning", "Problem Solving Methodology",
+]
+_LOURD = [PILOTE[0]]
+for _i, _a in enumerate(_ACTS):
+    for _j in range(4 + _i % 6):           # de 4 à 9 tâches par activité
+        _t = _TACHES[(_i * 3 + _j) % len(_TACHES)]
+        _o = ", ".join(_OUTILS[(_i + _j) % 10:(_i + _j) % 10 + 2]) or "Excel"
+        _c = ", ".join(_COMPS[(_i * 2 + _j) % 16:(_i * 2 + _j) % 16 + 3])
+        _LOURD.append([
+            str(_i + 1) if _j == 0 else None,
+            _DEPTS[_i % 10] if _j == 0 else None,
+            _a if _j == 0 else None,
+            ("%s Management" % _DEPTS[_i % 10]) if _j == 0 else None,
+            _t, _o,
+            "%s engineer" % _DEPTS[_i % 10].lower(),
+            ("%s manager" % _DEPTS[_i % 10].lower()) if _j == 0 else None,
+            _c, "revu en CFT" if _j == 1 else None,
+        ])
+_classeur("pilote_lourd.xlsx", ("Task List", _LOURD))
 _classeur("taches_rfq_client.xlsx", ("RFQ tasks", TACHES))
 _classeur("outils.xlsx", ("Outils", OUTILS))
 _classeur("export_sirh.xlsx", ("Export", [
@@ -198,7 +306,34 @@ _MOTS = {
 _MOTS_NOM_COMPLET = ("collaborateur", "personne", "salarie", "employe", "nom complet")
 
 
+# Une règle grossière, pour que l'écran ait quelque chose à montrer : ce qui
+# porte un mot de CONNAISSANCE est un savoir, ce qui porte un mot de PRATIQUE
+# un savoir-faire, et ce qui ne dit ni l'un ni l'autre revient en « low » —
+# c'est ce cas qui doit arriver DÉCOCHÉ.
+_MOTS_SAVOIR = ("knowledge", "knowleged", "specification", "standard", "norm",
+                "law", "regulation", "principle", "understanding", "savoir")
+_MOTS_FAIRE = ("proficiency", "skills", "analysis", "structuring", "reading",
+               "negotiation", "costing", "management", "thinking")
+
+
 def _ia_simulee(systeme, contenu):
+    if "libelles" in contenu:                       # classer les compétences
+        out = []
+        for x in contenu["libelles"]:
+            b = x.lower()
+            if any(m in b for m in _MOTS_SAVOIR):
+                nat, conf = "savoir", "high"
+            elif any(m in b for m in _MOTS_FAIRE):
+                nat, conf = "savoir_faire", "high"
+            else:
+                nat, conf = "savoir_faire", "low"
+            out.append({"libelle": x, "nature": nat, "confiance": conf,
+                        "raison": "" if conf == "high" else
+                        ("IA simulée : libellé trop vague pour trancher."
+                         if contenu.get("langue_des_remarques") == "français"
+                         else "Simulated AI: label too vague to decide.")})
+        return {"classement": out}
+
     if "unmatched" in contenu:                      # rapprocher des activités
         acts = contenu["db_activities"]
         resolus = []
