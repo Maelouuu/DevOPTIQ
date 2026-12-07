@@ -161,7 +161,6 @@ PAGE_LABELS = {
     "test_65_panel_api":                 "API du Panel de Tests (contrat Hub)",
     "test_66_carto_sharing":             "Partage de Cartographie par Rôle",
     "test_67_schema_postgres":           "Schéma PostgreSQL (colonnes ajoutées à chaud)",
-    "test_68_share_page":                "Page Partage (Accès & Modifications Proposées)",
     "test_69_panel_internals":           "Panel de Tests — Fonctions Internes (run, patches, XML)",
     "test_70_competency_color":          "Couleur de Synthèse des Compétences",
     "test_71_licensing":                 "Licence OptiqFluent (Signature & Expiration)",

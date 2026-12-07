@@ -4934,9 +4934,15 @@ body.a-carto-scene { margin-bottom: 0; }
   align-items: stretch;
   gap: 10px;
 }
-/* Le repli SANS script : instantané, mais jamais cassé. */
+/* Le repli SANS script : instantané, mais jamais cassé.
+   ⚠️⚠️ `overflow: hidden` AU REPOS coupait les bulles — et dans les DEUX
+   directions. L'air qu'on lui avait donné en bas (`--cs-tt-air`) ne réglait
+   que la verticale : une bulle de 250 px centrée sur une tuile de ~102 en
+   déborde de ~74 de chaque côté, et elle sortait tranchée à gauche comme à
+   droite. La découpe ne sert qu'à DEUX moments — replié (largeur nulle) et
+   pendant le glissement — donc elle ne vaut que là. */
 .cs-pliable {
-  overflow: hidden;
+  overflow: visible;
   /* ⚠️ De l'air SOUS la boîte de découpe, pour que la bulle d'un bouton n'y
      soit pas tranchée. La marge négative rend exactement cet espace à la
      mise en page : la rangée ne grandit pas d'un pixel. */
@@ -5062,6 +5068,12 @@ body.a-carto-scene { margin-bottom: 0; }
   width: var(--cs-pliable-w);
 }
 .cs-actions.a-mesure.is-plie .cs-pliable { display: block; width: 0; opacity: 0; }
+/* ⚠️ LES DEUX seuls moments où la découpe sert : à largeur nulle, et
+   pendant les 420 ms du glissement — sans elle, les tuiles déborderaient de
+   la boîte qui s'élargit. `cs-glisse` est posée par carto_scene.js autour du
+   mouvement, et seulement sur un vrai clic. */
+.cs-actions.is-plie .cs-pliable,
+.cs-actions.cs-glisse .cs-pliable { overflow: hidden; }
 
 .carto-scene .carto-container {
   flex: 1;
@@ -5973,7 +5985,24 @@ body.a-carto-scene { margin-bottom: 0; }
 .cva-b--plein .cva-b-ic { background: rgba(255, 255, 255, .24); }
 /* ⚠️ Éteint, il garde sa FORME et son encre : à `opacity: .5` un bouton se
    lit comme un décor, et on ne comprend pas qu'il attend quelque chose. */
-.cva-b:disabled { cursor: not-allowed; filter: saturate(.35); }
+/* ⚠️⚠️ ÉTEINT = GRIS, pas « un peu moins vif ». `saturate(.35)`
+   laissait le vert de « Soumettre » reconnaissable : on lisait le geste
+   qu'on vient faire, et il ne répondait pas. Le gris dit que le bouton
+   n'est pas à prendre, et la phrase sous le bandeau dit pourquoi.
+   ⚠️ Le survol est neutralisé avec : sans lui, `.cva-b:hover` et
+   `.cva-b--vert:hover` ralèchaient la couleur au passage du pointeur. */
+.cva-b:disabled {
+  cursor: not-allowed;
+  filter: grayscale(1);
+  opacity: .62;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #64748b;
+  box-shadow: none;
+}
+.cva-b:disabled:hover { background: #f1f5f9; box-shadow: none; }
+.cva-b:disabled .cva-b-ic { background: #94a3b8; color: #fff; }
+.cva-b:disabled::after { display: none; }
 .cva--file .cva-b { border-color: #cbd5e1; color: #1e293b; }
 .cva--file .cva-b-ic { background: #475569; }
 

@@ -1440,6 +1440,76 @@ body.imh-ouvert { overflow: hidden; }
   background: #fdf2f8;
 }
 .imh-ia-bilan > i { color: var(--imh-ia-a); }
+
+/* ⚠️⚠️ LA PRÉ-DÉCISION. Le classement se fait sans qu'on le demande :
+   ce bloc est donc une DÉCISION qu'il faut VOIR pour pouvoir la contester,
+   pas un compteur de plus au milieu des tâches. D'où le fond d'IA franc,
+   le chiffre en tête, et le doute dit en clair à côté. */
+.imh-ia-pre {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(100deg, #fdf2f8, #f3eaff) padding-box,
+    linear-gradient(100deg, var(--imh-ia-a), var(--imh-ia-b)) border-box;
+}
+.imh-ia-pre-t { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.imh-ia-pre-t strong { font-size: 13.5px; font-weight: 700; color: #6b21a8; }
+/* Ce dont l'IA doute n'est PAS retenu : la ligne reste compétence, et ce
+   compte est la seule chose qui invite à rouvrir. */
+.imh-ia-doute {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px; font-weight: 700;
+  color: #92400e;
+  background: var(--imh-warn-bg);
+  border: 1px solid #f3dfae;
+}
+.imh-ia-doute i { font-size: 10.5px; }
+
+/* ⚠️⚠️ CE QUE LA FEUILLE APPORTE EN PLUS. Le rail liste les FEUILLES,
+   pas les natures : une feuille de tâches n'affiche qu'une carte, et on a lu
+   « l'import ne récupère que les tâches ». Cette rangée dit ce qui part
+   avec elles — c'est de l'information, pas une action : rien ne s'y clique
+   sauf le « i ». */
+.imh-ap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 9px 14px;
+  border-radius: 12px;
+  background: var(--imh-line-2);
+  border: 1px solid var(--imh-line);
+}
+.imh-ap-t {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; font-weight: 700;
+  letter-spacing: .04em; text-transform: uppercase;
+  color: var(--imh-muted);
+}
+.imh-ap-i {
+  width: 18px; height: 18px;
+  border: 0; padding: 0;
+  background: none; color: var(--imh-ia-b);
+  font-size: 12px; cursor: help;
+}
+.imh-ap-l { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.imh-ap-x {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--imh-line);
+  font-size: 12.5px; font-weight: 600;
+  color: var(--imh-ink-2);
+}
+.imh-ap-x i { font-size: 11px; color: var(--imh-muted); }
 .imh-ia-bilan span { flex: 1; }
 .imh-ia-bilan .imh-btn-lien { color: #9d174d; font-weight: 700; }
 

@@ -372,10 +372,18 @@ function ensureMarker(color) {
   return id;
 }
 
-function ensureHatchPattern(vividHex) {
-  const id = 'hatch_' + vividHex.replace('#', '');
+/* ⚠️⚠️ DEUX forces, et la seconde existe pour le mode Connexions.
+   Au repos, une hachure dit « cette activité vient d'une autre carto » sans
+   crier : fond PASTEL, traits à 0,65 d'opacité. En mode Connexions tout le
+   reste est éteint à `#e2e8f0` et la forme reçoit `s.color = bleu` — mais
+   c'est la HACHURE qui la peint, pas `s.color` : le pastel bleu tombait
+   presque sur le gris, et « on ne les voyait pas ressortir ».
+   La hachure FORTE garde le signal (on voit que c'est hachuré) et le rend
+   franc : fond blanc, traits pleins et plus épais. */
+function ensureHatchPattern(vividHex, fort) {
+  const id = 'hatch_' + (fort ? 'f_' : '') + vividHex.replace('#', '');
   if (hatchIds.has(id)) return id;
-  const pastelHex = bandPastel(vividHex);
+  const pastelHex = fort ? '#ffffff' : bandPastel(vividHex);
   const defs = canvas.querySelector('defs');
   const pattern = el('pattern', {
     id, width: '10', height: '10',
@@ -384,7 +392,8 @@ function ensureHatchPattern(vividHex) {
   }, defs);
   el('rect', { width: '10', height: '10', fill: pastelHex }, pattern);
   el('line', { x1: '0', y1: '0', x2: '0', y2: '10',
-    stroke: vividHex, 'stroke-width': '3.5', opacity: '0.65' }, pattern);
+    stroke: vividHex, 'stroke-width': fort ? '5' : '3.5',
+    opacity: fort ? '1' : '0.65' }, pattern);
   hatchIds.add(id);
   return id;
 }
@@ -1364,10 +1373,18 @@ function renderShapes() {
         rx: shapeRx + haloGap, ry: shapeRx + haloGap,
         fill: 'none',
         stroke: s.strokeColor || darkenColor(s.color, 0.65),
-        'stroke-width': '2.5',
+        // ⚠️ L'auréole s'épaissit avec la hachure forte : une seule et même
+        // désignation, dite deux fois plutôt qu'une.
+        'stroke-width': (_cxActive && (_cxMatchedIds.has(String(s.id))
+                         || _cxOriginIds.has(String(s.id)))) ? '4' : '2.5',
         'pointer-events': 'none',
       }, g);
-      const shapeFill = isExtCo ? `url(#${ensureHatchPattern(s.color)})` : s.color;
+      // ⚠️ En mode Connexions, la hachure d'une forme DÉSIGNÉE passe en
+      // version forte : c'est elle qu'on est venu voir.
+      const _cxVue = _cxActive && (_cxMatchedIds.has(String(s.id))
+                                   || _cxOriginIds.has(String(s.id)));
+      const shapeFill = isExtCo
+        ? `url(#${ensureHatchPattern(s.color, _cxVue)})` : s.color;
       shapeEl = el('rect', {
         x: s.x, y: s.y, width: s.w, height: s.h,
         rx: shapeRx, ry: shapeRx,

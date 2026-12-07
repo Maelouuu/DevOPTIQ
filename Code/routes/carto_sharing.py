@@ -20,6 +20,7 @@ from flask import (Blueprint, Response, jsonify, redirect, render_template,
                    request, session, url_for)
 
 from Code.carto_access import (
+    entity_user_ids,
     access_summary, can_edit, can_manage_access, can_read, can_review,
     entity_role_ids, set_access, user_role_ids,
 )
@@ -31,7 +32,6 @@ from Code.translations import t as _t
 carto_sharing_bp = Blueprint("carto_sharing", __name__, url_prefix="/cartography")
 
 # La page vit à la racine (/share) : c'est un lieu, pas une API de la carto.
-share_page_bp = Blueprint("share_page", __name__, url_prefix="/share")
 
 
 def _nom_compte(u):
@@ -136,6 +136,35 @@ def _lignes_statuts(cartos, lang):
             for p in PALIERS]
 
 
+def _lignes_personnes(cartos):
+    """Les comptes nommés, carto par carto.
+
+    ⚠️⚠️ UNE ligne ici L'EMPORTE sur tout le reste : `can_read` rend la main
+    dès qu'un compte est nommé, AVANT de regarder son palier ou ses rôles.
+    Décocher « champion » ne retire donc rien à celui qui est nommé à côté —
+    c'est la règle, et l'écran la dit.
+    ⚠️ Et une ligne RESTREINT la carto : « commune sans aucun rôle coché »
+    veut dire « ouverte à tous » tant qu'il n'y a AUCUNE restriction. Nommer
+    quelqu'un en est une.
+    ⚠️ Une requête pour les comptes, une par carto pour ses nommés — jamais
+    une par (compte, carto) : c'est la forme qui a mis le tableau des
+    compétences à deux minutes et demie.
+    """
+    from Code.models.models import User
+    nommes = {e.id: entity_user_ids(e.id) for e in cartos}
+    lignes = []
+    for u in User.query.all():
+        nom = ("%s %s" % (u.first_name or "", u.last_name or "")).strip()
+        lignes.append({
+            "id": u.id,
+            "nom": nom or (u.email or ""),
+            "sous": u.email or "",
+            "cartos": sorted(e.id for e in cartos if u.id in nommes[e.id]),
+        })
+    lignes.sort(key=lambda x: (x["nom"] or "").lower())
+    return lignes
+
+
 def _matrice(user):
     from Code.role_i18n import nom_affiche
     lang = session.get("lang", "fr")
@@ -158,6 +187,7 @@ def _matrice(user):
                     "n_roles": len(ouverts[e.id])} for e in cartos],
         "roles": lignes,
         "statuts": _lignes_statuts(cartos, lang),
+        "personnes": _lignes_personnes(cartos),
     }
 
 
@@ -192,10 +222,12 @@ def post_matrice():
     corps = request.get_json(silent=True) or {}
     cases = corps.get("cases")
     cases_statut = corps.get("cases_statut")
-    if not isinstance(cases, list) and not isinstance(cases_statut, list):
+    cases_pers = corps.get("cases_personne")
+    if not any(isinstance(x, list) for x in (cases, cases_statut, cases_pers)):
         return jsonify({"error": "Cases attendues"}), 400
     cases = cases if isinstance(cases, list) else []
     cases_statut = cases_statut if isinstance(cases_statut, list) else []
+    cases_pers = cases_pers if isinstance(cases_pers, list) else []
 
     reglables = _cartos_reglables(user)
     roles = {r.id: r for r in Role.query.all()}
@@ -216,6 +248,29 @@ def post_matrice():
                 entite.is_shared = True
                 communes.append(eid)
             db.session.add(EntityRoleAccess(entity_id=eid, role_id=rid))
+        elif not case.get("on") and ligne is not None:
+            db.session.delete(ligne)
+
+    # ⚠️ Les personnes : même forme que les rôles — une CASE à la fois,
+    # jamais la table entière.
+    # ⚠️⚠️ Nommer quelqu'un ne rend PAS la carto commune, contrairement à
+    # cocher un rôle : l'accès nommé ouvre une carto privée aussi, et c'est
+    # tout son intérêt — pendant la création elle ne l'est pas encore, et
+    # c'est pourtant là qu'un champion doit pouvoir la dessiner.
+    from Code.models.models import EntityUserAccess, User
+    comptes = {u.id for u in User.query.with_entities(User.id).all()}
+    for case in cases_pers[:2000]:
+        if not isinstance(case, dict):
+            continue
+        try:
+            eid, uid = int(case.get("entity_id")), int(case.get("user_id"))
+        except (TypeError, ValueError):
+            continue
+        if reglables.get(eid) is None or uid not in comptes:
+            continue
+        ligne = EntityUserAccess.query.filter_by(entity_id=eid, user_id=uid).first()
+        if case.get("on") and ligne is None:
+            db.session.add(EntityUserAccess(entity_id=eid, user_id=uid))
         elif not case.get("on") and ligne is not None:
             db.session.delete(ligne)
 
@@ -636,37 +691,6 @@ def post_role_holders(entity_id, role_id):
                   for ur in UserRole.query.filter_by(role_id=role.id).all()]
     return jsonify({"status": "ok", "role_id": role.id,
                     "holders": [_fiche_compte(u) for u in titulaires if u]})
-
-
-# ─────────────────────────────────────────────
-# PAGE /share — tout le processus au même endroit
-# ─────────────────────────────────────────────
-
-@share_page_bp.route("/")
-def share_home():
-    """Console de partage : accès, titulaires et propositions sur un seul écran."""
-    if not session.get("user_id"):
-        return redirect(url_for("auth.login"))
-
-    user = current_user()
-    entites = Entity.accessible(user.id) if user else []
-    gouverne = can_manage_access(None, user)
-
-    # On arrive souvent depuis la fiche d'une entité de la carte : c'est celle-là
-    # qu'on veut voir, pas l'entité active de la session.
-    demandee = request.args.get("entity_id", type=int)
-    ids = {e.id for e in entites}
-    choisie = demandee if demandee in ids else Entity.get_active_id()
-
-    return render_template(
-        "share.html",
-        entities=[{"id": e.id, "name": e.name,
-                   "is_shared": bool(e.is_shared),
-                   "is_owner": e.owner_id in (None, user.id)} for e in entites],
-        active_entity_id=choisie,
-        can_manage=gouverne,
-        can_review=bool(user and can_review(None, user)),
-    )
 
 
 # ─────────────────────────────────────────────

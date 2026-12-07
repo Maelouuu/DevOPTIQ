@@ -340,6 +340,7 @@ def create_app(test_config=None):
             from flask import session as _sess
             from Code.models.models import Entity, User
             from Code.permissions import famille_statut
+            from Code.translations import t
             uid = _sess.get('user_id')
             if not uid:
                 return None
@@ -354,10 +355,28 @@ def create_app(test_config=None):
             morceaux = [m for m in nom.replace('@', ' ').replace('.', ' ').split() if m]
             ini = "".join(m[0] for m in morceaux[:2]).upper() or "?"
             entite = Entity.get_active(uid)
+            # ⚠️️ Un COUNT indexé sur `user_roles.user_id`, jamais la liste :
+            # cette cellule est rendue à CHAQUE page, et charger les rôles
+            # pour en compter trois coûterait un aller par page.
+            from Code.models.models import UserRole
+            n_roles = (db.session.query(db.func.count(UserRole.role_id))
+                       .filter(UserRole.user_id == uid).scalar()) or 0
+            pal = famille_statut(u.status)
             return {
                 'nom': nom,
                 'initiales': ini,
-                'palier': famille_statut(u.status),
+                'palier': pal,
+                # ⚠️ Les quatre clés sont ÉCRITES : une clé assemblée
+                # (`'account.status_' + pal`) échappe au contrôle de couverture,
+                # et le jour où un palier s'ajoute sa phrase s'afficherait en
+                # clair. Même règle que `bienvenue.PHRASE_PALIER`.
+                'palier_nom': t({
+                    'user': 'account.status_user',
+                    'champion': 'account.status_champion',
+                    'coordinateur': 'account.status_coordinator',
+                    'admin': 'account.status_admin',
+                }.get(pal, 'account.status_user')),
+                'n_roles': int(n_roles),
                 'entite': ({'id': entite.id, 'nom': entite.name}
                            if entite is not None else None),
             }
@@ -504,9 +523,8 @@ def create_app(test_config=None):
     from Code.routes.cartography_editor import cartography_editor_bp
     app.register_blueprint(cartography_editor_bp)
 
-    from Code.routes.carto_sharing import carto_sharing_bp, share_page_bp
+    from Code.routes.carto_sharing import carto_sharing_bp
     app.register_blueprint(carto_sharing_bp)
-    app.register_blueprint(share_page_bp)
 
     from Code.routes.activite_propositions import acp_bp
     app.register_blueprint(acp_bp)

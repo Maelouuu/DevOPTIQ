@@ -455,7 +455,7 @@ class TestRenduAnglais:
     # contrôlée sans l'être. Ces chemins sont ceux de `url_map`.
     PAGES = [
         "/parametres/", "/activities/view", "/gestion_rh/", "/roles_view/",
-        "/competences/view", "/temps/", "/gestion_outils/", "/share/",
+        "/competences/view", "/temps/", "/gestion_outils/",
         "/projection_metier/", "/cartography/viewer", "/activities/map",
     ]
 

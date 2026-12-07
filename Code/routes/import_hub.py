@@ -920,7 +920,33 @@ def _verifier_taches(lignes, cibles, choix):
             vues.add(nom)
     return {"groupes": groupes, "lignes": [l for g in groupes for l in g["lignes"]],
             "activites": sorted((v["nom"] for v in acts.values()), key=lambda s: s.lower()),
+            "apporte": _apporte(lignes),
             "activites_vides": _activites_sans_taches(acts)}
+
+
+def _apporte(lignes):
+    """Ce qu'une feuille de TÂCHES amène EN PLUS des tâches.
+
+    ⚠️⚠️ Le rail de gauche liste les FEUILLES, pas les natures de données :
+    un fichier à une seule feuille de tâches n'affiche donc qu'une carte, et
+    on a lu « l'import ne récupère que les tâches » — alors qu'il en tire
+    aussi les garants, les rôles de tâche, les outils et les compétences,
+    qui sont des COLONNES de cette feuille. Ce n'était pas un défaut de
+    lecture, c'était un écran qui ne disait pas ce qu'il allait écrire.
+    ⚠️ On compte des valeurs DISTINCTES : « 185 outils » pour 185 lignes qui
+    citent trois outils ne dirait rien de ce qui sera créé.
+    ⚠️ Le découpage est celui de l'import (`_liste`) : deux découpages
+    finiraient par annoncer autre chose que ce qui est écrit.
+    """
+    seuls, multi = {}, {}
+    for cle in ("activite", "garant", "realisateur", "approbateur"):
+        seuls[cle] = {_norm(l.get(cle)) for l in lignes if (l.get(cle) or "").strip()}
+    for cle in ("outils", "competences"):
+        multi[cle] = {_norm(x) for l in lignes for x in _liste(l.get(cle))}
+    roles = seuls["garant"] | seuls["realisateur"] | seuls["approbateur"]
+    return {"activites": len(seuls["activite"]), "garants": len(seuls["garant"]),
+            "roles": len(roles), "outils": len(multi["outils"]),
+            "competences": len(multi["competences"])}
 
 
 def _activites_sans_taches(acts):

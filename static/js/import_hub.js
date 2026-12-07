@@ -624,8 +624,41 @@
     if (!v.lignes.length) return `<div class="imh-vide"><i class="fa-regular fa-folder-open"></i>${esc(L('aucune_ligne'))}</div>`;
     const filtre = S.filtres[p.id] || 'tous';
     return `<div class="imh-liste-zone${S.enCours[p.id] ? ' is-maj' : ''}">
+      ${blocApporte(v)}
       ${tuiles(p, v, filtre)}
       ${p.type === 'taches' ? listeTaches(p, v, filtre) : listePlate(p, v, filtre)}
+    </div>`;
+  }
+
+  /* ⚠️⚠️ CE QUE LA FEUILLE APPORTE EN PLUS DES TÂCHES.
+     Le rail de gauche liste les FEUILLES du fichier, pas les natures de
+     données : un fichier à une seule feuille de tâches n'affiche qu'une
+     carte, et on a lu « l'import ne récupère que les tâches » — alors que
+     ses colonnes Garant, Réalisateur, Approbateur, Outils et Compétences
+     partent avec. Ce n'était pas un défaut de lecture : l'écran ne disait
+     pas ce qu'il allait écrire.
+     ⚠️ Les quatre libellés sont ÉCRITS dans la table : une clé assemblée
+     échappe au contrôle de couverture — et le jour où une nature s'ajoute,
+     sa phrase s'afficherait en clair.
+     ⚠️ Une nature à zéro ne s'affiche pas : « 0 outil » n'apprend rien, et
+     la rangée disparaît entièrement quand la feuille n'apporte rien d'autre. */
+  function blocApporte(v) {
+    const a = v && v.apporte;
+    if (!a) return '';
+    const items = [
+      ['fa-diagram-project', P('ap_activites', a.activites), a.activites],
+      ['fa-id-badge', P('ap_roles', a.roles), a.roles],
+      ['fa-screwdriver-wrench', P('ap_outils', a.outils), a.outils],
+      ['fa-graduation-cap', P('ap_competences', a.competences), a.competences],
+    ].filter(x => x[2] > 0);
+    if (!items.length) return '';
+    return `<div class="imh-ap">
+      <span class="imh-ap-t">${esc(L('ap_titre'))}
+        <button type="button" class="imh-ap-i"
+                title="${esc(L('ap_quoi'))}" aria-label="${esc(L('ap_quoi'))}">
+          <i class="fa-solid fa-circle-info"></i></button></span>
+      <span class="imh-ap-l">${items.map(([ic, lib]) =>
+        `<span class="imh-ap-x"><i class="fa-solid ${ic}"></i>${esc(lib)}</span>`).join('')}</span>
     </div>`;
   }
 
@@ -800,6 +833,23 @@
     const n = naturesDe(p);
     const s = libelles.filter(x => n[x] === 'savoir').length;
     const f = libelles.filter(x => n[x] === 'savoir_faire').length;
+    const ex = S.examenCl[p.id];
+    if (ex) {
+      /* ⚠️⚠️ ELLE DÉNOTE, et c'est le point : ce bloc n'est pas un
+         compteur de plus au milieu des tâches — c'est une DÉCISION que
+         personne n'a prise à la main, et on doit la voir pour la contester.
+         D'où le fond d'IA, les trois comptes, et le doute dit en clair. */
+      const doute = libelles.filter(x => ex[x] && ex[x].confiance === 'low').length;
+      return `<div class="imh-ia-pre">
+        <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+        <div class="imh-ia-pre-t">
+          <strong>${esc(F('cl_auto', { s: P('cl_n_savoir', s), f: P('cl_n_savoir_faire', f) }))}</strong>
+          ${doute ? `<span class="imh-ia-doute"><i class="fa-solid fa-triangle-exclamation"></i>${
+             esc(F('cl_doute', { n: doute }))}</span>` : ''}
+        </div>
+        <button type="button" class="imh-btn-ia" data-action="reclasser"><i class="fa-solid fa-list-check"></i>${esc(L('cl_revoir'))}</button>
+      </div>`;
+    }
     if (s || f) {
       return `<div class="imh-ia-bilan"><i class="fa-solid fa-wand-magic-sparkles"></i>
         <span>${esc(F('cl_applique', { s: P('cl_n_savoir', s), f: P('cl_n_savoir_faire', f) }))}</span>
@@ -899,6 +949,41 @@
     });
     const vide = document.getElementById('imh-cl-vide');
     if (vide) vide.hidden = vus > 0;
+  }
+
+  /* ⚠️⚠️ IL APPLIQUE, il n'ouvre pas l'écran. C'est la différence avec
+     `classer()` : ici personne n'a rien demandé, donc on ne détourne pas le
+     regard de ce qu'on était venu faire — on décide, et la barre dit ce qui
+     a été décidé, avec sa précision et le bouton qui rouvre.
+     ⚠️ Ce dont l'IA DOUTE n'est pas retenu (même règle que `classer`) : un
+     « low » posé tout seul se glisserait dans l'import sans que personne ne
+     l'ait vu. Il reste compétence, et la barre dit combien sont à vérifier.
+     ⚠️ Un échec est SILENCIEUX : `S.erreur` bloquerait l'écran pour une
+     analyse que personne n'a demandée. `S.examenCl` n'étant pas posé, la
+     barre repropose le bouton — rien n'est perdu.
+     ⚠️ `S.examenCl[p.id]` garde de relancer à chaque vérification : la
+     portée change, la liste se revérifie, et l'IA serait rappelée pour rien. */
+  async function classerAuto(p) {
+    if (S.occupe || !CTX.ia || p.type !== 'taches') return;
+    if (S.examenCl[p.id] || S.natures[p.id]) return;
+    const libelles = libellesCompetences(p);
+    if (!libelles.length) return;
+    S.occupe = 'classer';
+    rendre();
+    try {
+      const rep = await envoyer('/api/import/classer', { competences: libelles }, true);
+      const props = rep.propositions || {};
+      const out = {};
+      libelles.forEach(x => {
+        const pr = props[x];
+        if (pr && pr.confiance !== 'low'
+            && (pr.nature === 'savoir' || pr.nature === 'savoir_faire')) out[x] = pr.nature;
+      });
+      S.natures[p.id] = out;
+      S.examenCl[p.id] = props;
+    } catch (e) { /* silencieux : la barre repropose le bouton */ }
+    S.occupe = null;
+    rendre();
   }
 
   async function classer(p) {
@@ -1732,6 +1817,12 @@
       }, true);
       if (jeton !== S.jetons[p.id]) return;
       S.verifs[p.id] = res;
+      // ⚠️⚠️ Le classement part TOUT SEUL : attendre un clic, c'est compter
+      // sur un geste qu'on oublie — et tout ce que la colonne « Skills /
+      // Knowledge » portait finissait alors en compétences, en vrac.
+      // Il ne s'ouvre PAS à l'écran : on est venu vérifier les tâches. Il
+      // décide, et sa barre dit ce qu'il a décidé.
+      classerAuto(p);
     } catch (e) {
       if (jeton !== S.jetons[p.id]) return;
       S.erreur = e.message;

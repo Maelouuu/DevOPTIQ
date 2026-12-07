@@ -537,13 +537,6 @@ function majCompteListe(montres, total) {
 const nbActivites = (n) => `${n} ${ML(n === 1 ? 'activity' : 'activities')}`;
 
 function wireEntityShare() {
-  // « Accès à la carto » mène à la page Partage : tout le processus (rôles,
-  // titulaires, propositions) y vit. Régler la même chose à deux endroits
-  // finit toujours par donner deux réponses différentes.
-  $("#wizard-share-btn")?.addEventListener("click", () => {
-    const e = wizardState.selectedEntity;
-    window.location.href = e ? `/share/?entity_id=${e.id}` : "/share/";
-  });
   // Déposer une COPIE est autre chose : le destinataire repart avec SA carto,
   // qui ne reçoit plus rien. Ça reste une action sur l'entité, donc ici.
   $("#wizard-copy-btn")?.addEventListener("click", openShareModal);

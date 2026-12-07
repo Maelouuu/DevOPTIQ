@@ -216,10 +216,11 @@
                 <i class="fa-solid fa-pen"></i>
                 <span>{{ t('map.entity_btn_rename') }}</span>
               </button>
-              <button id="wizard-share-btn" class="em-action-btn em-action-share">
-                <i class="fa-solid fa-share-nodes"></i>
-                <span>{{ t('map.entity_btn_share') }}</span>
-              </button>
+              {#- ⚠️⚠️ « Accès à la carto » menait à la page Partage, qui n'existe
+                  plus : tout le réglage de l'accès — par personne, par statut, par
+                  rôle — vit dans la fenêtre « Accès » de la barre du haut, qui le
+                  montre pour TOUTES les cartos à la fois. Deux écrans pour un même
+                  réglage finissent par donner deux réponses. -#}
               <button id="wizard-copy-btn" class="em-action-btn em-action-copy"
                       title="{{ t('access.copy_hint') }}">
                 <i class="fa-solid fa-copy"></i>

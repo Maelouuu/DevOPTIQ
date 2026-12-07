@@ -469,10 +469,64 @@
 }
 
 .nav-moi-id {
+  position: relative;
   display: flex; align-items: center; gap: 8px;
   min-width: 0;
   padding: 0 9px 0 3px;
   border-right: 1px solid rgba(255, 255, 255, 0.28);
+  cursor: default;
+}
+.nav-moi-id:focus-visible { outline: 2px solid #5fffc0; outline-offset: 3px; border-radius: 999px; }
+
+/* ⚠️️ QUI VOUS ÊTES, au survol. Le nom de la cellule est tronqué à
+   150 px et son palier ne se lit NULLE PART dans l'application — c'est la
+   seule chose que cette bulle apporte, avec le compte de rôles.
+   ⚠️ Dessinée par la page, PAS un `title` : celui du système met une
+   seconde à sortir, ne se voit jamais au clavier, et se superposerait à
+   celle-ci si les deux cohabitaient (le piège déjà payé sur la matrice RH).
+   ⚠️ `pointer-events: none` : ce qui explique ne vole jamais le clic de ce
+   qu'il explique — le bouton de carto est à deux centimètres. */
+.nav-moi-bulle {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: max-content;
+  max-width: 280px;
+  padding: 10px 13px;
+  border-radius: 13px;
+  background: #0b2c22;
+  border: 1px solid rgba(73, 232, 164, 0.4);
+  color: #e9fff6;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 12px 30px rgba(3, 26, 19, 0.5);
+  opacity: 0;
+  transform: translateY(-5px);
+  pointer-events: none;
+  transition: opacity .14s ease, transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+.nav-moi-id:hover .nav-moi-bulle,
+.nav-moi-id:focus-visible .nav-moi-bulle { opacity: 1; transform: translateY(0); }
+.nav-moi-b-nom {
+  font-size: 13.5px; font-weight: 700;
+  color: #fff;
+  white-space: normal;
+  word-break: break-word;
+}
+.nav-moi-b-l {
+  display: flex; align-items: center; gap: 7px;
+  color: #a9f0d1;
+  font-weight: 600;
+}
+.nav-moi-b-l i { width: 13px; font-size: 11px; color: #49e8a4; flex-shrink: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-moi-bulle { transition: none; }
 }
 
 /* ⚠️⚠️ MENTHE, et c'est un renversement assumé. Cette note disait

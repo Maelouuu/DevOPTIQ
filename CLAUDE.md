@@ -16504,6 +16504,199 @@ DIAGRAMME — ni tâches, ni outils, ni compétences, ni analyses de temps, ni
 les rôles et les outils, qui sont communs à l'entreprise ?) et ce qui reste.
 À trancher.
 
+### NEUF POINTS RELEVÉS À L'USAGE, dont deux refontes (2026-12-07)
+
+Sept détails et deux morceaux : l'accès à une carto, et l'import. Chacun porte
+sa mesure.
+
+#### ⚠️⚠️ Les bulles de la barre de la page Carte étaient coupées EN DEUX
+
+Signalé sur deux captures, dont une sur l'écran d'un portable où « plusieurs
+des autres boutons » le font aussi. La cause est une seule ligne, et le
+symptôme ne la désigne pas.
+
+`.cs-pliable` est en `overflow: hidden` — c'est ce qui fait glisser les tuiles
+dans la poignée au repli — et il avait reçu de l'**air en bas**
+(`padding-bottom: var(--cs-tt-air)` plus une marge négative) pour que la bulle
+d'un bouton n'y soit pas tranchée. ⚠️ **Cet air ne réglait que la
+VERTICALE.** Une bulle de 250 px centrée sur une tuile de ~102 en déborde de
+~74 **de chaque côté** : elle sortait tranchée à gauche comme à droite, et
+c'est exactement ce que montrent les captures (« ACCÈS / Régler qui ouvre
+quelles cartogra… », « TOR / ap: shapes, bands and »).
+
+**La découpe ne sert qu'à DEUX moments** — replié (largeur nulle) et pendant
+les 420 ms du glissement, où sans elle les tuiles déborderaient de la boîte
+qui s'élargit. Elle ne vaut donc que là : `overflow: visible` au repos,
+`hidden` sous `.is-plie` et sous `.cs-glisse`, que `carto_scene.js` pose
+autour du mouvement.
+- ⚠️ **Et seulement sur un vrai clic** : au chargement il n'y a pas de
+  transition à couvrir, et la poser là couperait les bulles pour rien.
+- ⚠️ Une solution en `position: fixed` posée sur le body a été écartée : elle
+  demande des coordonnées, donc la conversion de zoom, pour un défaut qu'une
+  déclaration règle. ⓘ Et `.carto-scene`, l'autre boîte en `overflow: hidden`,
+  ne coupe rien ici : la rangée est en HAUT et la bulle sort vers le bas.
+
+#### ⚠️⚠️ Les activités hachurées ne ressortaient pas en mode Connexions
+
+« On avait pourtant déjà traité ce point et il n'est plus là. » Le correctif
+était bien là — et il ne pouvait pas se voir.
+
+`_cxApply` pose `s.color = '#3b82f6'` sur les formes extco et `#e2e8f0` sur
+tout le reste : l'écart est franc. Mais **une forme extco n'est pas peinte par
+`s.color`** — elle l'est par sa HACHURE (`fill: url(#hatch_…)`), et cette
+hachure est **PASTEL** (`bandPastel`) avec des traits à **0,65 d'opacité**.
+Posée à côté d'un gris très clair, elle tombait presque dessus.
+
+`ensureHatchPattern(vividHex, fort)` a donc **deux forces**. Au repos, la
+hachure dit « cette activité vient d'une autre carto » sans crier. En mode
+Connexions, celle d'une forme DÉSIGNÉE passe en version franche — fond blanc,
+traits pleins et plus épais — et son auréole s'épaissit avec elle : une seule
+désignation, dite deux fois plutôt qu'une.
+- ⚠️ **L'id du motif DIFFÈRE selon la force** (`hatch_f_…`) : sans ça le
+  premier motif créé serait réemployé pour l'autre, et le mode ne changerait
+  rien du tout.
+
+#### Le bouton qui ne peut pas servir est GRIS
+
+`.cva-b:disabled` portait `filter: saturate(.35)` — le vert de « Soumettre »
+restait reconnaissable : on lisait le geste qu'on vient faire, et il ne
+répondait pas. Il passe en `grayscale(1)` avec son propre fond.
+⚠️ **Le survol est neutralisé avec** : sans cette règle, `.cva-b:hover` et
+`.cva-b--vert:hover` relâchaient la couleur au passage du pointeur.
+⚠️ C'est un **renversement** du feu rouge/vert posé le 06/12 pour le socle —
+celui-là ne bouge pas, il porte un ÉTAT (le palier atteint ou non) ; ici le
+bouton n'en porte aucun, il est seulement hors d'usage.
+
+#### « Champion », plus « dessinateur »
+
+`carte.b_confier_t` et `carte.err_sans_personne` disaient « dessinateur » ;
+l'anglais disait déjà « Nobody is building this map yet ».
+ⓘ `carte.err_pas_dessinateur` garde son nom : une clé n'est pas un affichage,
+et sa phrase (« ce compte ne peut pas dessiner une carte ») reste juste.
+
+#### La cellule d'identité dit QUI VOUS ÊTES
+
+Son nom est tronqué à 150 px et **son palier ne se lit nulle part dans
+l'application**. Au survol, une bulle donne le nom entier, le palier et le
+nombre de rôles.
+- ⚠️ **Dessinée par la page, jamais un `title`** : celui du système met une
+  seconde à sortir, ne se voit pas au clavier, et se poserait PAR-DESSUS la
+  nôtre si les deux cohabitaient. L'attribut qui était là est retiré ;
+  `aria-label` porte la même phrase.
+- ⚠️ **Rien à calculer en JS** : `.nav-moi` vit HORS de `.card-nav`, la seule
+  boîte en `overflow: hidden` de cette barre. Un `position: absolute` suffit —
+  et c'est pour ça que le piège du zoom ne se présente pas ici.
+- ⚠️ `pointer-events: none` : ce qui explique ne vole jamais le clic de ce
+  qu'il explique, et le bouton de carto est à deux centimètres.
+- ⚠️ **Un COUNT indexé, jamais la liste** : cette cellule est rendue à CHAQUE
+  page. Et **les quatre clés de palier sont ÉCRITES** — une clé assemblée
+  échappe au contrôle de couverture (`bienvenue.PHRASE_PALIER`, même règle).
+
+#### ⚠️⚠️ L'ACCÈS : une troisième section, et elle vient EN PREMIER
+
+« On regroupe la section par personne dans la pop-up Accès. […] D'ailleurs la
+sélection par user surdomine les catégories globales. »
+
+**Cette dernière règle existait déjà, et nulle part on ne la disait.**
+`can_read` rend la main dès qu'un compte est nommé — ligne 5 de la fonction,
+AVANT le palier et avant les rôles. Décocher « champion » ne retire donc rien
+à celui qui est nommé à côté. Il n'y avait rien à coder : il y avait à
+l'écrire, et à mettre les trois réglages au même endroit.
+
+La matrice porte donc **trois sections**, dans une seule table — l'en-tête des
+colonnes est écrit une fois, et chaque groupe n'ajoute qu'une bande :
+**Par personne · Par statut · Par rôle**, dans cet ordre. ⚠️ **La position dit
+la priorité**, et la règle est écrite en toutes lettres dans la bande.
+- ⚠️ **Nommer quelqu'un ne rend PAS la carto commune**, contrairement à cocher
+  un rôle : l'accès nommé ouvre une carto PRIVÉE aussi, et c'est tout son
+  intérêt — pendant la création elle ne l'est pas encore, et c'est pourtant là
+  qu'un champion doit pouvoir la dessiner.
+- ⚠️ **Et une ligne RESTREINT** : « commune sans aucune case cochée » veut dire
+  « ouverte à tous » tant qu'il n'y a AUCUNE restriction. La bande le dit.
+- ⚠️ **Par CASE, comme les deux autres** : jamais la table entière — deux
+  personnes qui règlent l'accès en même temps s'effaceraient l'une l'autre.
+- ⚠️ **Une requête pour les comptes, une par carto pour ses nommés** — jamais
+  une par (compte, carto) : c'est la forme qui a mis le tableau des
+  compétences à deux minutes et demie.
+- **L'en-tête passe sur fond de NUIT** : l'aplat teal était à la même
+  température que la table en dessous, et l'ensemble se lisait comme un seul
+  bloc. Le teal reste la couleur de l'écran — il vit dans la pastille et dans
+  le halo. Chaque section garde sa teinte du liseré jusqu'à la case à cocher
+  (indigo, ambre, teal).
+
+#### LA PAGE PARTAGE S'EN VA
+
+Partis : `share.html`, `static/js/share.js`, `static/share.css`, le blueprint
+`share_page_bp` et sa route, le bouton violet « Accès à la carto » de la
+pop-up des entités, l'accent `.page--share`, la clé `map.entity_btn_share` et
+`tests/test_68_share_page.py`.
+- ⚠️ **La virgule de la ligne précédente part avec le sélecteur** dans
+  `ui-theme.css` : une liste qui se termine par une virgule est invalide, et
+  c'est TOUTE la règle des quatre dérivés qui tomberait — donc le gris sur les
+  neuf pages restantes. Les deux planchers de volume de `test_168` passent de
+  20 à 18 (neuf pages × deux sélecteurs).
+- ⚠️ **Le bouton « Envoyer une copie » RESTE** : déposer une copie est autre
+  chose — le destinataire repart avec SA carto, qui ne reçoit plus rien.
+- ⚠️ **Les routes d'API ne sont PAS retirées**, et c'est délibéré :
+  `/api/access/previews`, `/thumbnail.svg`, `/api/access/<e>/roles` et
+  `/api/access/<e>/comptes/<u>` n'ont plus d'appelant côté écran, mais elles
+  sont couvertes par `test_143`, `test_119` et `test_66`, et
+  `/roles/<r>/holders` sert encore à la page RH. Les retirer dans la même
+  passe que neuf autres points, c'est risquer ce qu'on ne mesure pas. **Ménage
+  à faire à part.**
+
+#### ⚠️⚠️ L'IMPORT : « pourquoi on a que une section tâche ? »
+
+La question était juste, et la réponse n'est pas un défaut de lecture.
+**Mesuré** sur le fichier du pilote : l'import récupère bien tout — 185 tâches,
+107 outils, 52 rôles, 251 compétences. Le rail de gauche liste les **FEUILLES**
+du fichier, pas les natures de données : un classeur à une seule feuille de
+tâches n'affiche donc qu'une carte, et les garants, les rôles de tâche, les
+outils et les compétences sont des **COLONNES** de cette feuille.
+
+Ce n'était donc pas la lecture, c'était **l'écran qui ne disait pas ce qu'il
+allait écrire**. `_apporte()` compte, et la carte l'affiche : « Cette feuille
+apporte aussi · 25 activités · 52 rôles · 107 outils · 251 compétences ».
+- ⚠️ **Des valeurs DISTINCTES** : « 185 outils » pour 185 lignes qui en citent
+  trois ne dirait rien de ce qui sera créé.
+- ⚠️ **Le découpage est celui de l'import** (`_liste`) : deux découpages
+  finiraient par annoncer autre chose que ce qui est écrit.
+- ⚠️ **Une nature à zéro ne s'affiche pas**, et la rangée disparaît quand la
+  feuille n'apporte rien d'autre. Les quatre libellés sont ÉCRITS : une clé
+  assemblée échappe au contrôle de couverture.
+
+#### Le classement des savoirs se fait SANS ATTENDRE
+
+« Il oubliera sûrement, donc cela devient trop brouillon. » Exact : le
+classement attendait un clic, et sans lui toute la colonne « Skills /
+Knowledge » partait en compétences, en vrac.
+
+`classerAuto(p)` part à la fin de chaque vérification d'une feuille de tâches.
+- ⚠️ **Il APPLIQUE, il n'ouvre pas l'écran** : on est venu vérifier les
+  tâches, et détourner le regard serait le brouillon qu'on retire. Il décide,
+  et sa barre dit ce qu'il a décidé.
+- ⚠️ **Ce dont l'IA DOUTE n'est pas retenu** (même règle que le classement à
+  la main) : un « low » posé tout seul se glisserait dans l'import sans que
+  personne ne l'ait vu. Il reste compétence, et la barre dit **combien sont à
+  vérifier** — c'est la seule chose qui invite à rouvrir.
+- ⚠️ **`S.examenCl[p.id]` garde de relancer** : la portée change, la liste se
+  revérifie, et l'IA serait rappelée pour rien — un appel qui coûte.
+- ⚠️ **Un échec est SILENCIEUX** : `S.erreur` bloquerait l'écran pour une
+  analyse que personne n'a demandée. La barre repropose son bouton.
+- **La barre DÉNOTE** (`.imh-ia-pre`, fond d'IA franc) : ce n'est pas un
+  compteur de plus au milieu des tâches, c'est une **décision que personne n'a
+  prise à la main**, et on doit la voir pour la contester.
+
+#### ⚠️ Deux cliquets qui ne gardaient rien, et c'est deux fois la même faute
+
+- **TREIZIÈME occurrence** : le commentaire de `_identite` qui EXPLIQUE
+  pourquoi on n'assemble pas une clé en cite forcément une — le cliquet s'est
+  attrapé dessus. Même chose dans `import_hub.js`. On retire les commentaires
+  avant de chercher, en Python comme en JS.
+- **`/share/` est la sous-chaîne de `/share/candidates`**, une route d'API du
+  dépôt de copie parfaitement vivante : le cliquet accusait du code sain. *Un
+  cliquet vise un fragment qui n'est la sous-chaîne de rien d'autre.*
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

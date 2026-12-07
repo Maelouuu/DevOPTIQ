@@ -22,10 +22,28 @@
        ⚠️ Elle est absente de l'ÉDITEUR et du viewer sans rien faire : ni l'un
        ni l'autre n'inclut cette barre. -->
   {% if compte %}
+  {#- ⚠️ Les deux formes sont RÉSOLUES ici, pas assemblées : une clé
+      construite échappe au contrôle de couverture, et le singulier ne couvre
+      pas les mêmes nombres d'une langue à l'autre. -#}
+  {% set n_r_1 = t('nav.me_role_1') %}
+  {% set n_r_n = t('nav.me_role_n') | replace('{n}', compte.n_roles) %}
   <div class="nav-moi nav-moi-hors" id="nav-moi">
-    <span class="nav-moi-id" title="{{ compte.nom }}">
+    {#- ⚠️ Plus d'attribut `title` : l'info-bulle du système sortirait
+        PAR-DESSUS la nôtre, une seconde plus tard et sans sa mise en forme.
+        `aria-label` porte la même phrase pour les lecteurs d'écran. -#}
+    <span class="nav-moi-id" tabindex="0" role="button"
+          aria-label="{{ compte.nom }} · {{ compte.palier_nom }} · {{ n_r_1 if compte.n_roles == 1 else n_r_n }}">
       <span class="nav-moi-av" aria-hidden="true">{{ compte.initiales }}</span>
       <span class="nav-moi-nom">{{ compte.nom }}</span>
+      {#- La bulle. ⚠️ `position: absolute` DANS `.nav-moi` : la cellule vit
+          hors de `.card-nav`, seule boîte en `overflow: hidden` de cette
+          barre — rien ne la coupe, et il n'y a donc aucune coordonnée à
+          calculer en JS. -#}
+      <span class="nav-moi-bulle" aria-hidden="true">
+        <span class="nav-moi-b-nom">{{ compte.nom }}</span>
+        <span class="nav-moi-b-l"><i class="fa-solid fa-shield-halved"></i>{{ compte.palier_nom }}</span>
+        <span class="nav-moi-b-l"><i class="fa-solid fa-user-tag"></i>{{ n_r_1 if compte.n_roles == 1 else n_r_n }}</span>
+      </span>
     </span>
     <button type="button" class="nav-moi-carto" id="nav-moi-carto"
             aria-expanded="false" aria-haspopup="dialog"
