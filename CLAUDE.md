@@ -16274,6 +16274,39 @@ validateur et pose son mot) et `/devrun/reconfier` remet aussi
 `validation_vue_le` à NULL : « Compris » écrit en BASE, donc une passe de mise
 au point consomme ce que la suivante vient regarder.
 
+## Éditeur carto : les noms saisis s'affichent en TEXTE (2026-12-07, routine)
+
+⚠️ **Neuf gabarits d'`editor.js` injectaient des noms saisis dans `innerHTML`
+sans échappement** : la liste des calques (`renderCalqueListUI`), la fenêtre de
+report du Master (`_offerMasterPropagation`), la modale de création plurielle
+(`_openBulkModal`, texte ET attribut `title` de la bande), la liste latérale
+(`renderCanvasMap` : groupes, membres, bandes, formes, flèches — et les
+couleurs des pastilles, qui sortaient de leur `style`), et la fenêtre
+d'ouverture (`openLoadDialog`). La carto et ses calques sont PARTAGÉS par
+l'entité : un `<img onerror=…>` écrit par un collègue ou lu dans un Visio
+s'exécutait chez qui ouvrait l'éditeur. Tout passe désormais par `_esc()`.
+**Règle : toute valeur venue de l'état de la carto ou du serveur qui entre
+dans un gabarit `innerHTML` passe par `_esc()`** (ou se pose en `textContent`).
+
+Reste NON corrigé (hors de ce lot) : `_showSaveWarningModal` interpole aussi
+des libellés bruts, mais n'est appelée nulle part (code mort). Le libellé
+« Création plurielle » du panneau latéral est écrit en dur en français.
+
+⚠️ Synchronisation OptiqCarto : le dépôt `OptiqCarto` n'est pas accessible à la
+routine — le correctif d'`editor.js` reste à reporter dans
+`OptiqCarto/static/js/editor.js`.
+
+Cliquets : `tests/test_195_editeur_minicarte_calques_export.py` — 100 cas
+(cadrage `fitView`, mini-carte, export SVG + légende, cycle complet des
+calques avec `fetch` simulé, écart entre calques, report du Master, création
+plurielle). 8 cliquets anti-injection, tous vérifiés en remettant l'ancien
+`editor.js`. Couverture CDP de Chromium : 117 fonctions nommées jamais
+exécutées → 76 (sur 231 nommées, les fonctions internes comptées).
+
+⚠️ Le venv de la routine n'embarque pas Playwright (absent de
+`requirements.txt`) : sans `pip install playwright==1.63.0`, les tests
+navigateur (173/174/188/189/190/194/195) SAUTENT et la suite paraît verte.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

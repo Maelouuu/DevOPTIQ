@@ -2096,8 +2096,8 @@ function renderCanvasMap() {
       const header = document.createElement('div');
       header.className = 'cmap-group-header' + (isHL ? ' highlighted' : '') + (isExp ? ' open' : '');
       header.innerHTML = `
-        <span class="cmap-group-dot" style="background:${color}"></span>
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${grp.label || 'Groupe'}</span>
+        <span class="cmap-group-dot" style="background:${_esc(color)}"></span>
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(grp.label || 'Groupe')}</span>
         <span class="cmap-group-count">${grp.shapeIds.length}</span>
         <i class="fa-solid fa-chevron-right cmap-group-arrow"></i>`;
 
@@ -2124,7 +2124,7 @@ function renderCanvasMap() {
         state.shapes.filter(s => grp.shapeIds.includes(s.id)).forEach(s => {
           const sub = document.createElement('div');
           sub.className = 'cmap-group-subitem';
-          sub.innerHTML = `<span class="cmap-color-swatch" style="background:${s.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.label || '(sans label)'}</span>`;
+          sub.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(s.color)}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(s.label || '(sans label)')}</span>`;
           sub.addEventListener('click', () => {
             selectShape(s.id, false, false);
             if (!propsOpen) setPropsOpen(true);
@@ -2146,7 +2146,7 @@ function renderCanvasMap() {
     state.bands.forEach(band => {
       const item = document.createElement('div');
       item.className = 'cmap-item' + (selectedBand === band.id ? ' selected' : '');
-      item.innerHTML = `<span class="cmap-color-swatch" style="background:${band.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${band.label || '(sans nom)'}</span>`;
+      item.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(band.color)}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(band.label || '(sans nom)')}</span>`;
       item.addEventListener('click', () => {
         selectedShapes.clear(); selectedConn = null;
         selectedBand = (selectedBand === band.id) ? null : band.id;
@@ -2175,7 +2175,7 @@ function renderCanvasMap() {
       const isSel = selectedShapes.has(s.id);
       const item = document.createElement('div');
       item.className = 'cmap-item' + (isSel ? ' selected' : '');
-      item.innerHTML = `<span class="cmap-color-swatch" style="background:${s.color}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.label || '(sans label)'}</span>`;
+      item.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(s.color)}"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(s.label || '(sans label)')}</span>`;
       item.addEventListener('click', () => {
         selectShape(s.id, false, false);
         focusOnShape(s, true);
@@ -2205,7 +2205,7 @@ function renderCanvasMap() {
       const item = document.createElement('div');
       item.className = 'cmap-item' + (isSel ? ' selected' : '');
       const label = c.label || `${from?.label || '?'} → ${to?.label || '?'}`;
-      item.innerHTML = `<span class="cmap-color-swatch" style="background:${c.color};border-radius:50%"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${label}</span>`;
+      item.innerHTML = `<span class="cmap-color-swatch" style="background:${_esc(c.color)};border-radius:50%"></span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(label)}</span>`;
       item.addEventListener('click', () => {
         selectConn(c.id);
         if (!propsOpen) setPropsOpen(true);
@@ -4900,7 +4900,7 @@ async function _offerMasterPropagation(apiBase) {
     <label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;hover:background:#f8fafc">
       <input type="checkbox" class="calque-propagate-cb" data-id="${c.id}" checked
         style="width:16px;height:16px;accent-color:#ec4899;cursor:pointer">
-      <span style="font-size:0.88rem;color:#1e293b">${c.name}</span>
+      <span style="font-size:0.88rem;color:#1e293b">${_esc(c.name)}</span>
     </label>`).join('');
   overlay.innerHTML = `
     <div style="background:#fff;border-radius:14px;padding:24px;min-width:340px;max-width:460px;box-shadow:0 8px 32px rgba(0,0,0,0.22)">
@@ -5138,7 +5138,9 @@ function renderCalqueListUI() {
     const item = document.createElement('div');
     item.className = 'cal-item' + (activeCalqueId === cal.id ? ' active' : '');
     item.dataset.id = cal.id;
-    item.innerHTML = `<span class="cal-item-name">${cal.name}</span><button class="cal-item-del" title="Supprimer ce calque"><i class="fa-solid fa-trash"></i></button>`;
+    // ⚠️ Le nom est saisi librement et partagé par toute l'entité : brut dans
+    // innerHTML, il devenait du balisage exécuté chez chaque collègue.
+    item.innerHTML = `<span class="cal-item-name">${_esc(cal.name)}</span><button class="cal-item-del" title="Supprimer ce calque"><i class="fa-solid fa-trash"></i></button>`;
     item.querySelector('.cal-item-name').addEventListener('click', async () => {
       const section = document.getElementById('cal-section');
       if (section) section.classList.remove('open');
@@ -5362,7 +5364,7 @@ async function openLoadDialog() {
   for (const name of files) {
     const item = document.createElement('div');
     item.className = 'load-item';
-    item.innerHTML = `<i class="fa-solid fa-diagram-project"></i><span>${name}</span><button class="load-delete" title="Supprimer"><i class="fa-solid fa-trash"></i></button>`;
+    item.innerHTML = `<i class="fa-solid fa-diagram-project"></i><span>${_esc(name)}</span><button class="load-delete" title="Supprimer"><i class="fa-solid fa-trash"></i></button>`;
 
     item.querySelector('span').addEventListener('click', async () => {
       const data = await fetch(_cartoLoadUrl(name)).then(r => r.json());
@@ -7978,7 +7980,7 @@ function _openBulkModal(shapeType, shapeSubtype, shapeName, previewClass) {
     const realIdx = state.bands.indexOf(band);
     return `<div style="display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid rgba(77,184,104,0.07)">
       <span style="width:18px;height:18px;border-radius:4px;background:${band.color};flex-shrink:0;display:inline-block;box-shadow:0 1px 4px rgba(0,0,0,0.3)"></span>
-      <span style="flex:1;font-size:12px;color:#D6EDD9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${band.label || ''}">${band.label || '(sans nom)'}</span>
+      <span style="flex:1;font-size:12px;color:#D6EDD9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${_esc(band.label || '')}">${band.label ? _esc(band.label) : '(sans nom)'}</span>
       <div style="display:flex;align-items:center;gap:0;border:1px solid rgba(77,184,104,0.22);border-radius:8px;overflow:hidden;background:rgba(77,184,104,0.06);flex-shrink:0">
         <button class="_bs-btn _bs-dec" data-bi="${realIdx}">−</button>
         <span class="_bulk-val" data-bi="${realIdx}" style="min-width:26px;text-align:center;font-size:13px;color:#D6EDD9;font-weight:600;user-select:none;padding:0 2px">1</span>
