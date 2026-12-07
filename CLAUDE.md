@@ -17190,6 +17190,59 @@ Décision » est un libellé d'activité du Visio du client
 (`tools/provisioning/carto/fluidclip_comptes_pilote.json`), donc une DONNÉE
 du banc.
 
+### ⚠️⚠️ SIX CLIQUETS SAUTAIENT POUR TOUJOURS, en disant la MAUVAISE raison (2026-12-08)
+
+Trouvé en cherchant pourquoi la suite rend **7 sautés**. Six cas de
+`test_192` lisaient les trois fichiers de la page Partage, **retirée la
+veille** — et la garde de `_lire` annonçait « absent de l'arbre d'image »,
+c'est-à-dire la raison du saut NORMAL du bytecode. On lisait « arbre
+d'image » et on passait.
+
+⚠️ C'est « un contrôle qui saute ne garde rien », et cette fois **le saut
+MENTAIT sur sa cause** : la famille habituelle rougit ou saute pour une
+raison vraie ; celle-ci se déguisait en saut légitime. Un fichier retiré du
+dépôt n'est pas un fichier absent de l'arbre d'image.
+
+**Le bloc n'avait pas disparu, il avait DÉMÉNAGÉ** : le sous-bloc « Confiée
+à » de la page Partage est devenu, le même jour, la section « Par personne »
+de la matrice d'accès. Les quatre cas sont donc **RÉÉCRITS** dessus
+(`TestLaSectionParPersonne`), jamais supprimés.
+
+⚠️⚠️ **Trois garanties sur quatre transfèrent telles quelles. La quatrième
+non** : la page Partage MASQUAIT sa liste, la matrice la RE-REND. On
+n'affirme donc chez elle que ce qui est vrai — l'écoute de `input`.
+**Affirmer le masquage aurait rougi à tort, ce qui est pire qu'un saut** :
+on aurait cherché un défaut dans du code sain.
+
+ℹ️ La garantie « l'accès nommé ouvre une carto NON commune » n'est pas perdue
+pour autant : `TestConfierNommement` la tient côté SERVEUR, où elle vit. Un
+cas d'écran qu'on retire se vérifie d'abord contre ce qui le double ailleurs.
+
+#### ⚠️ Et la garde ne saute plus DU TOUT
+
+Première réécriture : elle exceptait les sources `.py` et `.github/`, les
+deux familles que l'arbre d'image retire vraiment. Mesuré ensuite — **les six
+chemins de ce fichier sont des gabarits et du statique, que l'arbre d'image
+GARDE** : la branche n'était jamais atteinte. Une branche jamais atteinte est
+précisément ce qu'on venait de fermer. Un fichier absent est donc une
+suppression, le refus la NOMME en toutes lettres, et il rougit.
+
+⚠️⚠️ **Mon premier harnais de vérification n'atteignait PAS la garde** : il
+cassait la ligne du prédicat, alors que la garde ne se joue que derrière
+`os.path.isfile`. Le cliquet restait vert, et j'ai failli le croire. Elle
+s'éprouve en **RETIRANT un fichier**, pas en retouchant sa condition — *un
+cliquet qui n'atteint pas la branche qu'il garde ne garde rien*, la faute
+même qu'il dénonce.
+
+ℹ️ `test_197::TestLaPagePartageEstPartie` garde, lui, la **suppression** des
+trois fichiers : c'est une référence vivante, pas une lecture morte. Les deux
+ne se contredisent pas — l'un exige que les fichiers soient partis, l'autre a
+cessé de les lire.
+
+Mesuré : **64 passés + 6 sautés → 70 passés, 0 sauté**. Cinq défauts remis un
+par un, cinq cliquets tombés ; la garde éprouvée en retirant
+`static/carto_acces.css` (rouge, et le refus nomme la suppression).
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.
