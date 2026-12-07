@@ -133,6 +133,78 @@ PILOTE = [
 
 _classeur("roles.xlsx", ("Postes", ROLES))
 _classeur("pilote_task_list.xlsx", ("Sheet1", PILOTE))
+
+# ⚠️⚠️ LE VOLUME RÉEL, et il décide. Le fichier du pilote porte 41 activités
+# et 185 lignes, aux noms anglais qui passent sur deux lignes et avec quatre
+# pastilles par ligne — là où `PILOTE` ci-dessus en a QUATRE et SEPT. Une
+# maquette jugée sur le petit échantillon a été retenue puis refusée à
+# l'écran : « visuellement c'est très chargé, tu le vois bien avec le
+# screen ». Tout écran de cette fenêtre se regarde donc aussi sur ce
+# fichier-là.
+_DEPTS = ["Sales", "Finance", "Purchasing", "PDE", "Quality", "Logistics",
+          "Manufacturing", "Industrialization", "HR", "IT"]
+_ACTS = [
+    "Clarify RFQ Requirements and Technical Scope",
+    "Collect and Consolidate Child-Part Cost Estimates",
+    "Negotiate Supplier Framework Agreements",
+    "Identify Part Family and Existing Similar Parts",
+    "Develop Preliminary Technical Solution",
+    "Run Design Review with Cross-Functional Team",
+    "Validate Dimensional Capability on First Articles",
+    "Qualify the Injection Mould and Tooling Set",
+    "Release the Industrialization Plan to Operations",
+    "Define Packaging and Logistics Flow with Customer",
+    "Issue the Advanced Product Quality Planning File",
+    "Perform Supplier Audit and Capability Assessment",
+    "Build the Manufacturing Process Flow Diagram",
+    "Carry Out the Process Failure Mode Analysis",
+    "Establish the Control Plan and Inspection Frequencies",
+    "Set Up the Measurement System Analysis",
+    "Launch the Production Part Approval Submission",
+    "Monitor Scrap and First-Pass Yield at Ramp-Up",
+    "Handle Customer Change Requests and Deviations",
+    "Close Out the Project and Transfer to Serial Life",
+]
+_TACHES = [
+    "Read the customer specification in full",
+    "List the open technical questions for the customer",
+    "Collect the child-part prices from the suppliers",
+    "Build the cost breakdown structure",
+    "Prepare the negotiation file and the target price",
+    "Check the similar existing parts in the PLM",
+    "Draft the preliminary drawing and tolerance scheme",
+    "Book the review slot and circulate the agenda",
+    "Record the review minutes and the action list",
+]
+_OUTILS = ["Teamcenter", "SAP", "Excel", "Outlook", "Minitab", "Teams",
+           "Zeiss CMM", "Moldflow", "Catia V5", "Power BI"]
+_COMPS = [
+    "Knowledge of Customer Specifications", "Customer Communication Skills",
+    "Technical Documentation Writing", "Analytical Thinking",
+    "Standards and Norms Knowledge", "Costing and Cost Breakdown",
+    "SAP Process Knowledge", "Supplier Price Analysis", "Negotiation",
+    "Contract Law Knowledge", "Stakeholder Management", "CAD Proficiency",
+    "GD&T Understanding", "Statistical Process Control",
+    "Measurement Systems Analysis", "Risk and Change Awareness",
+    "Project Planning", "Problem Solving Methodology",
+]
+_LOURD = [PILOTE[0]]
+for _i, _a in enumerate(_ACTS):
+    for _j in range(4 + _i % 6):           # de 4 à 9 tâches par activité
+        _t = _TACHES[(_i * 3 + _j) % len(_TACHES)]
+        _o = ", ".join(_OUTILS[(_i + _j) % 10:(_i + _j) % 10 + 2]) or "Excel"
+        _c = ", ".join(_COMPS[(_i * 2 + _j) % 16:(_i * 2 + _j) % 16 + 3])
+        _LOURD.append([
+            str(_i + 1) if _j == 0 else None,
+            _DEPTS[_i % 10] if _j == 0 else None,
+            _a if _j == 0 else None,
+            ("%s Management" % _DEPTS[_i % 10]) if _j == 0 else None,
+            _t, _o,
+            "%s engineer" % _DEPTS[_i % 10].lower(),
+            ("%s manager" % _DEPTS[_i % 10].lower()) if _j == 0 else None,
+            _c, "revu en CFT" if _j == 1 else None,
+        ])
+_classeur("pilote_lourd.xlsx", ("Task List", _LOURD))
 _classeur("taches_rfq_client.xlsx", ("RFQ tasks", TACHES))
 _classeur("outils.xlsx", ("Outils", OUTILS))
 _classeur("export_sirh.xlsx", ("Export", [

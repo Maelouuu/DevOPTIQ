@@ -16869,6 +16869,172 @@ filtre « à rattacher », recherche qui masque et **garde le curseur**, et
 **zéro fuite française sur l'écran anglais** (125 textes relevés, attributs
 compris), zéro clé brute, zéro débordement horizontal.
 
+### L'IMPORT SE DÉCOUPE EN TROIS ÉTAPES (2026-12-07, même jour)
+
+« Je ne suis encore vraiment pas convaincu, visuellement c'est très chargé, tu
+le vois bien avec le screen. De plus la section sur le côté est importante
+mais nous prend pas mal d'espace. Il faut simplifier, moins surcharger, faire
+des sections déroulantes pour les infos trop nombreuses — pour un user qui ne
+connaît rien, arriver là-dessus c'est ingérable à comprendre. Découpe en
+plusieurs étapes, plusieurs paliers s'il faut. Et l'IA pour les savoirs
+savoir-faire, c'est toujours pas bon : on ne doit pas avoir de bouton pour la
+demander, cela doit se faire lors du chargement, on ne doit pas quitter la
+fenêtre de chargement avant, et on doit arriver sur la pop-up seulement une
+fois qu'on a eu ses retours. »
+
+#### ⚠️⚠️ LA MAQUETTE RETENUE LA VEILLE MENTAIT PAR SON ÉCHANTILLON
+
+Les deux colonnes avaient été **tranchées sur maquette** et retenues — et le
+résultat déplaît quand même. La cause n'est pas la méthode, c'est le JEU DE
+DONNÉES qu'on lui a donné : douze activités aux noms courts, deux ou trois
+pastilles par ligne. Le fichier réel du pilote en porte **41, aux noms
+anglais qui passent sur deux lignes, et quatre pastilles**. Ce que la
+maquette montrait aéré arrive dense.
+
+**Une maquette se dessine au VOLUME RÉEL.** `tools/devrun_import.py` sert
+donc `pilote_lourd.xlsx` (20 activités, 126 lignes, noms longs, colonne
+« Skills/ Knowleged » fournie) : sans un fichier de cette forme, on ne juge
+jamais que le cas heureux — c'est la règle déjà écrite pour les activités non
+chiffrées de la page Temps et pour les trois domaines techniques du banc des
+compétences, appliquée ici à la DENSITÉ.
+
+Le parcours : `Nature → Fichier → ① Chargement → ② Rattacher → ③ Vérifier →
+Import`.
+
+#### ① Le chargement est BLOQUANT, et c'est ce qui supprime les boutons
+
+`preparer()` pose l'écran de chargement, lit le fichier, puis fait tourner
+l'IA — **rapprochement des activités, puis classement des savoirs** — et ne
+pose l'écran suivant qu'une fois qu'elle a répondu. Il n'existe plus un seul
+bouton pour la demander.
+
+- ⚠️⚠️ **Ce qu'on y gagne n'est pas du temps, c'est de ne plus OUBLIER.**
+  C'était déjà la raison du classement automatique (06/12) : tout ce que
+  portait la colonne « Skills / Knowledge » finissait en compétences, en
+  vrac, parce que personne ne pensait à cliquer. Le temps, lui, est le MÊME
+  qu'avant — simplement payé d'un coup, et une seule fois.
+- ⚠️ **Le chargement n'est PAS une étape du rail** : on ne le traverse pas, on
+  l'attend. L'y montrer ferait croire qu'il y a quelque chose à y faire.
+- ⚠️ **Il n'a qu'une sortie : annuler.** On ne revient pas en arrière (le
+  fichier est lu) et on n'avance pas (c'est elle qu'on attend) ; un bouton
+  éteint de plus ne dirait rien que la roue ne dise déjà.
+- ⚠️ **Le rail VIDE gardait son fond et son padding** : une pastille grise
+  flottait à côté de la croix. `.imh-etapes:empty`. Vu SUR CAPTURE.
+- ⚠️ **Changer de carto repasse par le chargement** (`relancer`) : les
+  activités candidates changent, donc ce que l'IA avait rapproché ne vaut
+  plus — `S.examen` est justement clé sur la portée.
+- ⚠️ **L'IA APPLIQUE ce dont elle est sûre**, comme le classement le faisait
+  déjà, et **ce dont elle DOUTE arrive VIDE**. La règle « rien de ce que
+  propose l'IA ne touche la liste sans compte rendu » tient toujours :
+  l'étape ② EST ce compte rendu, chaque rapprochement y porte sa raison et se
+  corrige d'un clic. ⚠️ Un échec est **silencieux** — `S.erreur` bloquerait le
+  chargement pour une analyse que personne n'a demandée, et l'étape ② montre
+  de toute façon ce qui reste.
+
+#### ② Rattacher : une seule question, pleine largeur
+
+`aRattacher()` décide si l'étape existe : **un palier qu'on ne visitera
+jamais n'est pas un palier**, et le rail ne l'affiche qu'alors.
+
+- ⚠️ **La liste est FIGÉE à l'entrée** (`figerRattacher`) : remplir une
+  activité la ferait sortir de `aDecider`, et toutes les suivantes
+  remonteraient sous le pointeur — le piège déjà payé sur l'écran de
+  classement.
+- ⚠️ **On n'EMPÊCHE pas de continuer** : refuser 160 tâches parce que 4
+  activités ne s'apparient pas serait un recul, et l'écran ③ les nomme. Le
+  pied dit ce qui reste, il ne le bloque pas.
+- ⚠️⚠️ **`.imh-sel` porte `flex: 1 1 220px`, écrit pour une RANGÉE.** Posée
+  dans une colonne, cette base de 220 px est une **HAUTEUR** : le select
+  sortait à 218 px de haut et la ligne de rattachement à 280. Mesuré à
+  l'écran, pas au calcul — **5 307 → 1 841 px** pour 19 décisions.
+
+#### ③ Vérifier : trois chiffres, et tout le détail replié
+
+Le récapitulatif dit ce qui va s'écrire (tâches ajoutées · déjà dans la carto
+· activités du fichier) et ce qui part avec (rôles, outils, savoirs,
+savoir-faire, compétences). Le reste vit derrière quatre sections repliées :
+les feuilles, les lignes, le classement de l'IA, ce qui ne partira pas.
+
+Mesuré au banc (1600 × 1000, corps visible 703 px) sur le fichier lourd :
+**424 px de contenu → AUCUN défilement**, là où la liste d'avant en demandait
+≈ 17 500.
+
+- ⚠️ **Une section vide ne se déplie pas : elle ne paraît pas du tout.** Un
+  titre au-dessus de rien se lit comme un défaut.
+- ⚠️ **Recliquer la section ouverte la REFERME** : sans ce retour, on ne
+  revient jamais au récapitulatif qu'on est venu lire.
+- ⚠️ **La destination était rendue DEUX FOIS** en import multiple : dans le
+  récapitulatif, et de nouveau dans la ligne d'identité de la feuille.
+  Vu SUR CAPTURE. Le récapitulatif la porte — c'est lui qui dit ce qui va
+  s'écrire et où.
+- ⚠️ **`blocSavoirs` ne lisait que la PREMIÈRE feuille de tâches**, alors que
+  la marque de la section compte les libellés de TOUTES : en import multiple,
+  le compte et la liste ne disaient pas la même chose.
+- ⚠️ **Le retour mène à l'étape PRÉCÉDENTE**, pas au dépôt : un parcours
+  découpé se remonte marche par marche.
+
+#### ⚠️⚠️ De quelle feuille parle le contrôle qu'on touche
+
+Les deux étapes montrent **PLUSIEURS feuilles à la fois**, là où l'écran
+d'avant n'en montrait qu'une : une case cochée, un `<select>` ou un filtre
+écrirait sinon dans la part ACTIVE, qui n'est pas forcément celle de la ligne
+qu'on vient de toucher. Chaque bloc de feuille porte donc son
+`data-part-id`, et `partDe(el)` tranche — pour le clic comme pour le
+changement.
+
+#### Ce qui part avec les écrans qu'il servait
+
+- **Le tiroir de classement** : plus aucun écran n'émettait
+  `data-action="classer"`. Un écran injoignable est un piège — on croit le
+  tenir à jour. Partis avec lui : `blocClassement`, `filtrerClassement`,
+  `majClassement`, `appliquerClassement`, `classer`, `reclasser`, et
+  **8 clés** (`cl_appliquer`, `cl_titre`, `cl_bilan`, `cl_q`…).
+  ⚠️ `cl_savoir`, `cl_savoir_faire` et `cl_competence` RESTENT : `libNature`
+  les lit, et c'est lui qui nomme les trois boutons de la section. Un
+  nettoyage par PRÉFIXE les aurait emportées.
+- **Le rail des feuilles** (`rail()`), **le compte rendu de rapprochement**
+  (`blocRapport`, `S.rapport`, `appliquerRapport`), **`blocApporte`**,
+  **`montrerRecents`** (plus rien n'écrivait `S.recents`), et **les deux
+  colonnes**.
+- ⚠️⚠️ **`filtrerActivites` n'avait PLUS DE DÉFINITION** : elle était partie
+  avec la colonne de gauche, et l'écouteur qui l'appelle lui avait survécu.
+  Une touche dans un autre champ de la fenêtre aurait levé une
+  ReferenceError. Trouvé par le contrôle « appelée sans définition », pas à
+  l'œil.
+- Bilan : **48 clés** retirées (37 ajoutées), **88 règles CSS**,
+  ≈ 1 100 lignes de JS.
+
+#### ⚠️ Cinq pièges, tous déjà connus
+
+- ⚠️ **Une borne de coupe CSS doit être le DÉBUT d'une règle.** Coupée au
+  milieu d'un sélecteur, le corps reste sur une classe vivante — c'est le
+  défaut déjà payé sur `.imh-ia-ic`.
+- ⚠️ **Un motif d'injection trop strict ne crie pas, il RATE** : quatre
+  injections du gabarit écrivent `| tojson` avec des espaces autour de la
+  barre, et le contrôle les a simplement ignorées.
+- ⚠️ **Une valeur de catalogue qui porte une apostrophe est écrite entre
+  guillemets DOUBLES** : un motif qui n'accepte que les simples n'en relève
+  qu'une des deux, et accuse une traduction parfaitement saine.
+- ⚠️ **`/parametres/set_language` est un POST qui prend du JSON** : un GET
+  rend 405, en silence pour qui ne lit pas la console — et l'écran reste en
+  français pendant qu'on croit mesurer l'anglais.
+- ⚠️ **Un gestionnaire de route Playwright qui dort bloque le greenlet**
+  entier : les `evaluate` qui suivent s'exécutent tous APRÈS, et on lit un
+  état qui n'est plus celui de la capture. La capture, elle, dit vrai.
+
+Tests : `tests/test_198_import_trois_etapes.py` (**61 cas**, qui REMPLACE
+`test_198_import_deux_colonnes` — un fichier qui affirme une structure
+disparue ne garde plus rien) ; **18 cas réécrits** dans `test_193`,
+`test_197` et `test_137`, jamais supprimés. **56 défauts remis un par un,
+56 cliquets tombés.** Suite : **6 377 passés**, 7 sautés.
+
+Éprouvé au banc (`tools/devrun_import.py`) à 1600 × 1000 dans les deux
+langues, **sur capture**, sur le fichier lourd ET sur un classeur à six
+feuilles : les trois écrans, les quatre sections, le classement corrigé sur
+place, **zéro fuite française sur l'écran anglais** (241 textes relevés,
+attributs compris), zéro clé brute, zéro erreur console, zéro débordement
+horizontal.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

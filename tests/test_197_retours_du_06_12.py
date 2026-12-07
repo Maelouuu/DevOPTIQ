@@ -30,6 +30,26 @@ def sans_commentaires_js(src):
     return re.sub(r"(?m)^\s*//.*$", " ", src)
 
 
+def corps_js(src, nom):
+    """Le corps d'une fonction JS, borné sur SA propre accolade.
+
+    ⚠️ Découper entre deux noms de fonction casse dès que la voisine part —
+    et elle est partie trois fois cette semaine.
+    """
+    i = src.index("function %s(" % nom)
+    j = src.index("{", i)
+    p, k = 0, j
+    while k < len(src):
+        if src[k] == "{":
+            p += 1
+        elif src[k] == "}":
+            p -= 1
+            if p == 0:
+                return src[j:k + 1]
+        k += 1
+    raise AssertionError("corps de %s non borné" % nom)
+
+
 def sans_commentaires_css(src):
     return re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
 
@@ -360,42 +380,41 @@ class TestCeQueLaFeuilleApporte:
         assert '"apporte": _apporte(lignes)' in bloc
 
     def test_l_ecran_le_MONTRE(self):
+        """⚠️ RÉÉCRIT le 07/12 : `blocApporte` est parti avec la liste des
+        feuilles ; ce que l'import apporte EN PLUS des tâches se lit
+        désormais dans le RÉCAPITULATIF de l'écran « Vérifier », en grand et
+        une seule fois pour tout le fichier. La garantie ne bouge pas :
+        l'écran dit ce qu'il va écrire."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        # ⚠️ `${...}` : `function blocApporte(v)` contient `blocApporte(v)`,
-        # et retirer l'APPEL laissait le cas vert.
-        assert "${blocApporte(v)}" in js, "le bloc n'est pas rendu"
-        assert "function blocApporte" in js
+        corps = corps_js(js, "blocRecap")
+        assert "v.apporte" in corps, "le récapitulatif ne lit plus `apporte`"
+        assert "ve_avec" in corps, "la rangée n'est pas nommée"
+        assert "function blocApporte" not in js, (
+            "l'ancienne pastille survit sans lecteur")
 
     def test_une_nature_a_ZERO_ne_s_affiche_pas(self):
-        """« 0 outil » n'apprend rien, et la ligne disparaît entièrement
-        quand la feuille n'apporte rien d'autre.
-
-        ⚠️ RÉÉCRIT le 07/12 : la rangée de pastilles est devenue une LIGNE
-        dans la colonne de gauche. La garantie ne bouge pas.
-        """
+        """« 0 outil » n'apprend rien, et la rangée disparaît entièrement
+        quand le fichier n'apporte rien d'autre."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("function blocApporte"):]
-        bloc = bloc[:bloc.index("\n  }")]
-        assert ".filter(" in bloc and "] > 0)" in bloc, bloc
-        assert "if (!items.length) return ''" in bloc
+        corps = corps_js(js, "blocRecap")
+        assert "const puce = (n, lib, cl) => n ?" in corps, corps
+        assert "${avec ? " in corps, "la rangée paraît même vide"
 
     def test_les_libelles_ne_s_ASSEMBLENT_pas(self):
+        """Une clé assemblée échappe au contrôle de couverture : le jour où
+        une nature s'ajoute, sa phrase s'afficherait en clair."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("function blocApporte"):]
-        bloc = bloc[:bloc.index("\n  }")]
-        assert "'ap_' +" not in bloc
-        # ⚠️ `ap_activites` est partie AVEC son lecteur le 07/12 : le compte
-        # des activités vit désormais dans l'en-tête de la colonne de gauche,
-        # qui le dit en grand. Les trois autres restent écrites en toutes
-        # lettres — une clé assemblée échappe au contrôle de couverture.
-        for cle in ("ap_roles", "ap_outils", "ap_competences"):
-            assert "'%s'" % cle in bloc
+        corps = corps_js(js, "blocRecap")
+        assert "'ap_' +" not in corps
+        for cle in ("ap_roles", "ap_outils", "ap_competences",
+                    "cl_n_savoir", "cl_n_savoir_faire"):
+            assert "'%s'" % cle in corps, cle
 
     def test_les_cles_existent_dans_les_deux_langues(self):
         from Code.translations import TRANSLATIONS
         for lang in ("fr", "en"):
-            for cle in ("imph.ap_titre", "imph.ap_roles",
-                        "imph.ap_outils", "imph.ap_competences", "imph.ap_quoi"):
+            for cle in ("imph.ve_avec", "imph.ap_roles", "imph.ap_outils",
+                        "imph.ap_competences", "imph.cl_n_savoir"):
                 assert TRANSLATIONS[lang].get(cle), "%s manque en %s" % (cle, lang)
 
 
@@ -403,63 +422,61 @@ class TestCeQueLaFeuilleApporte:
 #  9 · LE CLASSEMENT SE FAIT SANS ATTENDRE
 # ══════════════════════════════════════════════════════════════════════
 class TestLeClassementSeFaitSansAttendre:
+    """⚠️⚠️ RÉÉCRIT le 07/12 : il ne tourne plus à la VÉRIFICATION mais au
+    CHARGEMENT, qui est devenu bloquant — « on ne doit pas avoir de bouton
+    pour demander à l'IA, et on ne doit pas quitter la fenêtre de chargement
+    avant d'avoir eu ses retours ». Tout le reste tient."""
 
-    def test_la_verification_le_lance(self):
+    def test_le_CHARGEMENT_le_lance(self):
         """⚠️ Attendre un clic, c'est compter sur un geste qu'on oublie — et
         tout ce que la colonne « Skills / Knowledge » portait finissait alors
         en compétences, en vrac."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("async function verifier(p)"):]
-        bloc = bloc[:bloc.index("function montrerRecents")]
-        assert "classerAuto(p)" in bloc
+        corps = corps_js(js, "preparer")
+        assert "classerAuto(p)" in corps, corps
+        assert "classerAuto" not in corps_js(js, "verifier"), (
+            "il repart à chaque vérification")
 
-    def test_il_APPLIQUE_sans_ouvrir_l_ecran(self):
-        """On est venu vérifier les tâches : il décide, et sa barre dit ce
-        qu'il a décidé."""
+    def test_il_APPLIQUE_sans_ouvrir_d_ecran(self):
+        """On n'est pas venu classer : il décide, et la section dit ce qu'il
+        a décidé."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("async function classerAuto"):]
-        bloc = bloc[:bloc.index("async function classer(p)")]
-        assert "S.natures[p.id] = out" in bloc, "il n'applique rien"
-        assert "S.classement =" not in bloc, "il ouvre l'écran de classement"
+        corps = corps_js(js, "classerAuto")
+        assert "S.natures[p.id] = out" in corps, "il n'applique rien"
+        assert "S.ecran" not in corps, "il détourne l'écran"
 
     def test_ce_dont_l_IA_doute_n_est_PAS_retenu(self):
         """Un « low » posé tout seul se glisserait dans l'import sans que
         personne ne l'ait vu."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("async function classerAuto"):]
-        bloc = bloc[:bloc.index("async function classer(p)")]
-        assert "confiance !== 'low'" in bloc
+        assert "confiance !== 'low'" in corps_js(js, "classerAuto")
 
-    def test_il_ne_se_relance_pas_a_chaque_verification(self):
+    def test_il_ne_se_relance_pas_pour_rien(self):
         """La portée change, la liste se revérifie, et l'IA serait rappelée
         pour rien — un appel qui coûte."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("async function classerAuto"):]
-        bloc = bloc[:bloc.index("async function classer(p)")]
-        assert "if (S.examenCl[p.id]" in bloc
+        assert "if (S.examenCl[p.id]" in corps_js(js, "classerAuto")
 
     def test_un_echec_est_SILENCIEUX(self):
-        """⚠️ `S.erreur` bloquerait l'écran pour une analyse que personne n'a
-        demandée. La barre repropose son bouton : rien n'est perdu."""
+        """⚠️ `S.erreur` bloquerait le chargement pour une analyse que
+        personne n'a demandée, et la section montrera de toute façon ce qui
+        reste en compétence."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("async function classerAuto"):]
-        bloc = bloc[:bloc.index("async function classer(p)")]
-        assert "S.erreur" not in bloc
+        assert "S.erreur" not in corps_js(js, "classerAuto")
 
-    def test_la_barre_DIT_le_doute(self):
-        """⚠️ RÉÉCRIT le 07/12 : les TROIS bandes de l'IA n'en font plus
-        qu'une (`barreIA`), et le travail de l'IA se voit LÀ OÙ IL S'APPLIQUE
-        — le classement dans le compte de chaque ligne. Ce qui reste vrai, et
-        qui comptait ici : la pré-décision se VOIT, avec son doute, parce que
-        personne ne l'a prise à la main.
-        """
+    def test_le_doute_se_VOIT_dans_la_section(self):
+        """⚠️ Ce qui comptait ici et qui ne bouge pas : la pré-décision se
+        voit, avec son doute, parce que personne ne l'a prise à la main. Elle
+        se lit maintenant sur la LIGNE du libellé, et la marque de la section
+        en porte le compte."""
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        bloc = js[js.index("function barreIA"):]
-        bloc = bloc[:bloc.index("\n  }")]
-        assert "cl_doute" in bloc, bloc
-        assert "cl_revoir" in bloc, bloc
-        assert "confiance === 'low'" in bloc, "le doute n'est plus compté"
+        corps = corps_js(js, "blocSavoirs")
+        assert "confiance === 'low'" in corps, "le doute ne se signale plus"
+        assert "ve_doute" in corps, corps
+        marque = corps_js(js, "sectionsVerifier")
+        assert "confiance === 'low'" in marque and "ve_a_verifier" in marque, (
+            "la section ne compte plus ce qui est à vérifier")
         from Code.translations import TRANSLATIONS
         for lang in ("fr", "en"):
-            for cle in ("imph.cl_doute", "imph.cl_revoir"):
+            for cle in ("imph.ve_doute", "imph.ve_a_verifier"):
                 assert TRANSLATIONS[lang].get(cle), "%s manque en %s" % (cle, lang)

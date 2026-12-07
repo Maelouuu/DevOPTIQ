@@ -64,15 +64,15 @@
       pour: null,      // 'comptes' quand la fenêtre s'ouvre depuis la page Comptes
       options: { creer_roles: false },
       rapport: null,   // rattachements proposés par l'IA, en attente de validation
-      classement: null,  // natures de compétence proposées par l'IA, en attente
       natures: {},     // ce qui a été RETENU du classement, par part
       examenCl: {},    // ce que l'IA avait proposé, pour rouvrir l'écran
-      clFiltre: {},    // le filtre de la liste du classement, par part
       lecture: null,   // lecture d'une feuille par l'IA, en attente de validation
-      recents: null,   // groupes que l'IA vient de rattacher : mis en évidence
       examen: {},      // ce que l'IA a déjà examiné, par part et par portée
       deplie: {},      // correspondance des colonnes ouverte, par part
       natOuverte: {},  // « ce n'est pas ça ? » ouvert, par part
+      charge: null,    // l'avancement du chargement : { lire, rapprocher, classer }
+      ouverte: null,   // la section dépliée de l'écran « Vérifier »
+      raOuverte: null, // l'activité dépliée de l'écran « Rattacher »
       actSel: {},      // l'activité du fichier ouverte à droite, par part
       actFiltre: {},   // ce qu'on cherche dans la colonne de gauche
       actRat: {},      // elle ne montre que ce qui reste à rattacher
@@ -189,10 +189,14 @@
     setTimeout(() => dom.fenetre.focus(), 30);
   }
 
+  // Les écrans où un fichier est lu et pas encore importé : partir de là
+  // demande confirmation.
+  const EN_COURS = new Set(['chargement', 'rattacher', 'verifier']);
+
   function fermer(force) {
     // Rien n'est écrit avant « Importer » : partir est sans conséquence, mais
     // on ne jette pas une vérification en cours d'examen sur un clic égaré.
-    if (!force && S.ecran === 'revue' && S.parts.length && S.occupe !== 'import') {
+    if (!force && EN_COURS.has(S.ecran) && S.parts.length && S.occupe !== 'import') {
       S.quitter = true;
       rendrePied();
       return;
@@ -231,12 +235,13 @@
   function rendre() {
     if (!dom.racine || dom.racine.hidden) return;
     const haut = dom.corps.scrollTop;
-    const vue = S.ecran + (S.rapport ? ':rapport' : '') + (S.lecture ? ':lecture' : '')
+    const vue = S.ecran + (S.lecture ? ':lecture' : '')
       + (S.confirme ? ':confirme' : '');
     dom.fenetre.style.setProperty('--tc', COULEUR[S.type] || '#db2777');
     dom.fenetre.dataset.ecran = S.ecran;
     rendreTete();
-    const ecran = { choix: ecranChoix, depot: ecranDepot, revue: ecranRevue,
+    const ecran = { choix: ecranChoix, depot: ecranDepot, chargement: ecranChargement,
+                    rattacher: ecranRattacher, verifier: ecranVerifier,
                     fin: ecranFin, historique: ecranHistorique }[S.ecran];
     dom.corps.innerHTML = erreurHtml() + ecran();
     rendrePied();
@@ -259,12 +264,27 @@
     // ⚠️ Le titre est rendu par le gabarit : on le remet tel quel en sortant,
     // sinon la fenêtre garderait « Historique » pour importer.
     dom.titre.textContent = TITRE;
+    dom.logo.innerHTML = `<i class="fa-solid ${S.type ? ICONE[S.type] : 'fa-file-import'}"></i>`;
+    /* ⚠️⚠️ LE CHARGEMENT N'EST PAS UNE ÉTAPE DU RAIL : on ne le traverse pas,
+       on l'attend. L'y montrer ferait croire qu'il y a quelque chose à y
+       faire — or c'est précisément le moment où il n'y a rien à faire. */
+    if (S.ecran === 'chargement') {
+      dom.etapes.innerHTML = '';
+      dom.sous.textContent = L('ch_sous');
+      return;
+    }
     // Sans choix de nature, l'étape « Nature » n'existe pas : une étape déjà
     // franchie avant d'avoir rien fait se lit comme une étape sautée.
-    const ecrans = modeComptes() ? ['depot', 'revue', 'fin'] : ['choix', 'depot', 'revue', 'fin'];
+    // ⚠️ Et « Rattacher » ne paraît QUE si ce fichier a quelque chose à
+    // rattacher : un palier qu'on ne visitera jamais n'est pas un palier.
+    const ecrans = [];
+    const etapes = [];
+    if (!modeComptes()) { ecrans.push('choix'); etapes.push(L('etape_nature')); }
+    ecrans.push('depot'); etapes.push(L('etape_fichier'));
+    if (aRattacher()) { ecrans.push('rattacher'); etapes.push(L('etape_rattacher')); }
+    ecrans.push('verifier'); etapes.push(L('etape_verif'));
+    ecrans.push('fin'); etapes.push(L('etape_import'));
     const i = ecrans.indexOf(S.ecran);
-    const etapes = [L('etape_nature'), L('etape_fichier'), L('etape_verif'), L('etape_import')]
-      .slice(modeComptes() ? 1 : 0);
     dom.etapes.innerHTML = etapes.map((lib, j) => {
       const cl = j < i ? 'fait' : (j === i ? 'ici' : '');
       const puce = j < i ? '<i class="fa-solid fa-check"></i>' : String(j + 1);
@@ -273,12 +293,13 @@
     const sous = {
       choix: L('sous_choix'),
       depot: S.type ? F('sous_depot', { x: nature(S.type).nom }) : '',
-      revue: S.rapport || S.lecture ? L('sous_ia') : L('sous_revue'),
+      rattacher: L('sous_rattacher'),
+      verifier: S.lecture ? L('sous_ia') : L('sous_revue'),
       fin: L('sous_fin'),
     }[S.ecran];
     dom.sous.textContent = sous || '';
-    dom.logo.innerHTML = `<i class="fa-solid ${S.type ? ICONE[S.type] : 'fa-file-import'}"></i>`;
   }
+
 
   function erreurHtml() {
     if (!S.erreur) return '';
@@ -366,28 +387,337 @@
   }
 
   // ── 3 · Vérifier ───────────────────────────────────────────────────
-  function ecranRevue() {
-    // ⚠️ La confirmation prend TOUT l'écran : elle porte sur l'import
-    // entier, pas sur une feuille. Posée dans une part, on la lirait
-    // comme une remarque sur cette feuille-là.
-    if (S.confirme) return blocConfirme();
-    const p = partActive();
-    if (!p) return '';
-    if (S.type !== 'multiple') {
-      return `<div class="imh-revue" style="--tc:${COULEUR[p.type] || COULEUR[S.type]}">
-        ${tetePart(p)}${corpsPart(p)}
-      </div>`;
+  // ══════════════════════════════════════════════════════════════════
+  //  ① LE CHARGEMENT — l'IA travaille ICI, une fois
+  // ══════════════════════════════════════════════════════════════════
+  /* ⚠️⚠️ ON NE QUITTE PAS CET ÉCRAN avant que l'IA ait répondu.
+     Avant, la fenêtre de vérification s'ouvrait aussitôt et l'IA se demandait
+     par DEUX boutons — « Rapprocher avec l'IA » et « Classer avec l'IA » —
+     qu'on oublie. Elle travaille donc ici, une fois, et l'écran suivant est
+     déjà prêt : il n'y a plus un seul bouton pour la demander.
+     ⚠️ Prix assumé : le dépôt prend quelques secondes de plus. C'est le MÊME
+     temps qu'avant, simplement passé AVANT l'écran au lieu de pendant. */
+  function ecranChargement() {
+    const c = S.charge || {};
+    const pas = [['lire', L('ch_lire'),
+                  c.lu ? F('ch_lu', { l: c.lu.lignes, a: c.lu.activites }) : L('ch_lire_d')]];
+    if (CTX && CTX.ia) {
+      pas.push(['rapprocher', L('ch_rapprocher'),
+                c.rapprochees == null ? L('ch_rapprocher_d')
+                  : F('ch_rapprochees', { n: c.rapprochees, t: c.aRapprocher })]);
+      pas.push(['classer', L('ch_classer'),
+                c.classes == null ? L('ch_classer_d') : P('ch_classes', c.classes)]);
     }
-    return `<div class="imh-revue is-multi">
-      <div class="imh-split">
-        ${rail()}
-        <div class="imh-part" style="--tc:${COULEUR[p.type] || '#94a3b8'}">
-          ${tetePart(p)}${corpsPart(p)}
-        </div>
+    const ligne = ([cle, nom, dit]) => {
+      const etat = c[cle] || 'attend';
+      const ic = etat === 'fait' ? 'fa-check'
+        : (etat === 'cours' ? 'fa-circle-notch fa-spin' : 'fa-regular fa-circle');
+      return `<div class="imh-ch-l is-${etat}">
+        <span class="imh-ch-p"><i class="fa-solid ${ic}"></i></span>
+        <span class="imh-ch-t"><strong>${esc(nom)}</strong><small>${esc(dit)}</small></span>
+      </div>`;
+    };
+    return `<div class="imh-ch">
+      <div class="imh-ch-h">
+        <strong>${esc(L('ch_titre'))}</strong>
+        <span>${esc(((S.fichiers || [])[0] || {}).name || '')}</span>
       </div>
+      <div class="imh-ch-b">${pas.map(ligne).join('')}</div>
+      <p class="imh-ch-n">${esc(L('ch_ne_fermez'))}</p>
     </div>`;
   }
 
+  // ══════════════════════════════════════════════════════════════════
+  //  ② RATTACHER — une seule question
+  // ══════════════════════════════════════════════════════════════════
+  const partsTaches = () => S.parts.filter(p => p.type === 'taches' && inclue(p));
+
+  // Les activités du fichier sur lesquelles il reste une décision : celles
+  // qui n'ont AUCUNE correspondance, et celles que l'IA a rapprochées — on
+  // vérifie les secondes autant qu'on remplit les premières.
+  function aDecider(p) {
+    const v = S.verifs[p.id];
+    const parIA = S.parIA[p.id] || {};
+    return ((v && v.groupes) || []).filter(
+      g => g.mode === 'a_rattacher' || estParIA(g, parIA));
+  }
+
+  const aRattacher = () => partsTaches().some(p => aDecider(p).length > 0);
+
+  const sansCorrespondance = () => partsTaches().reduce((out, p) => out.concat(
+    (((S.verifs[p.id] || {}).groupes) || []).filter(g => g.mode === 'a_rattacher')), []);
+
+  /* ⚠️ LA LISTE EST FIGÉE à l'entrée de l'étape. Remplir une activité la
+     ferait sortir de `aDecider`, et toutes les suivantes remonteraient sous
+     le pointeur — le piège déjà payé sur l'écran de classement. On relève
+     donc les noms une fois, et on les garde. */
+  function figerRattacher() {
+    S.raFige = {};
+    partsTaches().forEach(p => {
+      S.raFige[p.id] = aDecider(p).map(g => g.activite_fichier);
+    });
+  }
+
+  /* ⚠️⚠️ CET ÉCRAN EST LE COMPTE RENDU DE L'IA. Elle applique au chargement
+     ce dont elle est sûre ; chaque rapprochement porte ici sa raison et se
+     corrige d'un clic, et ce dont elle doute arrive VIDE. La règle « rien de
+     ce que propose l'IA ne touche la liste sans compte rendu » tient donc —
+     au bon endroit, et sans bouton. */
+  function ecranRattacher() {
+    const parts = partsTaches();
+    const p0 = parts[0];
+    if (p0 && S.inverse[p0.id]) {
+      const v = S.verifs[p0.id] || { groupes: [] };
+      return panneauInverse(p0, v, v.groupes.filter(g => g.mode === 'a_rattacher'));
+    }
+    const fige = S.raFige || {};
+    const blocs = parts.map(p => {
+      const v = S.verifs[p.id];
+      if (!v) return '';
+      const noms = fige[p.id] || aDecider(p).map(g => g.activite_fichier);
+      const lignes = noms
+        .map(n => v.groupes.find(g => g.activite_fichier === n))
+        .filter(Boolean)
+        .map(g => ligneRattacher(p, g, v))
+        .join('');
+      if (!lignes) return '';
+      const tete = parts.length > 1
+        ? `<div class="imh-ra-feuille"><i class="fa-regular fa-file-excel"></i>${esc(p.feuille || p.fichier)}</div>` : '';
+      return `<div data-part-id="${esc(p.id)}">${tete}${lignes}</div>`;
+    }).join('');
+    const reste = sansCorrespondance();
+    const ia = parts.reduce((n, p) => n + aDecider(p).filter(
+      g => estParIA(g, S.parIA[p.id] || {})).length, 0);
+    return `<div class="imh-ra-z">
+      <div class="imh-ra-q">
+        <span class="imh-ra-ic"><i class="fa-solid fa-link-slash"></i></span>
+        <div class="imh-ra-dit">
+          <h3>${esc(P('ra_titre', (S.raFige ? Object.keys(fige).reduce((n, k) => n + fige[k].length, 0) : 0) || aDecider(p0 || {}).length))}</h3>
+          <p>${esc(L('ra_sous'))}${ia ? ` <strong>${esc(P('ra_ia', ia))}</strong>` : ''}</p>
+        </div>
+        ${reste.length ? `<button type="button" class="imh-btn-sec is-petit" data-action="inverse"><i class="fa-solid fa-right-left"></i>${esc(L('inv_bouton'))}</button>` : ''}
+      </div>
+      <div class="imh-ra-liste">${blocs || `<div class="imh-vide"><i class="fa-regular fa-circle-check"></i>${esc(L('ra_rien'))}</div>`}</div>
+    </div>`;
+  }
+
+  function ligneRattacher(p, g, v) {
+    const ia = estParIA(g, S.parIA[p.id] || {}) ? S.parIA[p.id][g.activite_fichier] : null;
+    const e = etatActivite(g, ia);
+    const cle = p.id + '|' + g.activite_fichier;
+    const ouv = S.raOuverte === cle;
+    const nom = g.activite_fichier || L('sans_activite');
+    const meta = [P('n_taches', g.lignes.length),
+                  g.garant ? F('garant', { x: g.garant }) : ''].filter(Boolean).join(' · ');
+    return `<div class="imh-ra ${e.cl}${ouv ? ' est-ouvert' : ''}">
+      <div class="imh-ra-t">
+        <span class="imh-ra-s">${e.signe}</span>
+        <span class="imh-ra-n"><strong>${esc(nom)}</strong><small>${esc(meta)}</small></span>
+        <i class="fa-solid fa-arrow-right-long imh-ra-fl" aria-hidden="true"></i>
+        <span class="imh-ra-d">
+          ${selectActivite(g, v)}
+          <span class="imh-leg ${e.cl}"><span>${esc(e.txt)}</span>${e.conf ? jauge(e.conf) : ''}${e.raison ? `<em>${esc(e.raison)}</em>` : ''}</span>
+        </span>
+        <button type="button" class="imh-ra-v" data-ra-voir="${esc(cle)}" aria-expanded="${ouv}">
+          <i class="fa-solid fa-chevron-${ouv ? 'up' : 'down'}"></i>${esc(L('ra_voir'))}</button>
+      </div>
+      ${ouv ? `<div class="imh-ra-l">${g.lignes.map(
+        l => `<span>${esc(l.tache || '—')}</span>`).join('')}</div>` : ''}
+    </div>`;
+  }
+
+  // ══════════════════════════════════════════════════════════════════
+  //  ③ VÉRIFIER — le récapitulatif, et TOUT le détail replié
+  // ══════════════════════════════════════════════════════════════════
+  /* ⚠️ « Pour un user qui ne connaît rien, arriver là-dessus c'est ingérable
+     à comprendre. » Cet écran ne montre donc plus que ce qui va s'écrire —
+     trois chiffres et ce qui part avec — et range le reste derrière des
+     sections repliées : on n'ouvre que ce qu'on vient relire. */
+  function ecranVerifier() {
+    if (S.confirme) return blocConfirme();
+    const p = partActive();
+    if (S.lecture && p) return tetePart(S.lecture.part) + blocLecture(S.lecture.part);
+    if (!S.cibles.length && !modeComptes()) {
+      return blocPortee() + `<div class="imh-vide"><i class="fa-solid fa-map-location-dot"></i>${esc(L('choisir_carto'))}</div>`;
+    }
+    return `<div class="imh-ve">${blocRecap()}${sectionsVerifier()}</div>`;
+  }
+
+  // Ce qui va s'écrire : trois chiffres, et ce qui part avec.
+  function blocRecap() {
+    let ajoutes = 0, deja = 0, acts = 0;
+    const apporte = { roles: 0, outils: 0, competences: 0 };
+    let sav = 0, sf = 0;
+    S.parts.filter(inclue).forEach(p => {
+      const v = S.verifs[p.id];
+      if (!v) return;
+      const c = compter(p, v);
+      ajoutes += c.ajoutes; deja += c.deja;
+      acts += (v.groupes || []).length;
+      const a = v.apporte || {};
+      apporte.roles += a.roles || 0;
+      apporte.outils += a.outils || 0;
+      const n = naturesDe(p);
+      const libs = libellesCompetences(p);
+      sav += libs.filter(x => n[x] === 'savoir').length;
+      sf += libs.filter(x => n[x] === 'savoir_faire').length;
+      apporte.competences += libs.filter(x => n[x] !== 'savoir' && n[x] !== 'savoir_faire').length;
+    });
+    const chiffre = (v, lib, cl) => `<span class="imh-ve-c ${cl}"><b>${v}</b><span>${esc(lib)}</span></span>`;
+    const puce = (n, lib, cl) => n ? `<span class="imh-ve-p ${cl}">${esc(P(lib, n))}</span>` : '';
+    const avec = puce(apporte.roles, 'ap_roles', 'p-rol') + puce(apporte.outils, 'ap_outils', 'p-out')
+      + puce(sav, 'cl_n_savoir', 'p-sav') + puce(sf, 'cl_n_savoir_faire', 'p-sf')
+      + puce(apporte.competences, 'ap_competences', 'p-cmp');
+    return `<div class="imh-ve-r">
+      <div class="imh-ve-h">
+        ${chiffre(ajoutes, L('ve_ajoutees'), 'c-ok')}
+        ${chiffre(deja, L('ve_deja'), 'c-gris')}
+        ${chiffre(acts, L('ve_activites'), '')}
+        <span class="imh-ve-sp"></span>
+        ${blocPortee()}
+      </div>
+      ${avec ? `<div class="imh-ve-a"><span class="imh-mini">${esc(L('ve_avec'))}</span>${avec}</div>` : ''}
+    </div>`;
+  }
+
+  // ⚠️ Une section vide ne se déplie pas : elle ne paraît pas du tout.
+  function sectionsVerifier() {
+    const parts = S.parts.filter(inclue);
+    const soucis = S.parts.filter(p => !inclue(p) && !S.ignorees[p.id]);
+    const total = parts.reduce((n, p) => n + ((S.verifs[p.id] || {}).lignes || []).length, 0);
+    const acts = parts.reduce((n, p) => n + (((S.verifs[p.id] || {}).groupes) || []).length, 0);
+    const libs = parts.reduce((n, p) => n + libellesCompetences(p).length, 0);
+    const doute = parts.reduce((n, p) => {
+      const ex = S.examenCl[p.id] || {};
+      return n + libellesCompetences(p).filter(x => ex[x] && ex[x].confiance === 'low').length;
+    }, 0);
+    const dehors = sansCorrespondance();
+    const nDehors = dehors.reduce((n, g) => n + g.lignes.length, 0);
+    const S_ = [];
+    if (S.type === 'multiple' || soucis.length) {
+      S_.push(['feuilles', 'fa-layer-group', 's-vio', L('ve_sec_feuilles'),
+               L('ve_sec_feuilles_d'), String(S.parts.length),
+               soucis.length ? 'm-warn' : 'm-gris', blocFeuilles]);
+    }
+    if (total) {
+      S_.push(['lignes', 'fa-list-check', 's-vio',
+               F('ve_sec_lignes', { a: acts, t: total }), L('ve_sec_lignes_d'),
+               String(total), 'm-gris', blocLignes]);
+    }
+    if (libs) {
+      S_.push(['savoirs', 'fa-wand-magic-sparkles', 's-ia', L('ve_sec_ia'),
+               L('ve_sec_ia_d'), doute ? P('ve_a_verifier', doute) : P('ch_classes', libs),
+               doute ? 'm-warn' : 'm-gris', blocSavoirs]);
+    }
+    if (dehors.length) {
+      S_.push(['dehors', 'fa-link-slash', 's-amb', L('ve_sec_dehors'),
+               P('ra_titre', dehors.length), P('n_taches', nDehors), 'm-warn', blocDehors]);
+    }
+    return S_.map(([cle, ic, scl, titre, sous, marque, mcl, corps]) => {
+      const ouv = S.ouverte === cle;
+      return `<div class="imh-sec${ouv ? ' est-ouvert' : ''}">
+        <button type="button" class="imh-sec-t" data-section="${cle}" aria-expanded="${ouv}">
+          <span class="imh-sec-ic ${scl}"><i class="fa-solid ${ic}"></i></span>
+          <span class="imh-sec-d"><strong>${esc(titre)}</strong><small>${esc(sous)}</small></span>
+          <span class="imh-sec-m ${mcl}">${esc(marque)}</span>
+          <i class="fa-solid fa-chevron-${ouv ? 'up' : 'down'} imh-sec-ch"></i>
+        </button>
+        ${ouv ? `<div class="imh-sec-b">${corps()}</div>` : ''}
+      </div>`;
+    }).join('');
+  }
+
+  function blocFeuilles() {
+    const p = partActive();
+    const chips = S.parts.map(x => {
+      const on = x.id === S.active;
+      const ic = ICONE[x.type] || 'fa-question';
+      const etat = S.ignorees[x.id] ? 'est-off' : (inclue(x) ? '' : 'est-souci');
+      return `<button type="button" class="imh-fe ${etat}${on ? ' on' : ''}" data-part="${esc(x.id)}"
+          style="--tc:${COULEUR[x.type] || '#94a3b8'}">
+        <i class="fa-solid ${ic}"></i><strong>${esc(x.feuille || x.fichier)}</strong>
+        <small>${esc(x.reconnu ? P('n_lignes', x.lignes.length) : L('nature_inconnue'))}</small></button>`;
+    }).join('');
+    const depot = `<label class="imh-fe imh-fe-plus"><i class="fa-solid fa-plus"></i>
+      <strong>${esc(L('ajouter_fichiers'))}</strong>
+      <input type="file" data-role="ajout" multiple accept=".xlsx,.xlsm,.csv,.tsv" hidden></label>`;
+    return `<div class="imh-fes">${chips}${depot}</div>${p ? tetePart(p) + corpsPart(p) : ''}`;
+  }
+
+  function blocLignes() {
+    return S.parts.filter(inclue).map(p => {
+      const v = S.verifs[p.id];
+      if (!v || !v.lignes.length) return '';
+      const filtre = S.filtres[p.id] || 'tous';
+      const tete = S.parts.filter(inclue).length > 1
+        ? `<div class="imh-ra-feuille"><i class="fa-regular fa-file-excel"></i>${esc(p.feuille || p.fichier)}</div>` : '';
+      const corps = p.type === 'taches'
+        ? (v.groupes || []).map(g => groupeLignes(p, g, filtre)).join('')
+        : listePlate(p, v, filtre);
+      return `<div data-part-id="${esc(p.id)}">${tete}${tuiles(p, v, filtre)}${corps}</div>`;
+    }).join('');
+  }
+
+  // Les tâches se lisent par activité : c'est à l'activité qu'on les rattache.
+  function groupeLignes(p, g, filtre) {
+    const lignes = g.lignes.filter(l => filtre === 'tous' || issue(p, l) === filtre);
+    if (!lignes.length) return '';
+    const ia = estParIA(g, S.parIA[p.id] || {}) ? S.parIA[p.id][g.activite_fichier] : null;
+    const e = etatActivite(g, ia);
+    return `<section class="imh-gl ${e.cl}">
+      <div class="imh-gl-t">
+        <span class="imh-ra-s">${e.signe}</span>
+        <strong>${esc(g.activite_fichier || L('sans_activite'))}</strong>
+        <i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i>
+        <span class="imh-gl-c">${esc(g.choix || L('choisir_activite'))}</span>
+        <span class="imh-gl-sp"></span>
+        <span class="imh-g-n">${esc(P('n_taches', g.lignes.length))}</span>
+      </div>
+      <div class="imh-liste">${lignes.map(l => ligne(p, l)).join('')}</div>
+    </section>`;
+  }
+
+  const SAVOIRS_MONTRES = 40;
+
+  function blocSavoirs() {
+    const parts = partsTaches();
+    const plusieurs = parts.length > 1;
+    let reste = 0;
+    const blocs = parts.map(p => {
+      const libs = libellesCompetences(p);
+      if (!libs.length) return '';
+      const n = naturesDe(p);
+      const ex = S.examenCl[p.id] || {};
+      // ⚠️ Ce dont l'IA DOUTE arrive EN TÊTE : c'est ce qu'on vient corriger.
+      const rang = { low: 0, medium: 1, high: 2 };
+      const ordre = libs.slice().sort((a, b) =>
+        (ex[a] ? rang[ex[a].confiance] : 3) - (ex[b] ? rang[ex[b].confiance] : 3));
+      reste += Math.max(0, ordre.length - SAVOIRS_MONTRES);
+      const lignes = ordre.slice(0, SAVOIRS_MONTRES).map(x => {
+        const pr = ex[x];
+        const choisi = n[x] || 'competence';
+        const boutons = CL_NATURES.map(nat =>
+          `<button type="button" class="imh-cl-b${choisi === nat ? ' on' : ''}" data-action="ve-nature" data-lib="${esc(x)}" data-nat="${nat}">${esc(libNature(nat))}</button>`).join('');
+        return `<div class="imh-sv">
+          <span class="imh-sv-n"><strong>${esc(x)}</strong>${pr && pr.raison ? `<small>${esc(pr.raison)}</small>` : ''}</span>
+          ${pr && pr.confiance === 'low' ? `<span class="imh-sv-d">${esc(L('ve_doute'))}</span>` : ''}
+          <span class="imh-cl-seg" role="group" aria-label="${esc(x)}">${boutons}</span>
+        </div>`;
+      }).join('');
+      const tete = plusieurs
+        ? `<div class="imh-ra-feuille"><i class="fa-regular fa-file-excel"></i>${esc(p.feuille || p.fichier)}</div>` : '';
+      return `<div data-part-id="${esc(p.id)}">${tete}${lignes}</div>`;
+    }).join('');
+    return blocs + (reste > 0 ? `<p class="imh-sec-plus">${esc(P('ve_reste', reste))}</p>` : '');
+  }
+
+
+  function blocDehors() {
+    return `<ul class="imh-deh">${sansCorrespondance().map(g =>
+      `<li><strong>${esc(g.activite_fichier || L('sans_activite'))}</strong>
+        <span>${esc(P('n_taches', g.lignes.length))}</span></li>`).join('')}
+      </ul><p class="imh-sec-plus">${esc(L('ve_dehors_d'))}</p>`;
+  }
   // Combien de lignes ne partiront PAS, et sous quels noms. Seules les
   // tâches ont un rattachement à faire : un rôle ou un outil n'a pas
   // d'activité à retrouver.
@@ -435,16 +765,17 @@
 
   // Ce qu'on montre pour une feuille, par ordre de priorité : ce que l'IA
   // attend qu'on valide, puis ce qui empêche de l'importer, puis la liste.
+  // Ce qui reste à régler sur une feuille : sa nature est ambiguë, elle
+  // n'est pas reconnue, c'est une liste de personnes, ou on l'a écartée.
+  // Le reste de la feuille vit dans le récapitulatif, pas ici.
   function corpsPart(p) {
-    if (S.lecture && S.lecture.partId === p.id) return blocLecture(S.lecture.part);
-    if (S.rapport && S.rapport.partId === p.id) return blocRapport();
-    if (S.classement && S.classement.partId === p.id) return blocClassement();
     if (S.ignorees[p.id]) return blocIgnoree();
     if (p.type === 'comptes') return blocComptes(p);
     if (aConfirmer(p)) return blocAmbigu(p) + blocSource(p);
     if (!p.type || !p.reconnu) return blocNonReconnu(p);
-    return blocListe(p);
+    return '';
   }
+
 
   /* ⚠️⚠️ MESURÉ AVANT DE REDESSINER. L'écran empilait HUIT bandes avant la
      moindre donnée — en-tête 42 + correspondance 43 + portée 58 + « apporte »
@@ -459,7 +790,7 @@
      destination se règle à droite. */
   function tetePart(p) {
     const multi = S.type === 'multiple';
-    const fige = S.rapport || S.lecture;
+    const fige = !!S.lecture;
     const feuille = p.n_feuilles > 1 || !p.reconnu ? p.feuille : (p.feuille || p.fichier);
     const titre = p.type === 'comptes' ? L('cpt_rail')
       : (p.type ? nature(p.type).nom : L('nature_inconnue'));
@@ -484,7 +815,6 @@
       <span class="imh-tp-src" title="${esc(meta)}">${esc(meta)}</span>
       ${p.reconnu && !fige ? blocSource(p) : ''}
       ${ignorer}
-      ${p.reconnu && !fige ? blocPortee() : ''}
     </div>${natures}`;
   }
   // Import multiple : la nature se corrige d'un clic, la feuille est relue.
@@ -615,52 +945,7 @@
     </span>`;
   }
 
-  function blocListe(p) {
-    const v = S.verifs[p.id];
-    if (!S.cibles.length && p.type !== 'users') {
-      return `<div class="imh-vide"><i class="fa-solid fa-map-location-dot"></i>${esc(L('choisir_carto'))}</div>`;
-    }
-    if (!v) return `<div class="imh-attente"><i class="fa-solid fa-circle-notch fa-spin"></i>${esc(L('verification'))}</div>`;
-    if (!v.lignes.length) return `<div class="imh-vide"><i class="fa-regular fa-folder-open"></i>${esc(L('aucune_ligne'))}</div>`;
-    const filtre = S.filtres[p.id] || 'tous';
-    const bandeau = `<div class="imh-bandeau">${tuiles(p, v, filtre)}${barreIA(p, v)}</div>`;
-    if (p.type !== 'taches') {
-      return `<div class="imh-liste-zone${S.enCours[p.id] ? ' is-maj' : ''}">
-        ${bandeau}${listePlate(p, v, filtre)}
-      </div>`;
-    }
-    if (S.inverse[p.id]) {
-      const restants = v.groupes.filter(g => g.mode === 'a_rattacher');
-      return `<div class="imh-liste-zone${S.enCours[p.id] ? ' is-maj' : ''}">
-        ${bandeau}${panneauInverse(p, v, restants)}
-      </div>`;
-    }
-    const g = activiteOuverte(p, v);
-    return `<div class="imh-liste-zone is-duo${S.enCours[p.id] ? ' is-maj' : ''}">
-      ${bandeau}
-      <div class="imh-duo">${colonneActivites(p, v, g)}${voletActivite(p, v, g, filtre)}</div>
-    </div>`;
-  }
 
-  /* ⚠️ CE QUE LA FEUILLE APPORTE EN PLUS DES TÂCHES.
-     Le rail de gauche liste les FEUILLES du fichier, pas les natures de
-     données : un fichier à une seule feuille de tâches n'affiche qu'une
-     carte, et on a lu « l'import ne récupère que les tâches » — alors que ses
-     colonnes Garant, Réalisateur, Approbateur, Outils et Compétences partent
-     avec. Ce n'était pas un défaut de lecture : l'écran ne disait pas ce
-     qu'il allait écrire.
-     ⚠️ Les libellés sont ÉCRITS : une clé assemblée échappe au contrôle de
-     couverture — le jour où une nature s'ajoute, sa phrase s'afficherait en
-     clair. ⚠️ Une nature à zéro ne s'affiche pas : « 0 outil » n'apprend rien. */
-  function blocApporte(v) {
-    const a = v && v.apporte;
-    if (!a) return '';
-    const items = [
-      P('ap_roles', a.roles), P('ap_outils', a.outils), P('ap_competences', a.competences),
-    ].filter((lib, i) => [a.roles, a.outils, a.competences][i] > 0);
-    if (!items.length) return '';
-    return `<span class="imh-ap" title="${esc(L('ap_quoi'))}">${esc(L('ap_titre'))} ${esc(items.join(' · '))}</span>`;
-  }
 
   // Les compteurs disent ce qu'il ADVIENT des lignes — et de quelles lignes
   // il s'agit : « 60 tâches ajoutées », pas « 60 nouveaux ».
@@ -779,29 +1064,9 @@
     return `<span class="imh-pas p-${cat}"><i class="fa-solid ${ic}"></i>${esc(libPastille(cat, p.type, l.statut === 'partiel'))}</span>`;
   }
 
-  // ══════════════════════════════════════════════════════════════════
-  //  Les tâches : DEUX COLONNES
-  // ══════════════════════════════════════════════════════════════════
-  /* ⚠️⚠️ TRANCHÉ SUR MAQUETTE, à l'échelle réelle, avant d'écrire une ligne.
-     Mesuré sur le fichier du pilote (185 lignes, 25 activités) : l'ancienne
-     liste demandait ≈ 17 500 px de défilement pour un corps qui en montre
-     703 — en-tête de groupe 134 px, ligne de tâche 76 px.
-     Or la vraie décision de cet écran, ce sont les 25 RATTACHEMENTS, pas les
-     185 lignes. La colonne de GAUCHE les porte tous et tient presque en
-     entier ; la droite montre les tâches de celle qu'on choisit.
-     ⚠️ Prix assumé, et il est réel : pour relire les 185 lignes il faut
-     passer activité par activité. Les rôles et les outils, qui n'ont rien à
-     rattacher, gardent leur liste à plat. */
-
-  // Celle qui est ouverte à droite. Par défaut la première qui réclame une
-  // décision : on entre sur ce qui reste à faire, jamais sur un écran vide.
-  function activiteOuverte(p, v) {
-    const vu = v.groupes.find(g => g.activite_fichier === S.actSel[p.id]);
-    return vu || v.groupes.find(g => g.mode === 'a_rattacher') || v.groupes[0] || null;
-  }
-
-  // ⚠️ L'état d'un rattachement se dit à UN seul endroit : les deux colonnes
-  // le lisent, et deux libellés pour un même fait finiraient par diverger.
+  // L'état d'un rattachement se dit à UN seul endroit : les écrans
+  // « Rattacher » et « Vérifier » le lisent tous deux, et deux libellés pour
+  // un même fait finiraient par diverger.
   function etatActivite(g, ia) {
     if (ia) return { cl: 'e-ia', signe: '✦', txt: L('leg_ia'), conf: ia.confiance, raison: ia.raison };
     const top = g.possibles && g.possibles[0];
@@ -815,103 +1080,6 @@
     }[g.mode] || { cl: '', signe: '·', txt: '' };
   }
 
-  function colonneActivites(p, v, ouvert) {
-    const q = S.actFiltre[p.id] || '';
-    const rat = v.groupes.filter(g => g.mode === 'a_rattacher');
-    const seulRat = !!S.actRat[p.id];
-    const parIA = S.parIA[p.id] || {};
-    const lignes = v.groupes.map((g, i) => ligneActivite(p, g, ouvert, q, seulRat, parIA, i)).join('');
-    // ⚠️ L'autre sens de lecture (« partir des activités sans tâches ») n'a de
-    // raison d'être que s'il RESTE des activités du fichier sans
-    // correspondance : tout rattaché, il n'ouvrirait qu'un écran vide.
-    const inverse = rat.length
-      ? `<div class="imh-col-p"><button type="button" class="imh-btn-sec is-petit" data-action="inverse"><i class="fa-solid fa-right-left"></i>${esc(L('inv_bouton'))}</button></div>`
-      : '';
-    return `<div class="imh-col">
-      <div class="imh-col-t">
-        <span class="imh-col-h">
-          <strong>${esc(L('col_titre'))}</strong>
-          <b>${v.groupes.length}</b>
-          <span class="imh-col-sp"></span>
-          ${rat.length ? `<button type="button" class="imh-col-rat${seulRat ? ' on' : ''}" data-action="act-rat" aria-pressed="${seulRat}">${esc(P('col_rat', rat.length))}</button>` : ''}
-        </span>
-        ${blocApporte(v)}
-        <label class="imh-col-q"><i class="fa-solid fa-magnifying-glass"></i>
-          <input type="search" id="imh-act-q" value="${esc(q)}" placeholder="${esc(L('col_q'))}"></label>
-      </div>
-      <div class="imh-col-l">${lignes}
-        <div class="imh-vide imh-col-rien" id="imh-col-rien" hidden>${esc(L('filtre_vide'))}</div>
-      </div>
-      ${inverse}
-    </div>`;
-  }
-
-  // ⚠️ L'ordre ne bouge JAMAIS : c'est celui du fichier. Trier par urgence
-  // déplacerait la ligne qu'on vient de rattacher sous le pointeur — d'où un
-  // interrupteur « n à rattacher » qui FILTRE, et jamais un tri.
-  function ligneActivite(p, g, ouvert, q, seulRat, parIA, i) {
-    const ia = estParIA(g, parIA) ? parIA[g.activite_fichier] : null;
-    const e = etatActivite(g, ia);
-    const on = !!ouvert && g.activite_fichier === ouvert.activite_fichier;
-    const nom = g.activite_fichier || L('sans_activite');
-    const cache = !correspond(nom, q) || (seulRat && g.mode !== 'a_rattacher');
-    const recent = S.recents && S.recents.partId === p.id
-      && S.recents.noms.indexOf(g.activite_fichier) >= 0;
-    return `<button type="button" class="imh-ca ${e.cl}${on ? ' on' : ''}${recent ? ' is-recent' : ''}"
-        data-activite-sel="${esc(g.activite_fichier)}" data-nom="${esc(nom)}"
-        data-mode="${esc(g.mode)}" style="--i:${Math.min(i, 14)}"
-        aria-pressed="${on}"${cache ? ' hidden' : ''}>
-      <span class="imh-ca-s">${e.signe}</span>
-      <span class="imh-ca-t"><strong>${esc(nom)}</strong><small>${esc(e.txt)}</small></span>
-      <span class="imh-ca-n">${g.lignes.length}</span>
-    </button>`;
-  }
-
-  function voletActivite(p, v, g, filtre) {
-    if (!g) return `<div class="imh-volet"><div class="imh-vide">${esc(L('aucune_ligne'))}</div></div>`;
-    const ia = estParIA(g, S.parIA[p.id] || {}) ? S.parIA[p.id][g.activite_fichier] : null;
-    const e = etatActivite(g, ia);
-    const lignes = g.lignes.filter(l => filtre === 'tous' || issue(p, l) === filtre);
-    const corps = lignes.length
-      ? `<div class="imh-liste">${lignes.map(l => ligne(p, l)).join('')}</div>`
-      : `<div class="imh-vide">${esc(L('filtre_vide'))}</div>`;
-    return `<div class="imh-volet m-${g.mode}">
-      <div class="imh-volet-t">
-        <div class="imh-volet-h">
-          <strong>${esc(g.activite_fichier || L('sans_activite'))}</strong>
-          <span class="imh-g-n">${esc(P('n_taches', g.lignes.length))}</span>
-          ${g.garant ? `<span class="imh-chip c-garant"><i class="fa-solid fa-shield-halved"></i>${esc(F('garant', { x: g.garant }))}</span>` : ''}
-        </div>
-        <div class="imh-volet-d">
-          <span class="imh-mini">${esc(L('dans_carto'))}</span>
-          ${selectActivite(g, v)}
-          <span class="imh-leg ${e.cl}"><span>${esc(e.txt)}</span>${e.conf ? jauge(e.conf) : ''}</span>
-          ${e.raison ? `<em class="imh-leg-r">${esc(e.raison)}</em>` : ''}
-          ${g.choix && g.n_cibles > 1 ? `<span class="imh-g-n">${esc(F('dans_n_cartos', { n: g.n_cartos, total: g.n_cibles }))}</span>` : ''}
-        </div>
-      </div>
-      ${corps}
-    </div>`;
-  }
-
-  // ⚠️ Le filtre MASQUE, il ne re-rend pas : le curseur du champ qu'on tape ne
-  // doit pas se perdre. Et il passe par `correspond`, le normaliseur de cette
-  // fenêtre — deux normalisations finiraient par ne plus se reconnaître.
-  function filtrerActivites(q) {
-    const p = partActive();
-    if (!p) return;
-    S.actFiltre[p.id] = q;
-    const seulRat = !!S.actRat[p.id];
-    let vus = 0;
-    dom.corps.querySelectorAll('.imh-ca').forEach(el => {
-      const ok = correspond(el.dataset.nom || '', q)
-        && (!seulRat || el.dataset.mode === 'a_rattacher');
-      el.hidden = !ok;
-      if (ok) vus += 1;
-    });
-    const rien = document.getElementById('imh-col-rien');
-    if (rien) rien.hidden = vus > 0;
-  }
 
   // ══════════════════════════════════════════════════════════════════
   //  Savoirs et savoir-faire : l'IA propose la nature, on tranche
@@ -941,96 +1109,12 @@
   const naturesDe = p => S.natures[p.id] || {};
 
 
-  // ⚠️ L'ordre est FIXÉ au rendu — ce dont l'IA doute d'abord, c'est ce qu'on
-  // doit regarder — et il ne bouge plus ensuite : une ligne qui changerait de
-  // place en changeant de nature se déroberait sous le pointeur.
-  function blocClassement() {
-    const r = S.classement;
-    const rang = { low: 0, medium: 1, high: 2 };
-    const ordre = r.libelles.slice().sort((a, b) => {
-      const pa = r.props[a], pb = r.props[b];
-      return (pa ? rang[pa.confiance] : 3) - (pb ? rang[pb.confiance] : 3);
-    });
-    const lignes = ordre.map((x, i) => {
-      const pr = r.props[x];
-      const choisi = r.choix[x] || 'competence';
-      const boutons = CL_NATURES.map(nat => `<button type="button" class="imh-cl-b${choisi === nat ? ' on' : ''}" data-action="cl-nature" data-lib="${esc(x)}" data-nat="${nat}">${esc(libNature(nat))}</button>`).join('');
-      return `<div class="imh-cl" data-lib="${esc(x)}" style="--i:${i}">
-        <div class="imh-cl-t"><strong>${esc(x)}</strong>
-          ${pr && pr.confiance !== 'high' ? jauge(pr.confiance) : ''}
-          ${pr && pr.raison ? `<small>${esc(pr.raison)}</small>` : ''}
-          ${pr ? '' : `<small>${esc(L('cl_non_classe'))}</small>`}</div>
-        <div class="imh-cl-seg" role="group" aria-label="${esc(x)}">${boutons}</div>
-      </div>`;
-    }).join('');
-    return `<div class="imh-rapport">
-      <div class="imh-rp-tete">
-        <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-        <div><h3>${esc(L('cl_titre'))}</h3><p>${esc(P('cl_examines', r.libelles.length))}</p></div>
-      </div>
-      <div class="imh-cl-barre">
-        <input type="search" id="imh-cl-q" class="imh-cl-q" placeholder="${esc(L('cl_q'))}" value="${esc(S.clFiltre[r.partId] || '')}">
-        <span class="imh-cl-bilan" id="imh-cl-bilan">${esc(bilanClassement())}</span>
-      </div>
-      <div class="imh-cl-liste">${lignes}</div>
-      <div class="imh-vide imh-cl-rien" id="imh-cl-vide" hidden>${esc(L('cl_vide'))}</div>
-    </div>`;
-  }
-
-  function bilanClassement() {
-    const r = S.classement;
-    const c = { savoir: 0, savoir_faire: 0, competence: 0 };
-    r.libelles.forEach(x => { c[r.choix[x] || 'competence']++; });
-    // ⚠️ Chaque morceau passe par `P()` : la règle du singulier n'est pas la
-    // même d'une langue à l'autre, et une phrase plate à trois nombres
-    // écrivait « 2 compétence ».
-    return F('cl_bilan', {
-      s: P('cl_n_savoir', c.savoir),
-      f: P('cl_n_savoir_faire', c.savoir_faire),
-      c: P('cl_n_competence', c.competence),
-    });
-  }
-
-  // ⚠️ SUR PLACE : réécrire la liste ferait sauter la ligne qu'on vient de
-  // toucher, et perdrait le texte du champ de recherche.
-  // ⚠️ On compare `dataset.lib`, on ne bâtit pas de sélecteur : un libellé
-  // porte des guillemets et des crochets, et l'échapper pour CSS serait une
-  // occasion de se tromper pour rien.
-  function majClassement(lib) {
-    const r = S.classement;
-    if (!r) return;
-    dom.corps.querySelectorAll('[data-action="cl-nature"]').forEach(b => {
-      if (b.dataset.lib === lib) {
-        b.classList.toggle('on', b.dataset.nat === (r.choix[lib] || 'competence'));
-      }
-    });
-    const bil = document.getElementById('imh-cl-bilan');
-    if (bil) bil.textContent = bilanClassement();
-    rendrePied();
-  }
-
-  // ⚠️ Le filtre MASQUE, il ne re-rend pas : le curseur du champ qu'on tape ne
-  // doit pas se perdre. Et il passe par `correspond`, le normaliseur de cette
-  // fenêtre — deux normalisations finiraient par ne plus se reconnaître.
-  function filtrerClassement(q) {
-    const r = S.classement;
-    if (!r) return;
-    S.clFiltre[r.partId] = q;
-    let vus = 0;
-    dom.corps.querySelectorAll('.imh-cl').forEach(el => {
-      const ok = correspond(el.dataset.lib || '', q);
-      el.hidden = !ok;
-      if (ok) vus += 1;
-    });
-    const vide = document.getElementById('imh-cl-vide');
-    if (vide) vide.hidden = vus > 0;
-  }
 
   /* ⚠️⚠️ IL APPLIQUE, il n'ouvre pas l'écran. C'est la différence avec
-     `classer()` : ici personne n'a rien demandé, donc on ne détourne pas le
+     le tiroir d'autrefois : ici personne n'a rien demandé, on ne détourne pas le
      regard de ce qu'on était venu faire — on décide, et la barre dit ce qui
      a été décidé, avec sa précision et le bouton qui rouvre.
-     ⚠️ Ce dont l'IA DOUTE n'est pas retenu (même règle que `classer`) : un
+     ⚠️ Ce dont l'IA DOUTE n'est pas retenu (même règle que le rapprochement) : un
      « low » posé tout seul se glisserait dans l'import sans que personne ne
      l'ait vu. Il reste compétence, et la barre dit combien sont à vérifier.
      ⚠️ Un échec est SILENCIEUX : `S.erreur` bloquerait l'écran pour une
@@ -1039,12 +1123,10 @@
      ⚠️ `S.examenCl[p.id]` garde de relancer à chaque vérification : la
      portée change, la liste se revérifie, et l'IA serait rappelée pour rien. */
   async function classerAuto(p) {
-    if (S.occupe || !CTX.ia || p.type !== 'taches') return;
-    if (S.examenCl[p.id] || S.natures[p.id]) return;
+    if (!CTX.ia || p.type !== 'taches') return 0;
+    if (S.examenCl[p.id] || S.natures[p.id]) return 0;
     const libelles = libellesCompetences(p);
-    if (!libelles.length) return;
-    S.occupe = 'classer';
-    rendre();
+    if (!libelles.length) return 0;
     try {
       const rep = await envoyer('/api/import/classer', { competences: libelles }, true);
       const props = rep.propositions || {};
@@ -1056,122 +1138,58 @@
       });
       S.natures[p.id] = out;
       S.examenCl[p.id] = props;
-    } catch (e) { /* silencieux : la barre repropose le bouton */ }
-    S.occupe = null;
-    rendre();
+    } catch (e) { return 0; }
+    return libelles.length;
   }
 
-  async function classer(p) {
-    if (S.occupe) return;
-    const libelles = libellesCompetences(p);
-    if (!libelles.length) return;
-    S.occupe = 'classer';
-    rendre();
-    try {
-      const rep = await envoyer('/api/import/classer', { competences: libelles }, true);
-      const props = rep.propositions || {};
-      const choix = {};
-      // ⚠️ Ce dont l'IA DOUTE n'est pas pré-retenu : c'est au lecteur de
-      // trancher, et un « low » pré-coché se glisserait dans l'import.
-      libelles.forEach(x => {
-        choix[x] = props[x] && props[x].confiance !== 'low' ? props[x].nature : 'competence';
-      });
-      S.classement = { partId: p.id, libelles, props, choix };
-    } catch (e) {
-      S.erreur = e.message || L('err_ia');
-    }
-    S.occupe = null;
-    rendre();
-  }
 
-  // On revient sur un classement déjà retenu : il se rouvre TEL QU'IL EST,
-  // propositions de l'IA comprises, pour qu'on voie ce qu'on avait gardé.
-  function reclasser(p) {
-    const libelles = libellesCompetences(p);
-    if (!libelles.length) return;
-    const n = naturesDe(p);
-    const choix = {};
-    libelles.forEach(x => { choix[x] = n[x] || 'competence'; });
-    S.classement = { partId: p.id, libelles, props: S.examenCl[p.id] || {}, choix };
-    rendre();
-  }
-
-  function appliquerClassement() {
-    const r = S.classement;
-    S.classement = null;
-    if (!r) return rendre();
-    const out = {};
-    r.libelles.forEach(x => {
-      if (r.choix[x] === 'savoir' || r.choix[x] === 'savoir_faire') out[x] = r.choix[x];
-    });
-    S.natures[r.partId] = out;
-    S.examenCl[r.partId] = r.props;
-    rendre();
-  }
 
   const estParIA = (g, parIA) => g.mode === 'manuel' && parIA[g.activite_fichier]
     && parIA[g.activite_fichier].activite === g.choix;
 
   const nbTaches = groupes => groupes.reduce((n, g) => n + g.lignes.length, 0);
 
-  /* ⚠️⚠️ UNE SEULE LIGNE. Il y en avait TROIS, empilées, chacune avec son
-     bouton à droite et son dégradé rose-violet : « rapprocher avec l'IA »,
-     « classé par l'IA sans attendre », « l'IA a rattaché n tâches ». 171 px à
-     elles trois, et on ne savait plus laquelle parlait de quoi.
-     ⚠️⚠️ Et le travail de l'IA ne vit PLUS dans une bande : il se voit LÀ OÙ
-     IL S'APPLIQUE — le classement dans le compte de chaque ligne (savoirs et
-     savoir-faire séparés), le rattachement dans le menu et l'état de chaque
-     activité. Cette ligne ne fait que résumer ce qui a été fait, dire ce qui
-     reste, et rouvrir. */
-  function barreIA(p, v) {
-    if (p.type !== 'taches') return '';
-    const libelles = libellesCompetences(p);
-    const restants = (v.groupes || []).filter(g => g.mode === 'a_rattacher');
+  /* ⚠️⚠️ L'IA RAPPROCHE TOUTE SEULE, au chargement, et il n'y a plus un
+     seul bouton pour la demander. Elle APPLIQUE ce dont elle est sûre —
+     comme le classement le fait déjà — et ce dont elle DOUTE reste au
+     lecteur : un « low » posé tout seul se glisserait dans l'import sans que
+     personne ne l'ait vu.
+     ⚠️ Le compte rendu n'a pas disparu pour autant : l'écran « Rattacher »
+     EST le compte rendu — chaque rapprochement y porte sa raison et se
+     corrige d'un clic.
+     ⚠️ Un échec est SILENCIEUX : `S.erreur` bloquerait le chargement pour une
+     analyse que personne n'a demandée, et l'écran « Rattacher » montrera de
+     toute façon ce qui reste à faire. */
+  async function rapprocherAuto(p) {
+    const v = S.verifs[p.id];
+    if (!v || !CTX.ia) return 0;
     const vus = examinees(p);
-    const aExaminer = restants.filter(g => !(g.activite_fichier in vus));
-    if (!CTX.ia) {
-      // ⚠️ On le DIT : sans clé, ces lignes restent en l'état. Un silence
-      // laisserait croire que la colonne est perdue.
-      const dits = [
-        restants.length ? P('a_rattacher_sans_ia', nbTaches(restants)) : '',
-        libelles.length ? P('classer_sans_ia', libelles.length) : '',
-      ].filter(Boolean);
-      if (!dits.length) return '';
-      return `<div class="imh-ia is-sans"><i class="fa-solid fa-link-slash"></i>
-        <span class="imh-ia-t">${esc(dits.join(' '))}</span></div>`;
-    }
-    const n = naturesDe(p);
-    const s = libelles.filter(x => n[x] === 'savoir').length;
-    const f = libelles.filter(x => n[x] === 'savoir_faire').length;
-    const ex = S.examenCl[p.id];
-    const doute = ex ? libelles.filter(x => ex[x] && ex[x].confiance === 'low').length : 0;
-    const parIA = S.parIA[p.id] || {};
-    const nIA = (v.groupes || []).filter(g => estParIA(g, parIA)).length;
-    const faits = [];
-    if (s || f) faits.push(F('cl_applique', { s: P('cl_n_savoir', s), f: P('cl_n_savoir_faire', f) }));
-    if (nIA) faits.push(P('ia_rattachees', nIA));
-    const restes = [];
-    if (doute) restes.push(F('cl_doute', { n: doute }));
-    if (restants.length) restes.push(P('ia_reste_rat', nbTaches(restants)));
-    const occupe = S.occupe === 'classer' || S.occupe === 'rapprocher';
-    const b = (act, ic, lib, fort) => `<button type="button" class="${fort ? 'imh-btn-ia' : 'imh-btn-lien'}" data-action="${act}"${occupe ? ' disabled' : ''}><i class="fa-solid ${ic}"></i>${esc(lib)}</button>`;
-    const actions = [];
-    if (aExaminer.length) actions.push(b('rapprocher', 'fa-wand-magic-sparkles', L('ia_rapprocher'), true));
-    else if (restants.length && Object.keys(vus).length) actions.push(b('revoir', 'fa-rotate-left', L('voir_ia')));
-    if (ex) actions.push(b('reclasser', 'fa-list-check', L('cl_revoir')));
-    else if (libelles.length) actions.push(b('classer', 'fa-wand-magic-sparkles', L('ia_classer'), true));
-    if (!faits.length && !restes.length && !actions.length) return '';
-    // ⚠️ L'attente se DIT, elle ne se devine pas à une icône qui tourne : le
-    // classement part tout seul à la vérification, et sans ce mot on ne sait
-    // pas pourquoi les boutons sont éteints.
-    if (occupe) restes.unshift(L('ia_en_cours'));
-    const txt = faits.length
-      ? `<strong>${esc(faits.join(' · '))}</strong>${restes.length ? `<span class="imh-ia-r">${esc(restes.join(' · '))}</span>` : ''}`
-      : `<span>${esc(restes.join(' · ') || P('ia_classer_texte', libelles.length))}</span>`;
-    return `<div class="imh-ia${occupe ? ' is-anime' : ''}">
-      <i class="fa-solid ${occupe ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}"></i>
-      <span class="imh-ia-t">${txt}</span>${actions.join('')}</div>`;
+    const groupes = v.groupes.filter(g => g.mode === 'a_rattacher' && !(g.activite_fichier in vus));
+    const noms = groupes.map(g => g.activite_fichier);
+    if (!noms.length) return 0;
+    const cle = S.cibles.join(',');
+    let pose = 0;
+    try {
+      const rep = await envoyer('/api/import/rapprocher',
+        { noms, cibles: S.cibles, langue_des_remarques: CTX.langue }, true);
+      const props = rep.propositions || {};
+      const ex = S.examen[p.id] && S.examen[p.id].cle === cle ? S.examen[p.id]
+        : (S.examen[p.id] = { cle, props: {} });
+      const choix = S.choix[p.id] = S.choix[p.id] || {};
+      const parIA = S.parIA[p.id] = S.parIA[p.id] || {};
+      noms.forEach(n => {
+        ex.props[n] = props[n] || null;
+        if (props[n] && props[n].confiance !== 'low') {
+          choix[n] = props[n].activite;
+          parIA[n] = props[n];
+          pose += 1;
+        }
+      });
+      if (pose) await verifier(p);
+    } catch (e) { /* silencieux : « Rattacher » dira ce qui reste */ }
+    return pose;
   }
+
 
   // Ce que l'IA a déjà examiné pour cette part — à portée égale : d'autres
   // cartos, ce sont d'autres activités candidates, l'examen est à refaire.
@@ -1257,41 +1275,6 @@
 
 
   // ── Les deux comptes rendus de l'IA — rien n'est appliqué sans eux ──
-  function blocRapport() {
-    const r = S.rapport;
-    // Le compte rendu parle de TÂCHES comme le reste de la fenêtre : une
-    // ligne, c'est le nom d'activité écrit dans le fichier — et les tâches
-    // qu'il porte.
-    const combien = n => (r.taches && r.taches[n]) || 0;
-    const total = r.noms.reduce((s, n) => s + combien(n), 0);
-    const trouves = r.noms.reduce((s, n) => s + (r.props[n] ? combien(n) : 0), 0);
-    const lignes = r.noms.map((n, i) => {
-      const pr = r.props[n];
-      const src = `<div class="imh-rp-src"><span class="imh-mini">${esc(L('dans_fichier'))}</span><strong>${esc(n)}</strong>
-          ${combien(n) ? `<small>${esc(P('n_taches', combien(n)))}</small>` : ''}</div>
-        <i class="fa-solid fa-arrow-right-long imh-rp-fl" aria-hidden="true"></i>`;
-      if (!pr) {
-        return `<div class="imh-rp is-vide" style="--i:${i}"><span class="imh-rp-case"></span>${src}
-          <div class="imh-rp-dest"><span class="imh-mini">${esc(L('rp_propose'))}</span><strong>${esc(L('rp_rien'))}</strong><small>${esc(L('rp_rien_suite'))}</small></div></div>`;
-      }
-      const on = r.retenus.has(n);
-      return `<label class="imh-rp${on ? ' on' : ''} c-${pr.confiance}" style="--i:${i}">
-        <input type="checkbox" class="imh-rp-cb" data-nom="${esc(n)}"${on ? ' checked' : ''}>
-        <span class="imh-rp-case"><i class="fa-solid fa-check"></i></span>
-        ${src}
-        <div class="imh-rp-dest"><span class="imh-mini">${esc(L('rp_propose'))}</span><strong>${esc(pr.activite)}</strong>
-          ${jauge(pr.confiance)}${pr.raison ? `<small>${esc(pr.raison)}</small>` : ''}</div>
-      </label>`;
-    }).join('');
-    return `<div class="imh-rapport">
-      <div class="imh-rp-tete">
-        <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-        <div><h3>${esc(L('rp_titre'))}</h3><p>${esc(P('rp_examinees', total))} · ${esc(P('rp_rapprochees', trouves))}</p></div>
-      </div>
-      <p class="imh-rp-consigne"><i class="fa-solid fa-circle-info"></i>${esc(L('rp_consigne'))}</p>
-      <div class="imh-rp-liste">${lignes}</div>
-    </div>`;
-  }
 
   function exemples(np, cle) {
     const vals = [];
@@ -1397,40 +1380,6 @@
   }
   const normNom = (x) => String(x || '').trim().toLocaleLowerCase();
 
-  function rail() {
-    const unSeulFichier = new Set(S.parts.map(p => p.fichier)).size === 1;
-    const items = S.parts.map(p => {
-      const v = S.verifs[p.id];
-      const etat = S.ignorees[p.id] ? L('rail_ignoree')
-        : p.type === 'comptes' ? L('rail_comptes')
-        : !p.type ? L('rail_nature')
-        : !p.reconnu ? L('rail_organiser')
-        : aConfirmer(p) ? L('rail_confirmer')
-        : v ? P('rail_gardees', nbGardees(p)) : '…';
-      const cl = [p.id === S.active ? 'ici' : '', S.ignorees[p.id] || p.type === 'comptes' ? 'is-ignoree' : '',
-                  inclue(p) ? 'is-ok' : 'is-attente'].join(' ');
-      const titre = p.type === 'comptes' ? L('cpt_rail') : (p.type ? nature(p.type).nom : L('nature_inconnue'));
-      return `<button type="button" class="imh-rail-i ${cl}" data-part="${esc(p.id)}" style="--tc:${COULEUR[p.type] || '#94a3b8'}"${S.rapport || S.lecture ? ' disabled' : ''}>
-        <span class="imh-rail-ic"><i class="fa-solid ${ICONE[p.type] || 'fa-question'}"></i></span>
-        <span class="imh-rail-txt"><strong>${esc(titre)}</strong>
-          ${sous(p, titre, unSeulFichier)}</span>
-        <span class="imh-rail-etat">${esc(etat)}</span>
-      </button>`;
-    }).join('');
-    const plein = S.fichiers.length >= MAX_FICHIERS || S.rapport || S.lecture;
-    // Un seul fichier pour toutes les feuilles : son nom se dit UNE fois, en
-    // tête — répété sur chaque ligne, il poussait le nom de l'onglet dehors.
-    const fichiers = [...new Set(S.parts.map(p => p.fichier))];
-    const entete = fichiers.length === 1
-      ? `<span class="imh-rail-fichier"><i class="fa-regular fa-file-excel"></i>${esc(fichiers[0])}</span>`
-      : '';
-    return `<nav class="imh-rail" aria-label="${esc(L('feuilles'))}">
-      <span class="imh-mini">${esc(P('n_feuilles', S.parts.length))}</span>
-      ${entete}
-      ${items}
-      ${plein ? '' : `<label class="imh-rail-plus"><input type="file" data-role="ajout" accept=".xlsx,.xlsm,.csv" multiple hidden><i class="fa-solid fa-plus"></i>${esc(L('ajouter_fichiers'))}</label>`}
-    </nav>`;
-  }
 
   // ── 4 · Bilan ──────────────────────────────────────────────────────
   // Deux feuilles d'une même nature font UN bilan : on lit le résultat par
@@ -1687,26 +1636,41 @@
     if (S.ecran === 'depot' && !modeComptes()) {
       g = `<button type="button" class="imh-btn-sec" data-action="retour"><i class="fa-solid fa-arrow-left"></i>${esc(L('retour_nature'))}</button>`;
     }
-    if (S.ecran === 'revue' && S.confirme) {
+    /* ⚠️⚠️ LE CHARGEMENT N'A QU'UNE SORTIE : annuler. On n'y revient pas
+       en arrière — le fichier est lu, l'IA tourne — et on n'avance pas non
+       plus : c'est elle qu'on attend. Un bouton éteint de plus ne dirait
+       rien que la roue ne dit déjà. */
+    if (S.ecran === 'chargement') {
+      dom.pied.hidden = false;
+      dom.pied.innerHTML = `<div class="imh-pied-g"></div><div class="imh-pied-d">`
+        + `<button type="button" class="imh-btn-sec" data-action="autre-fichier">`
+        + `<i class="fa-solid fa-xmark"></i>${esc(L('annuler'))}</button></div>`;
+      return;
+    }
+    if (S.ecran === 'rattacher') {
+      const reste = sansCorrespondance().length;
+      g = `<button type="button" class="imh-btn-sec" data-action="autre-fichier"><i class="fa-solid fa-arrow-left"></i>${esc(L('retour_fichier'))}</button>`;
+      /* ⚠️ On n'EMPÊCHE pas de continuer : refuser 160 tâches parce que 4
+         activités ne s'apparient pas serait un recul — l'écran « Vérifier »
+         les nomme, et on peut revenir finir. Le pied dit donc ce qui reste,
+         il ne le bloque pas. */
+      d = (reste ? `<span class="imh-pied-resume">${esc(P('ra_reste', reste))}</span>` : '')
+        + `<button type="button" class="imh-btn-prim" data-action="continuer"><i class="fa-solid fa-arrow-right"></i>${esc(L('continuer'))}</button>`;
+    } else if (S.ecran === 'verifier' && S.confirme) {
       g = `<button type="button" class="imh-btn-sec" data-action="cf-annuler"><i class="fa-solid fa-arrow-left"></i>${esc(L('cf_revenir'))}</button>`;
       d = `<button type="button" class="imh-btn-prim" data-action="importer"${S.occupe === 'import' ? ' disabled' : ''}>${S.occupe === 'import'
         ? `<i class="fa-solid fa-circle-notch fa-spin"></i>${esc(L('import_en_cours'))}`
         : `<i class="fa-solid fa-file-import"></i>${esc(L('cf_importer'))}`}</button>`;
-    } else if (S.ecran === 'revue' && S.rapport) {
-      const n = S.rapport.retenus.size;
-      g = `<button type="button" class="imh-btn-sec" data-action="rp-annuler"><i class="fa-solid fa-xmark"></i>${esc(L('annuler'))}</button>`;
-      d = `<button type="button" class="imh-btn-ia" data-action="rp-appliquer"${n ? '' : ' disabled'}><i class="fa-solid fa-check"></i>${esc(P('rp_appliquer', n))}</button>`;
-    } else if (S.ecran === 'revue' && S.classement) {
-      const r = S.classement;
-      const n = r.libelles.filter(x => r.choix[x] === 'savoir' || r.choix[x] === 'savoir_faire').length;
-      g = `<button type="button" class="imh-btn-sec" data-action="cl-annuler"><i class="fa-solid fa-xmark"></i>${esc(L('annuler'))}</button>`;
-      d = `<button type="button" class="imh-btn-ia" data-action="cl-appliquer"><i class="fa-solid fa-check"></i>${esc(P('cl_appliquer', n))}</button>`;
-    } else if (S.ecran === 'revue' && S.lecture) {
+    } else if (S.ecran === 'verifier' && S.lecture) {
       const np = S.lecture.part;
       g = `<button type="button" class="imh-btn-sec" data-action="lc-annuler"><i class="fa-solid fa-xmark"></i>${esc(L('annuler'))}</button>`;
       d = np.type ? `<button type="button" class="imh-btn-ia" data-action="lc-utiliser"${np.reconnu ? '' : ' disabled'}><i class="fa-solid fa-check"></i>${esc(L('lc_utiliser'))}</button>` : '';
-    } else if (S.ecran === 'revue') {
-      g = `<button type="button" class="imh-btn-sec" data-action="autre-fichier"><i class="fa-solid fa-arrow-left"></i>${esc(L('retour_fichier'))}</button>`;
+    } else if (S.ecran === 'verifier') {
+      // ⚠️ Le retour mène à l'étape PRÉCÉDENTE, pas au dépôt : un parcours
+      // découpé se remonte marche par marche.
+      g = aRattacher()
+        ? `<button type="button" class="imh-btn-sec" data-action="retour-rattacher"><i class="fa-solid fa-arrow-left"></i>${esc(L('retour_rattacher'))}</button>`
+        : `<button type="button" class="imh-btn-sec" data-action="autre-fichier"><i class="fa-solid fa-arrow-left"></i>${esc(L('retour_fichier'))}</button>`;
       // Rien de lisible encore (fichier à organiser) : pas de bouton d'import
       // éteint qui laisserait croire qu'il manque seulement une case à cocher.
       if (S.parts.some(inclue)) {
@@ -1764,8 +1728,6 @@
 
   function majCompteurs(p) {
     rendrePied();
-    const etat = dom.corps.querySelector(`.imh-rail-i[data-part="${CSS.escape(p.id)}"] .imh-rail-etat`);
-    if (etat) etat.textContent = P('rail_gardees', nbGardees(p));
     const v = S.verifs[p.id];
     if (!v) return;
     const c = compter(p, v);
@@ -1822,7 +1784,9 @@
     S.occupe = 'lecture';
     S.enLecture = lot.map(f => f.name);
     S.erreur = tous.length > fichiers.length ? F('err_format_fichier', { x: tous.find(f => !EXT.test(f.name)).name }) : null;
-    if (S.ecran !== 'revue') S.ecran = 'depot';
+    // ⚠️ Une feuille ajoutée depuis la section « Les feuilles » ne fait pas
+    // sauter l'écran : on reste où on est, et le chargement reprend la main.
+    if (S.ecran !== 'verifier') S.ecran = 'depot';
     rendre();
     try {
       const fd = new FormData();
@@ -1849,9 +1813,7 @@
       }
       if (echecs.length) S.erreur = echecs.map(e => `${e.fichier} — ${e.erreur}`).join(' · ');
       if (!S.active || !multi) S.active = (rep.parts.find(p => p.reconnu) || S.parts[0]).id;
-      S.ecran = 'revue';
-      rendre();
-      await verifierTout();
+      await preparer();
     } catch (e) {
       S.occupe = null;
       S.erreur = e.message || L('err_reseau');
@@ -1877,29 +1839,66 @@
       }, true);
       if (jeton !== S.jetons[p.id]) return;
       S.verifs[p.id] = res;
-      // ⚠️⚠️ Le classement part TOUT SEUL : attendre un clic, c'est compter
-      // sur un geste qu'on oublie — et tout ce que la colonne « Skills /
-      // Knowledge » portait finissait alors en compétences, en vrac.
-      // Il ne s'ouvre PAS à l'écran : on est venu vérifier les tâches. Il
-      // décide, et sa barre dit ce qu'il a décidé.
-      classerAuto(p);
     } catch (e) {
       if (jeton !== S.jetons[p.id]) return;
       S.erreur = e.message;
     }
     delete S.enCours[p.id];
     rendre();
-    montrerRecents();
   }
 
-  // Ce que l'IA vient de rattacher ne se perd pas dans la liste : on y amène
-  // le regard, une fois.
-  function montrerRecents() {
-    if (!S.recents || !S.recents.defiler) return;
-    const el = dom.corps.querySelector('.imh-ca.is-recent');
-    if (!el) return;
-    S.recents.defiler = false;
-    el.scrollIntoView({ block: 'center' });
+
+  /* ⚠️⚠️ LE CHARGEMENT EST BLOQUANT : on ne montre l'écran suivant qu'une
+     fois l'IA passée. C'est ce qui permet de n'avoir plus AUCUN bouton pour
+     la demander — et ce qu'on y gagne, c'est qu'on n'oublie plus de cliquer
+     dessus. Avant, tout ce que portait la colonne « Skills / Knowledge »
+     finissait en compétences, en vrac, parce que personne n'y pensait.
+     ⚠️ Le temps n'est pas perdu : c'est le MÊME que celui qu'on passait à
+     attendre l'IA dans l'écran, simplement payé avant, et une seule fois. */
+  async function preparer() {
+    const sansCorr = p => (((S.verifs[p.id] || {}).groupes) || [])
+      .filter(g => g.mode === 'a_rattacher');
+    S.ecran = 'chargement';
+    S.erreur = null;
+    S.charge = {
+      lire: 'fait', rapprocher: 'attend', classer: 'attend',
+      lu: {
+        lignes: S.parts.filter(inclue).reduce((n, p) => n + p.lignes.length, 0),
+        activites: 0,
+      },
+      rapprochees: null, classes: null, aRapprocher: 0,
+    };
+    rendre();
+    await verifierTout();
+    const taches = partsTaches();
+    S.charge.lu.activites = taches.reduce(
+      (n, p) => n + (((S.verifs[p.id] || {}).groupes) || []).length, 0);
+    if (CTX.ia && taches.length) {
+      S.charge.aRapprocher = taches.reduce((n, p) => n + sansCorr(p).length, 0);
+      if (S.charge.aRapprocher) {
+        S.charge.rapprocher = 'cours';
+        rendre();
+        let pose = 0;
+        for (const p of taches) pose += await rapprocherAuto(p);
+        S.charge.rapprochees = pose;
+      } else {
+        S.charge.rapprochees = 0;
+      }
+      S.charge.rapprocher = 'fait';
+      S.charge.classer = 'cours';
+      rendre();
+      let n = 0;
+      for (const p of taches) n += await classerAuto(p);
+      S.charge.classes = n;
+      S.charge.classer = 'fait';
+      rendre();
+    }
+    S.charge = null;
+    figerRattacher();
+    S.ouverte = null;
+    S.raOuverte = null;
+    S.ecran = aRattacher() ? 'rattacher' : 'verifier';
+    rendre();
   }
 
   async function verifierTout() {
@@ -1926,14 +1925,22 @@
       S.cibles = [cibles[0].id];
     }
     rendre();
-    planifier(verifierTout);
+    planifier(relancer);
   }
 
   function basculerCarto(id) {
     const i = S.cibles.indexOf(id);
     if (i >= 0) S.cibles.splice(i, 1); else S.cibles.push(id);
     rendre();
-    planifier(verifierTout);
+    planifier(relancer);
+  }
+
+  /* ⚠️ Changer la carto change les ACTIVITÉS CANDIDATES : ce que l'IA avait
+     rapproché ne vaut plus — `examinees` est justement clé sur la portée. On
+     repasse donc par le chargement, le seul endroit où elle travaille. */
+  function relancer() {
+    if (!S.parts.length || S.ecran === 'choix' || S.ecran === 'depot') return verifierTout();
+    return preparer();
   }
 
   function remplacerPart(ancienne, nouvelle) {
@@ -2017,72 +2024,6 @@
 
   // L'IA propose des rattachements ; un compte rendu les montre AVANT qu'ils
   // ne touchent la liste. Ce dont elle doute arrive décoché.
-  async function rapprocher(p) {
-    const v = S.verifs[p.id];
-    if (!v || S.occupe) return;
-    const vus = examinees(p);
-    const groupes = v.groupes.filter(g => g.mode === 'a_rattacher' && !(g.activite_fichier in vus));
-    const noms = groupes.map(g => g.activite_fichier);
-    const taches = {};
-    groupes.forEach(g => { taches[g.activite_fichier] = g.lignes.length; });
-    if (!noms.length) return;
-    const cle = S.cibles.join(',');
-    S.occupe = 'rapprocher';
-    rendre();
-    try {
-      const rep = await envoyer('/api/import/rapprocher', { noms, cibles: S.cibles }, true);
-      const props = rep.propositions || {};
-      S.rapport = {
-        partId: p.id, noms, props, taches,
-        retenus: new Set(noms.filter(n => props[n] && props[n].confiance !== 'low')),
-      };
-      const ex = S.examen[p.id] && S.examen[p.id].cle === cle ? S.examen[p.id]
-        : (S.examen[p.id] = { cle, props: {} });
-      noms.forEach(n => { ex.props[n] = props[n] || null; });
-    } catch (e) {
-      S.erreur = e.message || L('err_ia');
-    }
-    S.occupe = null;
-    rendre();
-  }
-
-  // On revient sur des propositions qu'on avait laissées : rien n'est
-  // pré-coché, c'est un choix délibéré.
-  function revoir(p) {
-    const v = S.verifs[p.id];
-    if (!v) return;
-    const vus = examinees(p);
-    const groupes = v.groupes.filter(g => g.mode === 'a_rattacher' && vus[g.activite_fichier]);
-    const noms = groupes.map(g => g.activite_fichier);
-    if (!noms.length) return;
-    const props = {};
-    const taches = {};
-    groupes.forEach(g => {
-      props[g.activite_fichier] = vus[g.activite_fichier];
-      taches[g.activite_fichier] = g.lignes.length;
-    });
-    S.rapport = { partId: p.id, noms, props, taches, retenus: new Set() };
-    rendre();
-  }
-
-  function appliquerRapport() {
-    const r = S.rapport;
-    const p = r && S.parts.find(x => x.id === r.partId);
-    S.rapport = null;
-    if (!p) return rendre();
-    const choix = S.choix[p.id] = S.choix[p.id] || {};
-    const parIA = S.parIA[p.id] = S.parIA[p.id] || {};
-    const appliques = [];
-    r.retenus.forEach(n => {
-      if (!r.props[n]) return;
-      choix[n] = r.props[n].activite;
-      parIA[n] = r.props[n];
-      appliques.push(n);
-    });
-    S.recents = appliques.length ? { partId: p.id, noms: appliques, defiler: true } : null;
-    rendre();
-    verifier(p);
-  }
 
   async function importer() {
     const parts = S.parts.filter(p => nbGardees(p) > 0).map(p => {
@@ -2122,6 +2063,17 @@
   // ══════════════════════════════════════════════════════════════════
   //  Événements — délégués une fois pour toutes, le contenu est redessiné
   // ══════════════════════════════════════════════════════════════════
+  /* ⚠️⚠️ « Rattacher » et « Vérifier » montrent PLUSIEURS feuilles à la fois,
+     là où l'écran d'avant n'en montrait qu'une : une case cochée, un select
+     ou un filtre écrirait sinon dans la part ACTIVE, qui n'est pas forcément
+     celle de la ligne qu'on vient de toucher. Chaque bloc de feuille porte
+     donc son `data-part-id`, et c'est lui qui tranche. */
+  function partDe(el) {
+    const z = el.closest && el.closest('[data-part-id]');
+    const p = z && S.parts.find(x => x.id === z.dataset.partId);
+    return p || partActive();
+  }
+
   function clic(e) {
     const el = e.target.closest('button, [data-action]');
     if (!el || !dom.racine.contains(el) || el.disabled) return;
@@ -2130,8 +2082,12 @@
     if (ds.type && S.ecran === 'choix') return choisirType(ds.type);
     if (ds.portee) return changerPortee(ds.portee);
     if (ds.carto) return basculerCarto(Number(ds.carto));
-    if (ds.part) { S.active = ds.part; S.recents = null; return rendre(); }
-    const p = partActive();
+    if (ds.part) { S.active = ds.part; return rendre(); }
+    // ⚠️ Recliquer la section ouverte la REFERME : sans ce retour, on ne
+    // revient jamais à l'écran récapitulatif qu'on est venu lire.
+    if (ds.section) { S.ouverte = S.ouverte === ds.section ? null : ds.section; return rendre(); }
+    if (ds.raVoir) { S.raOuverte = S.raOuverte === ds.raVoir ? null : ds.raVoir; return rendre(); }
+    const p = partDe(el);
     if (ds.filtre) { S.filtres[p.id] = ds.filtre; return rendre(); }
     // ⚠️ Un groupe sans nom d'activité porte la chaîne VIDE : on teste la
     // présence de l'attribut, jamais sa vérité.
@@ -2139,31 +2095,26 @@
     if (ds.comme) return relireComme(p, ds.comme);
     switch (ds.action) {
       case 'erreur-ok': S.erreur = null; return rendre();
+      case 'continuer': S.ecran = 'verifier'; S.ouverte = null; return rendre();
+      case 'retour-rattacher': S.ecran = 'rattacher'; S.raOuverte = null; return rendre();
+      // Le classement se corrige LÀ OÙ il s'affiche : dans sa section.
+      case 've-nature': {
+        if (ds.lib) {
+          const n = S.natures[p.id] = S.natures[p.id] || {};
+          if (ds.nat === 'competence') delete n[ds.lib]; else n[ds.lib] = ds.nat;
+        }
+        return rendre();
+      }
       case 'retour': S.type = null; S.ecran = 'choix'; S.erreur = null; return rendre();
       case 'autre-fichier': return reprendreFichier();
       case 'organiser': return organiser(p);
       case 'lc-utiliser': return utiliserLecture();
       case 'lc-annuler': S.lecture = null; return rendre();
-      case 'rapprocher': return rapprocher(p);
-      case 'rp-appliquer': return appliquerRapport();
-      case 'rp-annuler': S.rapport = null; return rendre();
-      case 'classer': return classer(p);
-      case 'reclasser': return reclasser(p);
-      case 'cl-appliquer': return appliquerClassement();
-      case 'cl-annuler': S.classement = null; return rendre();
-      case 'cl-nature': {
-        if (S.classement && ds.lib) {
-          S.classement.choix[ds.lib] = ds.nat;
-          majClassement(ds.lib);
-        }
-        return;
-      }
       case 'cf-annuler': S.confirme = null; return rendre();
       case 'act-rat': S.actRat[p.id] = !S.actRat[p.id]; return rendre();
       case 'inverse': S.inverse[p.id] = !S.inverse[p.id]; return rendre();
       case 'deplier-source': S.deplie[p.id] = !S.deplie[p.id]; return rendre();
       case 'deplier-nature': S.natOuverte[p.id] = true; return rendre();
-      case 'revoir': return revoir(p);
       case 'ignorer':
         S.ignorees[p.id] = !S.ignorees[p.id];
         rendre();
@@ -2194,7 +2145,6 @@
 
   function changement(e) {
     const el = e.target;
-    if (el.id === 'imh-cl-q') return filtrerClassement(el.value);
     if (el.id === 'imh-inv-q') return filtrerInverse(el.value);
     if (el.id === 'imh-histo-carto') return ouvrirHistorique(el.value);
     if (el.id === 'imh-input' || el.dataset.role === 'ajout') {
@@ -2202,18 +2152,14 @@
       el.value = '';
       return;
     }
-    const p = partActive();
+    const p = partDe(el);
     if (!p) return;
     if (el.dataset.option === 'creer_roles') {
       S.options.creer_roles = el.checked;
       rendre();
       return planifier(verifierTout);
     }
-    if (el.classList.contains('imh-rp-cb') && S.rapport) {
-      if (el.checked) S.rapport.retenus.add(el.dataset.nom); else S.rapport.retenus.delete(el.dataset.nom);
-      el.closest('.imh-rp').classList.toggle('on', el.checked);
-      return rendrePied();
-    }
+
     if (el.classList.contains('imh-cb')) {
       const i = Number(el.dataset.i);
       if (el.checked) exclus(p).delete(i); else exclus(p).add(i);
@@ -2262,7 +2208,7 @@
     if (rien) rien.hidden = visibles > 0;
   }
 
-  const cibleDepot = e => e.target.closest && e.target.closest('.imh-zone, .imh-rail-plus');
+  const cibleDepot = e => e.target.closest && e.target.closest('.imh-zone, .imh-fe-plus');
 
   function brancher() {
     dom.racine.addEventListener('click', clic);
@@ -2270,9 +2216,7 @@
     // ⚠️ `change` n'arrive qu'à la perte de focus : un champ de recherche doit
     // écouter `input`, sinon il ne filtre rien pendant qu'on tape.
     dom.racine.addEventListener('input', e => {
-      if (e.target.id === 'imh-cl-q') filtrerClassement(e.target.value);
       if (e.target.id === 'imh-inv-q') filtrerInverse(e.target.value);
-      if (e.target.id === 'imh-act-q') filtrerActivites(e.target.value);
     });
     // ⚠️ Un fichier lâché à côté de la zone ouvrirait le navigateur dessus et
     // ferait quitter la page : on l'intercepte partout dans la fenêtre.

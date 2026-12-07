@@ -633,6 +633,13 @@ class TestLePromptVitDansLeCatalogue:
 # ═════════════════════════════════════════════════════════════════════════════
 
 class TestLEcranDuClassement:
+    """⚠️⚠️ RÉÉCRIT le 07/12 : le TIROIR de classement a disparu — plus aucun
+    écran n'émettait `data-action="classer"`. Le classement se lit et se
+    corrige désormais dans SA SECTION de l'écran « Vérifier »
+    (`blocSavoirs`), et l'IA le pose au CHARGEMENT, sans qu'on le demande.
+    Les garanties, elles, ne bougent pas : la pré-décision se voit, ce dont
+    l'IA doute se signale, et rien ne se corrige en perdant sa place.
+    """
 
     def test_toutes_les_cles_LUES_sont_injectees_et_traduites(self):
         """⚠️ L'accesseur rend la CLÉ quand elle manque, jamais un repli
@@ -641,13 +648,11 @@ class TestLEcranDuClassement:
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
         gab = _jinja_nu(_lire(GABARITS, "import_hub_modal.html"))
         # ⚠️ Une clé peut être choisie par un TERNAIRE (`L(n === 'savoir' ?
-        # 'cl_savoir' : …)`) ou suivie d'un argument (`P('cl_examines', n)`) :
+        # 'cl_savoir' : …)`) ou suivie d'un argument (`P('ve_a_verifier', n)`):
         # un motif ancré sur la forme `L('…')` en raterait la moitié, et le
-        # contrôle verdirait en ne lisant presque rien. On cherche donc toute
-        # chaîne du JS qui porte le nom d'une clé de ces familles.
-        lues = set(re.findall(r"'(cl_[a-z_]+|ia_classer[a-z_]*|ia_reclasser|"
-                              r"classer_sans_ia|res_savoirs|res_savoir_faires)'",
-                              js))
+        # contrôle verdirait en ne lisant presque rien.
+        lues = set(re.findall(r"'(cl_[a-z_]+|ve_[a-z_]+|ch_[a-z_]+|"
+                              r"res_savoirs|res_savoir_faires)'", js))
         assert len(lues) >= 15, "clés non relues — contrôle aveugle : %r" % lues
         for cle in sorted(lues):
             assert "t('imph.%s')" % cle in gab, (
@@ -656,72 +661,72 @@ class TestLEcranDuClassement:
                 assert TRANSLATIONS[lang].get("imph.%s" % cle), (
                     "imph.%s manque en %s" % (cle, lang))
 
-    def test_le_filtre_MASQUE_et_ecoute_la_FRAPPE(self):
-        """⚠️ Il ne re-rend pas (le curseur du champ qu'on tape), et il écoute
-        `input` : sur `change` il ne filtrerait rien pendant la frappe, sans la
-        moindre erreur pour le dire."""
+    def test_le_classement_vit_dans_SA_section(self):
+        """Une section repliée, pas un écran de plus : on n'ouvre que ce
+        qu'on vient relire."""
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "filtrerClassement")
-        assert "hidden" in corps and "rendre()" not in corps, corps
-        assert "correspond(" in corps, "un second normaliseur a été écrit"
-        assert "if (e.target.id === 'imh-cl-q') filtrerClassement" in js, (
-            "le champ n'est pas branché sur `input` : il ne filtre rien "
-            "pendant la frappe")
+        corps = _corps_js(js, "sectionsVerifier")
+        assert "blocSavoirs" in corps, "le classement n'a plus de section"
+        assert "function blocClassement" not in js, (
+            "le tiroir survit sans écran pour l'ouvrir")
+
+    def test_la_correction_se_fait_SUR_PLACE(self):
+        """⚠️ On ne quitte pas l'écran pour changer une nature : les trois
+        boutons écrivent dans `S.natures` et la section se redessine."""
+        js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
+        assert 'data-action="ve-nature"' in js
+        corps = _corps_js(js, "clic")
+        i = corps.index("'ve-nature'")
+        j = corps.index("return rendre();", i)
+        assert "S.natures[p.id]" in corps[i:j], corps[i:j]
 
     def test_hidden_est_DECLARE_pour_la_ligne(self):
         """⚠️ `[hidden]` est une règle du NAVIGATEUR : une classe d'auteur qui
-        pose un `display` l'emporte. Douzième fois que ce piège se présente."""
+        pose un `display` l'emporte. Treizième fois que ce piège se
+        présente — ici sur la pastille de feuille de l'écran « Vérifier »."""
         css = _lire(STATIC, "import_hub.css")
-        assert re.search(r"\.imh-cl\[hidden\]\s*\{[^}]*display:\s*none", css), (
+        assert re.search(r"\.imh-fe\[hidden\]\s*\{[^}]*display:\s*none", css), (
             "le filtre ne masquera rien")
 
-    def test_la_mise_a_jour_est_SUR_PLACE(self):
-        """⚠️ Réécrire la liste ferait sauter la ligne qu'on vient de toucher,
-        et perdrait le texte du champ de recherche."""
-        js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "majClassement")
-        assert "rendre()" not in corps, corps
-        assert "classList.toggle" in corps and "textContent" in corps
-
     def test_ce_dont_l_IA_DOUTE_n_est_pas_pre_retenu(self):
-        """La règle du compte rendu de rapprochement, reprise ici : un « low »
-        pré-coché se glisserait dans l'import."""
+        """La règle du rapprochement, reprise ici : un « low » posé tout seul
+        se glisserait dans l'import sans que personne ne l'ait vu."""
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "classer")
+        corps = _corps_js(js, "classerAuto")
         assert "confiance !== 'low'" in corps, corps
 
-    def test_SANS_cle_l_ecran_le_DIT(self):
+    def test_SANS_cle_la_section_ne_MENT_pas(self):
         """Un silence laisserait croire que la colonne est perdue.
 
-        ⚠️ RÉÉCRIT le 07/12 : les TROIS bandes de l'IA (rapprocher, classer,
-        bilan) sont devenues UNE ligne, `barreIA`. La garantie, elle, ne bouge
-        pas — un cas qui affirme une structure remplacée ne garde plus rien,
-        et le supprimer ne garde rien non plus.
+        ⚠️ RÉÉCRIT le 07/12 : il n'y a plus de barre à afficher — sans clé,
+        l'IA ne tourne pas au chargement et `S.natures` reste vide, donc la
+        section montre tout en « compétence », l'état d'avant. La garantie
+        qui compte est que le chargement ne PRÉTENDE rien.
         """
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "barreIA")
-        assert "CTX.ia" in corps and "classer_sans_ia" in corps, corps
+        corps = _corps_js(js, "ecranChargement")
+        assert "CTX && CTX.ia" in corps, (
+            "l'écran annonce une analyse qui n'aura pas lieu")
+        corps2 = _corps_js(js, "classerAuto")
+        assert "if (!CTX.ia" in corps2
 
-    def test_RIEN_a_classer_aucune_barre(self):
-        """Une feuille sans colonne de compétences et sans rien à rattacher
-        n'a rien à dire : une barre y proposerait un geste qui ne mène nulle
-        part. Vérifié au banc sur `taches_blocs.xlsx`, qui n'en porte pas."""
+    def test_RIEN_a_classer_aucune_section(self):
+        """Une feuille sans colonne de compétences n'a rien à dire : une
+        section vide y proposerait un geste qui ne mène nulle part. Vérifié
+        au banc sur `taches_blocs.xlsx`, qui n'en porte pas."""
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "barreIA")
-        # Les deux sorties à vide : sans clé IA (rien à dire du tout), et avec
-        # clé mais rien de fait, rien qui reste et aucun bouton à offrir.
-        assert "if (!dits.length) return '';" in corps, corps
-        assert "if (!faits.length && !restes.length && !actions.length) return '';" in corps, corps
+        corps = _corps_js(js, "sectionsVerifier")
+        assert "if (libs) {" in corps, corps
 
     def test_on_ROUVRE_un_classement_tel_qu_il_est(self):
-        """⚠️ « Revoir le classement » rouvre ce qu'on avait GARDÉ,
-        propositions de l'IA comprises : rouvrir sur la proposition brute
-        effacerait les corrections faites à la main."""
+        """⚠️ Ce qui est RETENU l'emporte sur ce que l'IA propose : rouvrir
+        la section sur la proposition brute effacerait les corrections faites
+        à la main."""
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "reclasser")
+        corps = _corps_js(js, "blocSavoirs")
         assert "naturesDe(p)" in corps, corps
         assert "S.examenCl[p.id]" in corps, (
-            "les justifications de l'IA ne sont pas rouvertes avec le choix")
+            "les justifications de l'IA ne sont pas relues avec le choix")
 
     def test_l_import_TRANSMET_les_natures(self):
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
