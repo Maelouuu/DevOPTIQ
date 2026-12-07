@@ -786,6 +786,7 @@ def delete_entity(entity_id):
             TechnicalDomain, HscLevelDescriptor, Performance, TaskLinkAssignment,
             TimeProject, TimeProjectLine, TimeRoleAnalysis, TimeRoleLine,
             TimeWeakness, TimeAnalysis, CartoCalque, UserRole, User,
+            NoteEvaluation, PalierPerformance,
         )
 
         sel = lambda stmt: db.session.execute(stmt).scalars().all()
@@ -864,6 +865,16 @@ def delete_entity(entity_id):
         _del(ResultDiagnostic, ResultDiagnostic.activity_id, act_ids)
         _del(ResultDiagnostic, ResultDiagnostic.data_id, data_ids)
         _del(ResultDiagnostic, ResultDiagnostic.entity_id, [entity_id])
+        # ⚠⚠ Le REGISTRE des notes et les PALIERS de performance, oubliés
+        # depuis qu'ils existent (10 et 14/11) : quatre clés étrangères NOT
+        # NULL vers `activities` et `data`. C'est l'échec rapporté par le
+        # client — « update or delete on table "data" violates foreign key
+        # constraint "notes_evaluation_data_id_fkey" » — et la suite ne
+        # pouvait pas le voir : SQLite n'applique pas les FK.
+        _del(NoteEvaluation, NoteEvaluation.activity_id, act_ids)
+        _del(NoteEvaluation, NoteEvaluation.data_id, data_ids)
+        _del(PalierPerformance, PalierPerformance.activity_id, act_ids)
+        _del(PalierPerformance, PalierPerformance.data_id, data_ids)
         _del(CompetencyEvaluation, CompetencyEvaluation.activity_id, act_ids)
         _del(Competency, Competency.activity_id, act_ids)
         _del(Softskill, Softskill.activity_id, act_ids)
@@ -904,9 +915,15 @@ def delete_entity(entity_id):
             db.session.flush()
             from Code.roles_communs import est_utilise
             from Code.roles_permanents import est_permanent
+            # ⚠⚠ Par la MÊME cascade que la suppression manuelle : un rôle
+            # sans titulaire peut très bien porter un plan de formation, une
+            # exigence de domaine ou une analyse de temps — `est_utilise` ne
+            # regarde que les titulaires, les activités et les tâches. Un
+            # `db.session.delete` nu violait alors huit clés étrangères.
+            from Code.suppression import supprimer_role
             for r in Role.query.filter(Role.id.in_(role_ids)).all():
                 if not est_utilise(r) and not est_permanent(r.name):
-                    db.session.delete(r)
+                    supprimer_role(r)
         # ⚠️ L'outil reste : il est commun à l'entreprise, comme le rôle. On
         # n'efface que ceux qui sont NÉS ici et que plus aucune tâche n'emploie
         # — ceux-là sont du résidu par construction. Un outil né ici mais
@@ -924,6 +941,21 @@ def delete_entity(entity_id):
         _del(TechnicalDomain, TechnicalDomain.id, dom_ids)
         HscLevelDescriptor.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
         CartoCalque.query.filter_by(entity_id=entity_id).delete(synchronize_session=False)
+
+        # ⚠⚠ TOUT rôle qui SURVIT doit lâcher la carto qui disparaît.
+        # `roles.entity_id` est une clé étrangère vers `entities` : PostgreSQL
+        # REFUSE la suppression tant qu'une ligne la pointe, et SQLite
+        # l'accepte en laissant l'orpheline — c'est le « je n'ai pas pu
+        # supprimer l'entité » du client, et c'était déjà traité juste
+        # au-dessus pour l'OUTIL, qui survit pour la même raison.
+        # ⚠ Et sur TOUS les rôles, pas seulement ceux de `role_ids` : celui-ci
+        # vient d'`activity_roles`, donc un rôle créé hors de la carte
+        # (import, page RH, garant désigné à la main) n'y figure pas et
+        # n'était jamais visité. Depuis que les rôles sont communs (23/09),
+        # `entity_id` ne dit que l'ORIGINE : il ne filtre plus rien, et le
+        # mettre à NULL ne retire donc aucun accès à personne.
+        Role.query.filter_by(entity_id=entity_id).update(
+            {Role.entity_id: None}, synchronize_session=False)
 
         # ── Utilisateurs : on DÉTACHE de l'entité (on ne supprime pas les comptes) ──
         User.query.filter_by(entity_id=entity_id).update(

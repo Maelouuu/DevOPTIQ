@@ -16307,6 +16307,203 @@ exécutées → 76 (sur 231 nommées, les fonctions internes comptées).
 `requirements.txt`) : sans `pip install playwright==1.63.0`, les tests
 navigateur (173/174/188/189/190/194/195) SAUTENT et la suite paraît verte.
 
+### SUPPRIMER : la règle est le SCHÉMA, plus une liste tenue à la main (2026-12-07)
+
+Rapporté par le client sur Kunz, deux captures à l'appui :
+
+> « J'ai fait un test dans Kunz car je voulais remettre tout à zéro. Or je n'ai
+> pas pu supprimer l'entité "Production". […] dans l'onglet RH, je ne peux pas
+> supprimer 3 rôles (alors que les autres l'ont été) et pourtant je n'ai aucun
+> titulaire sur ces rôles. Du coup j'ai aussi essayé de supprimer les
+> utilisateurs et là encore j'ai un message d'erreur. »
+
+    update or delete on table "data"  violates "notes_evaluation_data_id_fkey"
+    update or delete on table "users" violates "notes_evaluation_user_id_fkey"
+
+#### ⚠️⚠️ Le client n'a vu qu'UNE table sur treize, et TROIS sites sur huit
+
+PostgreSQL s'arrête à la **PREMIÈRE** violation. `notes_evaluation` n'était
+donc pas le défaut : c'était le premier d'une file. Relevé sur `db.metadata` :
+
+| cascade | clés étrangères traitées | sur |
+|---|---|---|
+| `delete_user` | **6** | 19 |
+| `roles.delete_role` | **2** | 11 |
+| `gestion_rh.delete_role` | **0** | 11 |
+| `_do_sync` (rôle) | **4** | 11 |
+| `test_panel.clone_entity` | **0** | 11 + 24 |
+| `delete_entity` | 20 | 24 |
+
+Le banc PostgreSQL l'a montré en rejouant l'ancienne logique : la première
+violation tombe sur `plans_formation_role_id_fkey` pour un rôle, sur
+`entity_user_access_user_id_fkey` pour un compte — **pas** sur la table citée
+dans la capture. Corriger celle-là n'aurait rien réglé : on aurait livré, et
+la suivante serait tombée.
+
+⚠️ **Et cinq des huit sites n'étaient pas dans le signalement.** Ils ont été
+trouvés en CHERCHANT (`grep` sur tout `Code/`), pas en suivant le symptôme —
+dont le plus grave : `_do_sync`, qui tourne à **chaque enregistrement de
+carto**, et dont une violation fait échouer la sauvegarde entière.
+
+#### C'est la QUATRIÈME fois, et la liste était la cause
+
+`_do_sync` en oubliait huit sur les activités (01/12), `delete_entity` quatre,
+`delete_user` treize, les deux routes de rôle neuf, le panel tout. Chaque fois
+le même geste : on ajoute les lignes manquantes. Chaque fois la suite reste
+VERTE — **PostgreSQL applique les clés étrangères, SQLite non** — et c'est le
+client qui trouve. Une cinquième liste n'aurait fait que repousser la sixième.
+
+**`Code/suppression.py` : la règle EST le schéma**, et elle tient en une
+phrase que chaque colonne déclare déjà :
+
+> une clé étrangère **NOT NULL** dit « cette ligne n'existe pas sans cet
+> objet » → on **EFFACE** ; une clé **NULLABLE** dit « on peut ne pas
+> savoir » → on **DÉTACHE**.
+
+Elle n'a pas été inventée pour l'occasion. Relevée sur `db.metadata`, elle
+donne **28 décisions pour un compte et 12 pour un rôle, toutes justes** — pas
+une n'a demandé d'exception. Et une table ajoutée demain est traitée sans que
+personne ait à y penser.
+
+- ⚠️ **La récursion est NÉCESSAIRE, pas un raffinement.** Effacer une ligne de
+  `time_role_analysis` (son `role_id` est NOT NULL) viole à son tour la clé de
+  `time_role_line`, **qui ne référence pas le rôle du tout**. Le plan redescend
+  dans chaque table qu'il efface, et l'ordre enfants → parents tombe juste tout
+  seul : un cliquet vérifie que `time_role_line` précède `time_role_analysis`.
+- ⚠️ **On travaille par SÉLECTEURS, jamais par listes d'identifiants** : un
+  `IN (…)` de six cents éléments dépasse le nombre de paramètres liés que
+  SQLite accepte — c'est le défaut déjà payé ailleurs. Une sous-requête ne
+  plafonne pas.
+- ⚠️ **Une table d'ASSOCIATION a une clé composée** : on ne sait pas y
+  redescendre. Ce n'est pas un manque — personne ne référence une table
+  d'association. Si cela changeait, le cliquet qui compare le plan au schéma le
+  dirait avant le client.
+- ⚠️ **`delete_entity` garde sa liste, et c'est délibéré** : sa cascade est
+  plus FINE que la règle générale — un lien dont les deux bouts partent doit
+  être EFFACÉ alors que ses colonnes sont nullables, un rôle ou un outil commun
+  SURVIT à la carto qui l'a vu naître. Elle reçoit les quatre lignes qui
+  manquaient, et c'est le cliquet comportemental qui la tient.
+
+#### ⚠️⚠️ Le défaut que le CLIQUET a trouvé, et que l'inventaire taisait
+
+Un rôle **survit** à sa carto (il est commun à l'entreprise depuis le 23/09) —
+mais il gardait son `entity_id`, qui est une **clé étrangère vers `entities`**.
+PostgreSQL refuse donc la suppression de l'entité. C'est très probablement la
+cause directe du « je n'ai pas pu supprimer Production », plus que
+`notes_evaluation`.
+
+Et le premier correctif ne suffisait pas : il ne visitait que `role_ids`, qui
+vient d'**`activity_roles`**. Un rôle créé hors de la carte — import, page RH,
+garant désigné à la main — n'y figure pas, donc n'était **jamais visité**. Le
+détachement est désormais global (`Role.query.filter_by(entity_id=…)`), à côté
+de ceux de `User.entity_id` et `UserRole.entity_id` qui existaient déjà.
+⚠️ Le MÊME traitement était déjà écrit dix lignes plus bas **pour l'OUTIL**,
+qui survit pour exactement la même raison. Le rôle avait été oublié.
+ℹ️ Mettre `entity_id` à NULL ne retire d'accès à personne : depuis la mise en
+commun, cette colonne ne dit que l'ORIGINE et ne filtre plus rien.
+
+#### Les DEUX portes du rôle ne faisaient pas la même chose
+
+`roles_view.html` appelle `DELETE /roles/<id>` ; `gestion_rh.js` appelle
+`POST /gestion_rh/delete_role/<id>`. La première exigeait l'administrateur et
+nettoyait deux tables ; **la seconde n'exigeait RIEN et ne nettoyait RIEN**.
+
+Or « supprimer un rôle : l'administrateur, et lui seul » est une décision
+écrite le 03/11 — elle n'était appliquée qu'à une des deux portes. Ce n'est
+donc pas un resserrement, c'est un trou. Les deux passent maintenant par la
+même cascade et la même garde.
+⚠️ Et le bouton de la page RH se masque hors administrateur : le masquage
+n'est pas une sécurité — la route refuse de son côté — mais un bouton qui
+échoue toujours est pire que pas de bouton. La page recevait déjà
+`D.droits.admin`, il n'y avait rien à ajouter côté serveur.
+
+⚠️⚠️ **CHANGEMENT DE COMPORTEMENT, à savoir avant de livrer** : un
+coordinateur ne supprime plus un rôle depuis la page RH. Il le pouvait par
+cette porte-là, et par elle seule — la page Rôles le lui refusait déjà. Sur
+Kunz et DEMO OPTIQ les deux comptes semés sont administrateurs, donc sans
+effet ; sur le pilote et l'officielle, un coordinateur perd ce geste. Le
+RENOMMAGE, lui, ne bouge pas.
+
+#### ⚠️ Un cliquet qui passe parce qu'une AUTRE garde répond n'éprouve rien
+
+« La page RH exige l'administrateur » est resté **VERT** la garde retirée : le
+`before_request` du blueprint ferme déjà toute écriture à qui n'a pas
+`can_access_rh`, et le décor employait un simple `user`. Il faut un
+**coordinateur** — qui franchit la porte du blueprint et que seule cette
+garde-ci arrête. Même famille que le cliquet du 06/12 sur `valider()`.
+
+⚠️ Et `test_166::test_le_coordinateur_supprime_toujours` **figeait
+l'omission** : son sujet est « le `before_request` n'enferme pas ceux qui
+doivent passer », et il l'illustrait justement avec le seul geste RH réservé à
+l'administrateur. Il est **RÉÉCRIT sur le RENOMMAGE** — que la décision du
+03/11 distingue explicitement (« c'est réversible, ceci ne l'est pas ») —
+plus un cas neuf qui dit la règle. Même sujet, même porte, geste qui ne
+contredit aucune décision.
+
+#### Le contrôle ne nomme presque AUCUNE table
+
+C'est tout l'intérêt de `tests/test_196_suppression_sans_orphelin.py` : il lit
+les clés étrangères sur `db.metadata` et vérifie l'INVARIANT — après une
+suppression, **aucune ligne ne pointe un identifiant qui n'existe plus**. Une
+table ajoutée demain y entre toute seule.
+
+- ⚠️ **Et il mord sur SQLite**, où le défaut est pourtant invisible :
+  PostgreSQL REFUSE l'écriture (d'où le 500 chez le client), SQLite l'accepte
+  et laisse la ligne ORPHELINE. C'est elle qu'on compte. Un contrôle qui
+  n'aurait tourné que sur PostgreSQL n'aurait jamais tourné.
+- ⚠️ On relève AVANT et APRÈS et on n'exige que l'absence de **NOUVELLE**
+  orpheline : la base de test est partagée, et un autre fichier a pu en
+  laisser. Exiger zéro dans l'absolu ferait dépendre ce contrôle de l'ordre des
+  fichiers.
+- ⚠️ **Deux garde-fous de volume** : le décor doit porter de quoi casser (sans
+  lignes dans les tables neuves, les trois cas passeraient au vert sans rien
+  éprouver), et le plan doit être conséquent (un plan vide validerait tout).
+- ⚠️ **C'est LUI qui a trouvé trois des huit sites** : `roles.entity_id`, et
+  les deux du clone du panel — dont les activités, qu'un `db.session.delete`
+  nu laissait avec six orphelines (le cascade ORM ne joue que les relations
+  déclarées).
+
+#### Éprouvé sur un VRAI PostgreSQL 16
+
+Conteneur jetable, schéma monté par le **démarrage NORMAL** de l'application,
+et les deux moitiés jouées : on **REPRODUIT** d'abord le refus avec l'ancienne
+logique — sans quoi on ne saurait pas que le correctif porte sur quelque chose
+de réel — puis on vérifie les routes corrigées. Scène de Kunz : une carto
+« Production », trois comptes (Alice, Benoît, Clara), trois rôles dont un sans
+titulaire qui porte un plan de formation, des notes d'évaluation, des paliers,
+une séance, un diagnostic, un niveau de domaine, un accès nommé.
+
+Mesuré : les deux refus reproduits · les trois rôles, les trois comptes et
+l'entité supprimés · une entité supprimée d'un seul geste · les comptes qui
+survivent détachés · les rôles survivants à `entity_id` NULL · **aucune
+orpheline dans toute la base**.
+
+Cliquets : `tests/test_196_suppression_sans_orphelin.py` (16 cas), plus deux
+cas de `test_166` ; **20 défauts remis un par un, 20 cliquets tombés** — dont
+un qui ne gardait rien au premier essai.
+
+⚠️ Un échec observé en chemin était un **artefact de la mesure** : un `.pyc`
+périmé, laissé par le harnais de vérification rouge quand deux écritures
+tombent dans la même seconde. La règle « ne jamais lancer la suite pendant
+qu'on édite » couvre aussi les harnais qui injectent puis restaurent.
+
+#### ⚠️ Ce qui N'EST PAS fait, et qui est demandé
+
+Le client pose une seconde question, qui n'est pas ce défaut :
+
+> « Aurions-nous moyen de sauvegarder tout un environnement (carto, détail des
+> activités, analyse de temps, évaluation…) pour pouvoir tout effacer (remise à
+> zéro) puis réuploader l'ensemble ? L'idée est de pouvoir se servir d'un même
+> environnement en personnalisant des démos sans être pollué par les données
+> d'un autre environnement. »
+
+C'est une **fonctionnalité**, pas un correctif : un export/import d'entité
+complet. ⚠️ Le paquet `.optiqcarto` existe déjà mais ne transporte que le
+DIAGRAMME — ni tâches, ni outils, ni compétences, ni analyses de temps, ni
+évaluations. L'étendre demande de décider ce qui suit l'entité (les comptes ?
+les rôles et les outils, qui sont communs à l'entreprise ?) et ce qui reste.
+À trancher.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

@@ -242,9 +242,23 @@ def create_or_update_role():
 
 @gestion_rh_bp.route('/delete_role/<int:role_id>', methods=['POST'])
 def delete_role(role_id):
+    """⚠⚠ LA MÊME PORTE que `/roles/<id>`, et la même cascade.
+
+    Deux routes supprimaient un rôle, et elles ne faisaient pas la même
+    chose : celle-là n'exigeait AUCUN droit et ne nettoyait RIEN. Or
+    supprimer un rôle est réservé à l'administrateur depuis le 03/11 — un
+    rôle est commun à l'entreprise, et le supprimer emporte ses titulaires et
+    ses liens dans TOUTES les cartos. La décision existait ; elle n'était
+    appliquée qu'à une des deux portes. Deux portes pour un même geste
+    finissent toujours par donner deux comportements.
+    """
+    from Code.permissions import is_admin
+    if not is_admin():
+        return jsonify(success=False, error="admin_only"), 403
     role = Role.query.get(role_id)
     if role:
-        db.session.delete(role)
+        from Code.suppression import supprimer_role
+        supprimer_role(role)
         db.session.commit()
         return jsonify(success=True)
     return jsonify(success=False), 404

@@ -733,8 +733,9 @@
             ${r.permanent
               ? `<span class="grh-chip grh-chip--dev" title="${esc(L('permanent_hint'))}">
                    ${esc(L('permanent'))}</span>`
-              : `<button type="button" class="grh-icon danger" data-suppr="${r.id}"
-                         title="${esc(L('del'))}"><i class="fa-solid fa-trash"></i></button>`}
+              : (!(D.droits || {}).admin ? ''
+                 : `<button type="button" class="grh-icon danger" data-suppr="${r.id}"
+                         title="${esc(L('del'))}"><i class="fa-solid fa-trash"></i></button>`)}
           </div>
         </article>`).join('')}</div>`;
     }
@@ -814,6 +815,10 @@
   }
 
   async function supprimerRole(roleId) {
+    // ⚠ Le masquage du bouton n'est pas une sécurité — la route refuse de
+    //   son côté — mais un bouton qui échoue toujours est pire que pas de
+    //   bouton du tout. Supprimer un rôle est réservé à l'administrateur.
+    if (!(D.droits || {}).admin) return;
     const r = roleParId(roleId);
     if (!r || r.permanent) return;
     if (!window.confirm(L('confirm_delete').replace('%s', r.name))) return;

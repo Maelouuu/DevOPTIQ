@@ -511,20 +511,16 @@ def _do_sync(entity, diagram, ancien=None):
     for role in roles_a_detacher:
         if est_utilise(role):
             continue
-        # Suppression en masse : le cascade ORM ne joue pas, et SQLite ne fait pas
-        # respecter ON DELETE CASCADE — les lignes seraient orphelines puis
-        # héritées par une nouvelle analyse réutilisant le même id.
-        analyses_ids = [a.id for a in TimeRoleAnalysis.query.filter_by(role_id=role.id).all()]
-        if analyses_ids:
-            TimeRoleLine.query.filter(
-                TimeRoleLine.role_analysis_id.in_(analyses_ids)
-            ).delete(synchronize_session=False)
-        TimeRoleAnalysis.query.filter_by(role_id=role.id).delete(synchronize_session=False)
-        TimeAnalysis.query.filter_by(role_id=role.id).update(
-            {TimeAnalysis.role_id: None}, synchronize_session=False)
-        from Code.models.models import EntityRoleAccess
-        EntityRoleAccess.query.filter_by(role_id=role.id).delete(synchronize_session=False)
-        db.session.delete(role)
+        # ⚠️⚠️ TOUT ce qui pend au rôle, déduit du SCHÉMA : `Code/suppression.py`.
+        # La liste tenue ici couvrait QUATRE des onze clés étrangères vers
+        # `roles` — il manquait les notes d'évaluation, les paliers, les
+        # séances, les plans de formation, les exigences de domaine et les
+        # titulaires. Ce code tourne à CHAQUE enregistrement de carto : une
+        # violation ici fait échouer la sauvegarde entière, et SQLite ne
+        # l'aurait jamais montré. C'est la cinquième liste à la main qui
+        # lâche, et la seconde dans ce fichier (01/12).
+        from Code.suppression import supprimer_role
+        supprimer_role(role)
 
     db.session.flush()
 
