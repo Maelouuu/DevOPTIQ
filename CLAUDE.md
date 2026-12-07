@@ -17050,11 +17050,19 @@ portait encore « le seul point que les trois branches de déploiement ne
 doivent PAS recevoir ». Elle est retirée de staging aussi, et les quatre
 branches convergent.
 
-⚠️ **La fonctionnalité n'est pas perdue, et il n'y a rien à redévelopper** :
-le commit de retrait EST son archive, exactement inversée — pour la
-reprendre, `git revert <ce commit>`. La branche **`outils-communs`** garde en
-plus l'état de staging qui la portait (`c13ae771fe`) ; c'est un simple
-signet, aucun workflow ne se déclenche sur ce nom.
+⚠️ **La fonctionnalité n'est pas perdue, et il n'y a rien à redévelopper.**
+Elle vit à deux endroits : ses **deux commits d'origine**, qui restent dans
+l'historique de staging — `3c5d19e12a` (Les outils sont COMMUNS a
+l'entreprise, 01/12) et `c17db8464c` (ses 27 cas de tests, 03/12) — et la
+branche **`outils-communs`**, qui garde l'état complet de staging qui la
+portait (`c13ae771fe`). Ce n'est qu'un signet : aucun workflow ne se
+déclenche sur ce nom.
+
+⚠️⚠️ **Pour la reprendre, `git cherry-pick 3c5d19e12a c17db8464c`, PAS un
+`git revert` du commit de retrait** : celui-ci groupe le retrait avec les
+correctifs d'anglais de la page Outils et avec cette note, et le révoquer
+les défairait aussi. Un commit qui porte deux sujets n'est pas une archive
+réversible d'un seul des deux.
 
 #### ⚠️⚠️ Le report n'est PAS « prendre la leur »
 
