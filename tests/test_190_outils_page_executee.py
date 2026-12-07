@@ -195,29 +195,6 @@ def banc(app, ids, navigateur, decor):
     b.fermer()
 
 
-@pytest.fixture
-def lecteur(app, ids):
-    """Un compte `user` : n'a PAS le droit `gere_outils`."""
-    from Code.models.models import User
-    from Code.security import hash_password
-    tag = uuid.uuid4().hex[:8]
-    with app.app_context():
-        u = User(first_name="T190", last_name=f"Lecteur{tag}",
-                 email=f"t190.lecteur.{tag}@devoptiq.com",
-                 password=hash_password("Motdepasse190!"), status="user",
-                 entity_id=ids["entity_id"])
-        db.session.add(u)
-        db.session.commit()
-        uid = u.id
-    yield uid
-    with app.app_context():
-        db.session.rollback()
-        obj = db.session.get(User, uid)
-        if obj is not None:
-            db.session.delete(obj)
-        db.session.commit()
-
-
 def _outil(app, oid):
     from Code.models.models import Tool
     with app.app_context():
@@ -273,16 +250,18 @@ class TestGestionOutilsRendu:
         assert carte.locator("a.tool-card__file-link").count() == 0
         assert carte.locator(".tool-add-file-btn").count() == 1
 
-    def test_le_badge_compte_les_usages_et_les_cartos(self, banc, decor):
+    def test_le_badge_compte_les_USAGES(self, banc, decor):
+        """⚠️ RÉÉCRIT : un outil appartient de nouveau à SA carto, donc la
+        pastille ne compte plus de cartos — il n'y en a qu'une. Ce qu'elle
+        dit, et qui ne bouge pas : combien de tâches l'emploient."""
         banc.ouvrir()
         meta = banc.carte(decor["n_perceuse"]).locator(".tool-card__meta")
         badges = meta.locator(".badge")
-        assert badges.count() == 2
+        assert badges.count() == 1
         assert badges.nth(0).inner_text().strip().startswith("2 ")
         assert "badge-brown" in badges.nth(0).get_attribute("class")
-        assert badges.nth(1).inner_text().strip().startswith("2 ")
 
-    def test_sans_usage_badge_gris_et_aucun_badge_de_carto(self, banc, decor):
+    def test_sans_usage_badge_gris(self, banc, decor):
         banc.ouvrir()
         meta = banc.carte(decor["n_marteau"]).locator(".tool-card__meta")
         assert meta.locator(".badge").count() == 1
@@ -315,26 +294,42 @@ class TestGestionOutilsRendu:
 
 class TestGestionOutilsLectureSeule:
 
-    def test_sans_droit_catalogue_ni_renommer_ni_gerer(self, app, ids, navigateur,
-                                                      decor, lecteur):
-        b = Banc(navigateur, _client_flask(app, lecteur, ids["entity_id"]))
+    def test_un_outil_d_une_AUTRE_carto_n_apparait_PAS(self, app, banc, decor, ids):
+        """⚠️⚠️ RÉÉCRIT : ce cas gardait « un compte sans le droit
+        `gere_outils` est en lecture seule ». Ce droit est parti avec la mise
+        en commun des outils, et il n'y a rien à réécrire dessus qui ne soit
+        inventé. Mais la mise en commun avait une INVERSE, et c'est elle
+        qu'on vient de rétablir : **la page est cadrée sur la carto ACTIVE**.
+        C'est la garantie exacte de ce changement, et elle vaut d'être tenue
+        — sans elle, rien ne dirait que le catalogue a cessé d'être celui de
+        l'entreprise entière.
+        """
+        from Code.models.models import Tool
+        tag = uuid.uuid4().hex[:6]
+        nom = f"Étau {MARQUE} {tag}"
+        with app.app_context():
+            ailleurs = Tool(name=nom, entity_id=decor["entite_b"])
+            db.session.add(ailleurs)
+            db.session.commit()
+            oid = ailleurs.id
         try:
-            b.ouvrir()
-            carte = b.carte(decor["n_marteau"])
-            assert carte.locator('[data-edit="name"]').count() == 0
-            assert carte.locator('[data-action="manage"]').count() == 0
-            assert carte.locator(".tool-card__ro").count() == 1
-            # La description reste modifiable : seul le catalogue est réservé.
-            assert carte.locator('[data-edit="description"]').count() == 1
+            page = banc.ouvrir()
+            assert banc.carte(decor["n_marteau"]).count() == 1
+            assert page.locator(f'.tool-card[data-name="{nom.lower()}"]').count() == 0
         finally:
-            b.fermer()
+            with app.app_context():
+                db.session.rollback()
+                o = db.session.get(Tool, oid)
+                if o is not None:
+                    db.session.delete(o)
+                db.session.commit()
 
-    def test_avec_droit_les_boutons_sont_offerts(self, banc, decor):
+    def test_les_boutons_de_la_carte_sont_offerts(self, banc, decor):
         banc.ouvrir()
         carte = banc.carte(decor["n_marteau"])
         assert carte.locator('[data-edit="name"]').count() == 1
         assert carte.locator('[data-action="manage"]').count() == 1
-        assert carte.locator(".tool-card__ro").count() == 0
+        assert carte.locator('[data-edit="description"]').count() == 1
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -494,7 +489,7 @@ class TestGestionOutilsEdition:
         page.fill("#editInput", decor["n_scie"])
         page.click("#saveEditBtn")
         with app.app_context():
-            banc.toast(t("tools.err_nom_pris", "fr"))
+            banc.toast(t("tools.err_nom_pris_autre", "fr"))
         assert page.is_visible("#editModal")
         assert _outil(app, decor["marteau"])["name"] == decor["n_marteau"]
 
@@ -561,7 +556,10 @@ class TestGestionOutilsEdition:
 
 class TestGestionOutilsUsages:
 
-    def test_les_usages_nomment_carto_activite_et_tache(self, banc, decor, ids):
+    def test_les_usages_nomment_activite_et_tache(self, banc, decor, ids):
+        """⚠️ RÉÉCRIT : la carto ne se nomme plus — un outil n'en a qu'une.
+        Ce qui reste, et qui est l'objet de la fenêtre : OÙ l'outil sert,
+        activité par activité et tâche par tâche."""
         page = banc.ouvrir()
         banc.carte(decor["n_perceuse"]).locator('[data-action="see-usage"]').click()
         page.wait_for_selector("#usageModalBody .usage-ul li")
@@ -569,7 +567,6 @@ class TestGestionOutilsUsages:
         assert lignes.count() == 2
         texte = page.inner_text("#usageModalBody")
         assert f"Tâche A1 {MARQUE}" in texte and f"Tâche B1 {MARQUE}" in texte
-        assert f"Carto B {MARQUE}" in texte and "Entité Test" in texte
         assert f"Activité B {MARQUE}" in texte
 
     def test_sans_usage_la_modale_le_dit(self, banc, decor):

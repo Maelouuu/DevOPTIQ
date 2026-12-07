@@ -482,13 +482,11 @@
      le jette en silence) : tout droit ajouté à `DROITS_DEFAUT` doit venir ici
      aussi, et un cliquet compare les deux listes. */
   const ORDRE_DROITS = ['cree_cartos', 'propose_carto', 'edit_carto', 'review_carto', 'manage_acces',
-                        'gere_outils',
                         'acces_rh', 'cree_comptes', 'modifie_comptes', 'parametres_admin'];
   /* Les droits dont la portée dépasse l'écran où on les règle : la ligne porte
      une phrase qui dit jusqu'où ils vont. */
   const AVERTIT = {
     parametres_admin: 'droit_parametres_admin_warn',
-    gere_outils:      'droit_gere_outils_warn',
     cree_cartos:      'droit_cree_cartos_warn',
   };
   let DR = null;
@@ -511,12 +509,11 @@
     const mod = !!DR.modifiable;
     const lignes = ORDRE_DROITS.filter((d) => DR.droits[d]).map((d) => {
       const sensible = d === 'parametres_admin';
-      const avert = AVERTIT[d];
       return `
       <tr class="${sensible ? 'is-sensible' : ''}">
         <th scope="row">
           <span>${esc(L('droit_' + d))}</span>
-          ${avert ? `<em>${esc(L(avert))}</em>` : ''}
+          ${sensible ? `<em>${esc(L('droit_parametres_admin_warn'))}</em>` : ''}
         </th>
         ${paliers.map((p) => {
           const coche = !!DR.droits[d][p];

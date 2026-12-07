@@ -740,37 +740,6 @@
 }
 .usage-ul li strong { color: var(--pg-accent-deep); }
 
-/* ── La CARTO de chaque usage ──────────────────────────────────────────────
-   Un outil est COMMUN à l'entreprise (`Code/outils_communs.py`) : la même
-   activité peut exister dans trois cartos, et « détacher de 12 tâches » ne
-   disait pas où l'on allait agir. C'est la réponse à « comment savoir partout
-   où SAP est utilisé ». */
-.usage-carto {
-  display: inline-block;
-  max-width: 44%;
-  margin-right: 6px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--pg-accent-soft);
-  border: 1px solid var(--pg-accent-border);
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--pg-accent-deep);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  vertical-align: 2px;
-}
-/* Une activité sans carto : la pastille le DIT, elle ne disparaît pas. */
-.usage-carto--vide {
-  background: #f1f5f9;
-  border-color: #e2e8f0;
-  color: var(--muted);
-  font-weight: 600;
-}
-/* Sans le droit du catalogue, la carte dit pourquoi elle n'a pas de bouton. */
-.tool-card__ro { font-size: 12px; font-style: italic; color: var(--muted); }
-
 .replace-inline { display: flex; gap: 8px; align-items: center; }
 .replace-inline .select { flex: 1; }
 

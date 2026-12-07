@@ -6,6 +6,8 @@ détachement partiel, isolation par entité, ordre des usages.
 Chaque test crée ses propres outils/tâches et les nettoie.
 """
 import json
+import io
+
 import pytest
 
 pytestmark = pytest.mark.tools
@@ -175,16 +177,7 @@ class TestListeEtUsages:
         finally:
             _cleanup(app, [tid], [t1, t2])
 
-    def test_la_liste_porte_les_outils_de_TOUTE_l_entreprise(self, auth_client, app, ids):
-        """⚠️ RENVERSÉ : ce cas affirmait « la liste EXCLUT les outils d'une
-        autre entité ».
-
-        C'était le modèle d'avant, et c'est précisément ce qui a été retiré :
-        un outil appartient à l'entreprise, pas à une carto. Sans cela,
-        renommer « SAP » demandait de le renommer carto par carto et rien ne
-        disait où il servait. Un cas qui affirme une règle remplacée ne garde
-        plus rien ; on l'écrit sur la vérité neuve.
-        """
+    def test_liste_exclut_les_outils_d_une_autre_entite(self, auth_client, app, ids):
         from Code.models.models import Entity
         from Code.extensions import db
         with app.app_context():
@@ -195,7 +188,7 @@ class TestListeEtUsages:
         tid = _mk_tool(app, ids, "Outil Autre Entité 97", entity_id=other)
         try:
             noms = [t["name"] for t in auth_client.get(BASE).get_json()]
-            assert "Outil Autre Entité 97" in noms
+            assert "Outil Autre Entité 97" not in noms
         finally:
             _cleanup(app, [tid])
             with app.app_context():
@@ -204,14 +197,7 @@ class TestListeEtUsages:
                     db.session.delete(e)
                     db.session.commit()
 
-    def test_le_meme_nom_est_REFUSE_dans_une_autre_entite(self, auth_client, app, ids):
-        """⚠️ RENVERSÉ aussi : ce cas affirmait « même nom AUTORISÉ dans une
-        autre entité ».
-
-        C'est exactement ce qui fabriquait les douze « SAP » de l'instance
-        pilote. L'unicité est désormais celle de l'ENTREPRISE, et par la
-        normalisation du module : « SAP » et « sap » sont le même outil.
-        """
+    def test_meme_nom_autorise_dans_une_autre_entite(self, auth_client, app, ids):
         from Code.models.models import Entity
         from Code.extensions import db
         with app.app_context():
@@ -221,18 +207,10 @@ class TestListeEtUsages:
             other = e.id
         tid = _mk_tool(app, ids, "Outil Doublon Inter 97", entity_id=other)
         r = _json(auth_client, "post", BASE, {"name": "Outil Doublon Inter 97"})
-        # et la casse ne crée pas une seconde entrée non plus
-        r2 = _json(auth_client, "post", BASE, {"name": "outil doublon INTER 97"})
         try:
-            assert r.status_code == 409, r.get_data(as_text=True)
-            assert r.get_json().get("code") == "nom_pris"
-            assert r2.status_code == 409
+            assert r.status_code == 201
         finally:
-            restes = [tid]
-            for rep in (r, r2):
-                if rep.status_code == 201:
-                    restes.append(rep.get_json().get("id"))
-            _cleanup(app, restes)
+            _cleanup(app, [tid, r.get_json().get("id")] if r.status_code == 201 else [tid])
             with app.app_context():
                 e = db.session.get(Entity, other)
                 if e:
@@ -362,3 +340,56 @@ class TestSuppressionAvancee:
                 assert db.session.get(Task, t1) is not None
         finally:
             _cleanup(app, [tid], [t1])
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  Les messages du serveur s'affichent TELS QUELS
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLesMessagesPassentParLeCatalogue:
+    """⚠️⚠️ `gestion_outils.js` montre `data.error` sans le relire : un
+    message écrit en dur en français apparaît EN FRANÇAIS sur l'écran
+    anglais. L'écran est traduit depuis le 30/11 ; c'était le SERVEUR qui
+    manquait, et le pilote (anglophone) le lisait.
+    """
+
+    CLES = ["err_nom_requis", "err_nom_pris", "ok_cree", "err_nom_vide",
+            "err_nom_pris_autre", "ok_maj", "err_remplacant",
+            "err_remplacant_introuvable", "err_remplacant_lui_meme",
+            "ok_detache_supprime", "err_utilise", "ok_supprime",
+            "ok_remplaces", "ok_detache",
+            "err_non_connecte"]
+
+    def test_aucun_message_francais_ecrit_en_dur(self):
+        """⚠️ Les commentaires d'abord : un commentaire qui explique un
+        message le cite forcément."""
+        import os
+        import re
+        racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        chemin = os.path.join(racine, "Code", "routes", "gestion_outils.py")
+        if not os.path.exists(chemin):
+            pytest.skip("absent de cet arbre (bytecode-only)")
+        src = io.open(chemin, encoding="utf-8").read()
+        src = re.sub(r"(?m)^\s*#.*$", " ", src)
+        src = re.sub(r'"""', " ", src)
+        fautifs = []
+        for m in re.finditer(r'(?:"error"|"message")\s*:\s*(f?"[^"]*"|f?\'[^\']*\')', src):
+            t = m.group(1)
+            if re.search(r"[éèêàçùô]", t) or re.search(
+                    r"\b(le|la|les|un|une|des|est|pas|ce|cet|cette)\b", t):
+                fautifs.append(t)
+        assert not fautifs, "message écrit en dur : %r" % fautifs
+
+    def test_les_treize_cles_existent_dans_les_deux_langues(self):
+        from Code.translations import TRANSLATIONS
+        for cle in self.CLES:
+            for lang in ("fr", "en"):
+                assert TRANSLATIONS[lang].get("tools.%s" % cle), (
+                    "tools.%s manque en %s" % (cle, lang))
+
+    def test_l_anglais_n_est_pas_le_francais_recopie(self):
+        from Code.translations import TRANSLATIONS
+        for cle in self.CLES:
+            fr = TRANSLATIONS["fr"]["tools.%s" % cle]
+            en = TRANSLATIONS["en"]["tools.%s" % cle]
+            assert fr != en, (cle, fr)

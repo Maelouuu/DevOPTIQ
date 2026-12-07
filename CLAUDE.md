@@ -17035,6 +17035,153 @@ place, **zéro fuite française sur l'écran anglais** (241 textes relevés,
 attributs compris), zéro clé brute, zéro erreur console, zéro débordement
 horizontal.
 
+### LES OUTILS REDEVIENNENT CEUX DE LEUR CARTO (2026-12-08)
+
+« Seul l'outil de manière globale présent sur staging ne doit pas être push —
+d'ailleurs c'est plus chiant qu'autre chose donc on peut l'enlever. Comme ça
+à chaque push on n'aura pas à penser à cela, qui crée une divergence pour
+rien. Ce n'est pas une fonctionnalité importante pour l'instant. »
+
+La mise en commun des outils (01/12) n'a jamais quitté `staging` : DEMO
+OPTIQ, le pilote et Kunz portaient chacun le commit qui la défait, et
+**chaque report demandait de le rejouer**. Une divergence qu'on entretient à
+la main finit par être oubliée — et elle l'a été : la mémoire de session
+portait encore « le seul point que les trois branches de déploiement ne
+doivent PAS recevoir ». Elle est retirée de staging aussi, et les quatre
+branches convergent.
+
+⚠️ **La fonctionnalité n'est pas perdue, et il n'y a rien à redévelopper** :
+le commit de retrait EST son archive, exactement inversée — pour la
+reprendre, `git revert <ce commit>`. La branche **`outils-communs`** garde en
+plus l'état de staging qui la portait (`c13ae771fe`) ; c'est un simple
+signet, aucun workflow ne se déclenche sur ce nom.
+
+#### ⚠️⚠️ Le report n'est PAS « prendre la leur »
+
+Le commit de retrait date du **03/12** : il ne porte donc ni la cascade de
+suppression du 07/12 (`supprimer_role`, qui a fermé les 500 du client) ni le
+droit `cree_cartos` du 06/12. Les trois conflits avaient tous la même forme —
+HEAD portait les deux travaux, la branche d'en face n'en portait aucun. On
+garde donc HEAD et on ne retire **que ce qui touche aux outils** :
+
+| conflit | ce qu'on garde | ce qu'on retire |
+|---|---|---|
+| `delete_entity` | `supprimer_role(r)` | le bloc `outils_communs` → `_del(Tool, …)` |
+| clone du panel | `supprimer_role(r)` | « on n'efface plus les outils » |
+| tableau des droits | `cree_cartos`, `AVERTIT` | `gere_outils` |
+
+Prendre « la leur » en bloc aurait défait deux travaux sans rapport, sans que
+rien ne le dise.
+
+#### Ce que la suite a montré
+
+Cinq cas de `test_190` affirmaient la mise en commun. **Réécrits, jamais
+supprimés** — et l'un d'eux a demandé un vrai arbitrage :
+
+- la pastille ne compte plus de cartos (il n'y en a qu'une) ;
+- la fenêtre des usages ne nomme plus de carto ;
+- le renommage rend `err_nom_pris_autre`, pas `err_nom_pris` : ce n'est pas
+  le même message que la création, et il le dit ;
+- ⚠️⚠️ « un compte sans le droit `gere_outils` est en lecture seule » n'avait
+  **rien** où se réécrire : le droit n'existe plus, et tout le reste serait
+  inventé. Mais la mise en commun avait une **INVERSE**, et c'est elle qu'on
+  rétablit : **la page est cadrée sur la carto ACTIVE**. Le cas garde donc
+  cela — un outil d'une autre carto n'apparaît pas. C'est la garantie exacte
+  du changement, et sans elle rien ne dirait que le catalogue a cessé d'être
+  celui de l'entreprise.
+
+La fixture `lecteur` part avec son dernier consommateur : une fixture sans
+appelant est du code mort.
+
+### L'ANGLAIS DE CE QUI PART CHEZ LE PILOTE, VÉRIFIÉ (2026-12-08)
+
+« Vérifie que pour l'import et ce qu'on a ajouté en plus que n'a pas le
+pilote indien, la traduction anglaise est au top — même dans les boutons,
+les textes dans les pop-up, les coins, etc. »
+
+Quatre contrôles, parce qu'ils ne voient pas la même chose :
+
+| | ce qu'il regarde | résultat |
+|---|---|---|
+| statique · catalogues | 460 clés LUES par les 13 JS neufs | **toutes injectées** |
+| statique · les deux langues | **2 635 clés** de chaque côté | **aucune d'un seul côté**, aucune recopiée |
+| statique · clés ASSEMBLÉES | 38 (`v_*`, `f_*`, `st_*`, `droit_*`) | **aucun trou** |
+| vivant · navigateur, en anglais | **23 193 textes** relevés, attributs compris | **zéro fuite** |
+
+#### ⚠️⚠️ Ce que seul le contrôle VIVANT a trouvé : le SERVEUR
+
+Les écrans étaient traduits ; ce sont les messages que le **serveur** renvoie
+qui ne l'étaient pas — et `gestion_outils.js` affiche `data.error` **tel
+quel**, sans le relire. Un champion anglophone lisait donc « Un outil avec ce
+nom existe déjà. » dans un toast d'une page par ailleurs entièrement
+anglaise. Les **15 messages** de `gestion_outils.py` passent au catalogue.
+
+⚠️ **Deux d'entre eux ont échappé à mon balayage** : des f-strings
+(`f"Usages remplacés."`). Mon motif ne cherchait que les chaînes NUES, et un
+préfixe `f` suffisait à passer dessous. C'est le CLIQUET qui les a vus, pas
+moi — il lit le couple `"message": …`, quel que soit le littéral.
+
+#### ⚠️⚠️ `[Data inconnue]` : traduit, puis RENDU — et il a coûté un 500
+
+Le contrôle vivant l'avait relevé lui aussi, et je l'ai traduit. **C'était la
+mauvaise décision, pour trois raisons mesurées, et la suite l'a dit :**
+
+1. ⚠️⚠️ **`_build_activity_data` porte `for t in tasks:`.** `t` y est donc un
+   LOCAL, et les deux aides imbriquées (`_data_name`, `_resolve_data_name`)
+   fermaient sur ce local. Appelées avant la boucle →
+   `NameError: cannot access free variable 't'` ; appelées **après**, sur
+   l'activité suivante, → **`TypeError: 'Task' object is not callable`**,
+   c'est-à-dire **`/activities/view` en 500**. Toute la liste des activités à
+   terre. C'est la famille documentée le 28/11 (`for _t in (…)` dans
+   `create_app`), à l'identique, dix jours plus tard.
+   ⚠️ Et le symptôme ne désigne pas sa cause : le 14ᵉ échec de la suite était
+   `test_61_pulse::test_view_action_beat_recorded`, un cas d'instrumentation
+   qui ne parle ni d'activités ni de liens.
+2. **Ce code précède tout ce que le pilote n'a pas** : la résolution des liens
+   d'une fiche d'activité est ancienne, elle n'était pas dans le périmètre
+   demandé.
+3. **Un de six** : ses voisins (`[Activité inconnue]`, `[Source ?]`,
+   `[Cible ?]`, `[Data sans nom]`, `Flux externe`) restent français — l'écran
+   serait sorti panaché, ce qui est pire que l'uniformément français.
+
+Les trois sites sont donc rendus et la clé retirée **avec ses lecteurs**.
+⚠️ **Reste à faire, à part** : traduire les SIX d'un coup, et réécrire sur le
+catalogue les quatre fichiers de tests qui les épinglent (`test_17`,
+`test_33`, `test_77`, `test_117`) — ce qui les rendrait plus forts, puisqu'ils
+attraperaient alors une clé qui ne résout pas.
+
+#### ⚠️ Cinq pièges de contrôle, et les deux premiers sont écrits plus haut
+
+- ⚠️⚠️ **L'injection s'écrit `window.X = Object.assign(window.X || {}, { … })`** :
+  prendre la PREMIÈRE accolade après le `=` tombe sur le `{}` du repli.
+  CLAUDE.md le dit depuis septembre, et j'y suis retombé — ici le contrôle a
+  crié (« 460 clés non injectées ») au lieu de verdir en silence, ce qui est
+  la bonne direction, mais c'est le même piège.
+- ⚠️⚠️ **Une insertion ancrée sur un PRÉFIXE pose les deux lignes dans le
+  MÊME dictionnaire.** `tr.index(ancre, tr.index(ancre) + 1)` trouve la
+  deuxième clé `'act_list.` du dictionnaire FRANÇAIS, pas la première de
+  l'anglais : l'anglais n'existait pas, et le français gagnait. On vise les
+  deux dictionnaires par leur **en-tête** (`'fr': {`, `'en': {`), et on
+  insère **en partant de la fin** — une insertion déplace tout ce qui suit.
+- ⚠️ **Un remplacement qui passe `1` à `.replace` croit son auteur.** Mon
+  script de retrait ne traitait qu'un site sur trois dans `chatbot.py`, parce
+  que j'avais lu un diff TRONQUÉ à l'affichage. On COMPTE d'abord
+  (`s.count(motif)`), on exige le compte, puis on remplace tout.
+- ⚠️ **Un fragment qui s'écrit PAREIL en anglais n'est pas un piège** :
+  « Description », « Navigation », « Justification », « Estimation » faisaient
+  crier le détecteur sur des écrans parfaitement anglais. Un contrôle qui
+  crie à tort n'est plus lu : on exige un accent ou un mot-outil français.
+- ⚠️ **Un relevé qui ne bouge pas d'une fenêtre à l'autre ne prouve RIEN** :
+  peut-être qu'aucune ne s'ouvre. Les boutons du bandeau de carto dépendent
+  du « visage » — `#cva-confier` n'existe pas pour un coordinateur sur une
+  carte validée. On SONDE la présence avant de cliquer, et on **imprime ce
+  qui s'est vraiment ouvert**.
+
+ℹ️ Un faux positif confirmé comme tel, à ne pas rechercher : « GO / NO GO
+Décision » est un libellé d'activité du Visio du client
+(`tools/provisioning/carto/fluidclip_comptes_pilote.json`), donc une DONNÉE
+du banc.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.
