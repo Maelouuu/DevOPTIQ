@@ -16697,6 +16697,178 @@ Knowledge » partait en compétences, en vrac.
   dépôt de copie parfaitement vivante : le cliquet accusait du code sain. *Un
   cliquet vise un fragment qui n'est la sous-chaîne de rien d'autre.*
 
+### LA FENÊTRE D'IMPORT : deux colonnes, et sept bandes de moins (2026-12-07)
+
+« Les fonctionnalités sont là, elles marchent et sont top ; par contre le
+visuel, l'agencement, l'ergonomie, tout ça c'est pas bon. »
+
+#### ⚠️⚠️ Mesuré AVANT de redessiner — on ne voyait aucune donnée
+
+Au banc (1600 × 1000, fenêtre 1120 × 860, corps visible 703 px) :
+
+| | relevé |
+|---|---|
+| avant la première tâche | **704 px** — le corps en montre 703 |
+| bandes empilées au-dessus de la liste | **8** : 42 + 43 + 58 + 45 + 62 + 65 + 41 + 65 |
+| en-tête d'un groupe d'activité | **134 px** |
+| une ligne de tâche | **76 px**, 7 à 12 pastilles |
+| fichier du pilote (185 lignes / 25 activités) | **≈ 17 500 px** de défilement |
+| pastilles à l'écran sur ce fichier | **≈ 1 850** |
+
+On ouvrait l'écran de vérification **sans voir une seule tâche**.
+
+**Tranché sur maquette**, à l'échelle réelle, avant d'écrire une ligne — trois
+organisations proposées (le tableau, deux colonnes, le sommaire replié), **deux
+colonnes** retenue. C'est la quinzième fois que la méthode évite une journée
+écrite pour rien.
+
+Mesuré après, sur le même banc : ligne d'identité **43 px**, bandeau **90**,
+donc **133 px avant la première tâche** — et le corps **ne défile plus du
+tout** (703 pour 703). La ligne de tâche passe de 76 à **68 px**.
+
+#### La vraie décision de cet écran, ce sont les 25 RATTACHEMENTS
+
+Pas les 185 lignes. La colonne de **gauche** porte les activités du fichier —
+elle tient presque en entier — et la **droite** montre les tâches de celle
+qu'on choisit.
+
+- ⚠️ **Prix assumé, et il est réel** : pour relire les 185 lignes il faut
+  passer activité par activité. Les **rôles et les outils gardent leur liste à
+  plat** : ils n'ont rien à rattacher, et deux colonnes y donneraient une
+  colonne de gauche vide.
+- ⚠️ **Le corps ne défile plus** : ce sont les colonnes, chacune pour soi. Deux
+  ascenseurs imbriqués feraient partir la colonne de gauche hors de vue dès
+  qu'on descend dans les tâches — or c'est elle qui porte la décision.
+- ⚠️ **L'ordre de la colonne ne bouge JAMAIS** : c'est celui du fichier. Trier
+  par urgence déplacerait sous le pointeur la ligne qu'on vient de rattacher.
+  D'où un interrupteur « n à rattacher » qui **filtre**, et jamais un tri.
+- ⚠️ **On entre sur ce qui reste à faire** : la première activité qui réclame
+  une décision, sinon la première du fichier. Sans cela la moitié droite
+  s'ouvre sur ce qui est déjà réglé.
+- ⚠️ **L'état d'un rattachement se dit à UN seul endroit** (`etatActivite`) :
+  les deux colonnes le lisent, et deux libellés pour un même fait finiraient
+  par diverger — c'est ce que faisait l'ancienne `legende`.
+- ⚠️ La recherche de la colonne **MASQUE**, elle ne re-rend pas (le curseur du
+  champ qu'on tape), elle écoute `input` et non `change`, et elle passe par
+  `correspond`, le normaliseur de cette fenêtre.
+- ⚠️ Un groupe **sans nom d'activité** porte la chaîne VIDE : on teste
+  `ds.activiteSel !== undefined`, jamais sa vérité — sinon il ne s'ouvrirait
+  jamais.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.imh-ca` et `.imh-col-rien`
+  posent un `display`, leurs `[hidden]` sont déclarés à la main. **Treizième
+  fois** que ce piège se présente dans ce dépôt.
+
+#### UNE ligne d'identité au lieu de trois bandes
+
+Le titre nomme la **FEUILLE** — « pourquoi il s'appelle Tâches alors que c'est
+ni le nom du fichier ni le nom de la feuille ? », la question était juste : le
+rail de gauche liste les feuilles. La **nature** devient un bouton qui se
+conteste, et c'est lui qui remplace le lien **« Ce n'est pas ça ? »**, lequel
+occupait une bande à lui tout seul. Le nom du fichier et « n lignes » passent
+en méta de la même ligne ; la **correspondance des colonnes** devient une
+pastille qui s'ouvre dessous, la **destination** une barre à droite.
+
+⚠️ Et l'écran ne dessine plus la portée une seconde fois : en import multiple,
+`ecranRevue` et `tetePart` l'auraient rendue deux fois.
+
+#### ⚠️⚠️ Les TROIS bandes de l'IA n'en font plus qu'UNE
+
+« Les deux bandes rose-violet pour l'IA avec un bouton entre, c'est pas beau et
+on comprend rien. » Il y en avait **trois** — rapprocher, « classé par l'IA
+sans attendre », « l'IA a rattaché n tâches » — soit **171 px**, chacune avec
+son bouton à droite et son dégradé.
+
+**Et surtout : le travail de l'IA ne vit plus dans une bande.** Il se voit **là
+où il s'applique** —
+- le **classement** dans le compte de chaque ligne, qui sépare les savoirs des
+  savoir-faire ;
+- le **rattachement** dans le menu et l'état de chaque activité.
+
+La ligne qui reste ne fait que **résumer** ce qui a été fait, dire ce qui reste,
+et rouvrir. C'est la réponse à « l'IA n'est accessible que par un bouton, pas
+direct dans la pop-up ».
+
+- ⚠️ `barreIA` couvre les **quatre** cas des trois anciennes bandes
+  (rapprocher · revoir ses propositions · classer · revoir le classement), et
+  rend la chaîne vide quand il n'y a rien à dire : une bande proposerait sinon
+  un geste qui ne mène nulle part.
+- ⚠️ **Sans clé IA, elle le DIT** (ambre) : un silence laisserait croire que la
+  colonne « Skills / Knowledge » est perdue.
+
+#### La ligne de tâche se COMPTE, elle ne s'énumère plus
+
+Sept à douze pastilles par ligne — ≈ 1 850 sur le fichier du pilote — noyaient
+le nom de la tâche, qui est la seule chose qu'on vient y lire. Les outils et
+les compétences deviennent **des comptes** (« 2 outils · 2 savoirs ·
+1 savoir-faire »).
+
+- ⚠️ **Rien n'est perdu** : le détail revient au survol du compte.
+- ⚠️ Les **deux rôles** restent écrits : il y en a deux, pas douze, et ce sont
+  des noms de personnes qu'un chiffre ne dirait pas.
+- ⚠️ `contenu(p, l)` reçoit la PART et non son seul type : `S.natures` est
+  indexé par part, et sans elle la ligne ne saurait pas ce que l'IA a retenu
+  pour cette feuille.
+
+#### Deux phrases et un bouton
+
+- ⚠️ **« L'IA propose une nature pour chaque libellé de la colonne Skills /
+  Knowledge… »** quitte l'écran de classement : le titre, les trois boutons de
+  chaque ligne et le bilan le disaient déjà.
+- **« Tout cocher »** sort des tuiles et devient un bouton bordé, au bout de la
+  rangée. ⚠️ Il reste dans le **bandeau du haut**, pas dans la colonne de
+  droite : il porte sur TOUTE la feuille, et placé à côté des tâches d'une
+  activité il se lirait comme « toutes celles-ci » — la maquette le posait là,
+  c'était un détail de dessin, pas la structure.
+
+**Huit clés partent avec leur dernier lecteur** (`ap_activites`, `voir_tout`,
+`rp_appliques`, `ia_reclasser`, `cl_auto`, `ia_rapprocher_texte`,
+`feuille_contient`, `cl_consigne`) ; cinq arrivent (`col_titre`, `col_rat`,
+`col_q`, `ia_rattachees`, `ia_reste_rat`). ⚠️ Une clé retirée sans son lecteur
+s'affiche TELLE QUELLE à l'écran, sans rien lever.
+
+⚠️ **Et `ia_en_cours` a été retirée puis REMISE** : morte avec les trois
+bandes, elle a manqué à l'écran — l'état « l'IA travaille » n'avait plus que
+l'icône qui tourne pour se dire, et les boutons éteints sans raison visible.
+Une clé qu'on retire se remet quand son état revient : c'est un ÉTAT, pas un
+décor. C'est la capture qui l'a montré, pas la mesure.
+
+#### ⚠️ Cinq pièges, dont deux neufs
+
+- ⚠️⚠️ **Une borne de suppression doit être la fonction SUIVANTE, pas une
+  fonction plus loin.** Mon remplacement dans `blocSource` allait jusqu'à
+  `function blocListe`, qui vit **trois fonctions après** : il a emporté
+  `bouton`, `comptesAvecRole` et **`blocPortee`** au passage. Le JS parsait
+  encore — ces fonctions ne sont appelées qu'à l'exécution — et c'est un
+  `grep` de vérification qui l'a montré, pas le `node --check`.
+- ⚠️⚠️ **`pkill -f` se tue lui-même, et la classe de caractères ne suffit
+  pas.** `pkill -f '[d]evrun_import'` protège le MOTIF, pas le reste de la
+  ligne de commande : un `pkill … ; nohup … devrun_import.py &` dans la même
+  commande porte le littéral et le shell se termine sur un SIGTERM (code 15).
+  Le kill et le lancement vivent dans **deux appels séparés**.
+- ⚠️ **Le banc doit être REDÉMARRÉ** après une retouche du gabarit : Jinja
+  garde le gabarit compilé, et les clés neuves s'affichaient en clair
+  (`imph.col_titre`) alors qu'elles étaient bien au catalogue.
+- ⚠️ **Un cliquet vise l'EMPLOI, pas la présence du nom** — énième fois :
+  `test_les_deux_ROLES_restent_ecrits` cherchait « l.realisateur » n'importe où
+  dans le corps, et restait **VERT** la condition neutralisée, le nom
+  survivant dans l'interpolation du libellé.
+- ⚠️ **Une ancre d'injection doit être unique** : `filtrerActivites` et
+  `filtrerInverse` partagent leurs lignes, et l'injection ne savait pas
+  laquelle viser.
+
+Cliquets : `tests/test_198_import_deux_colonnes.py` (**45 cas**) ;
+**34 défauts remis un par un, 34 cliquets tombés**. Deux cas de `test_193` et
+**quatre de `test_197`** — mes propres cliquets de la veille — sont
+**RÉÉCRITS** sur la structure neuve, jamais supprimés : un cas qui affirme une
+structure remplacée ne garde plus rien, et le supprimer ne garde rien non
+plus. Les quatre réécrits revérifiés **rouges** à leur tour.
+
+Éprouvé au banc (`tools/devrun_import.py`) à 1600 × 1000 dans les deux langues,
+**sur capture** : clic d'une activité à gauche qui change le volet de droite,
+filtre « à rattacher », recherche qui masque et **garde le curseur**, et
+**zéro fuite française sur l'écran anglais** (125 textes relevés, attributs
+compris), zéro clé brute, zéro débordement horizontal.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

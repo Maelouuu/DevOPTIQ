@@ -367,12 +367,16 @@ class TestCeQueLaFeuilleApporte:
         assert "function blocApporte" in js
 
     def test_une_nature_a_ZERO_ne_s_affiche_pas(self):
-        """« 0 outil » n'apprend rien, et la rangée disparaît entièrement
-        quand la feuille n'apporte rien d'autre."""
+        """« 0 outil » n'apprend rien, et la ligne disparaît entièrement
+        quand la feuille n'apporte rien d'autre.
+
+        ⚠️ RÉÉCRIT le 07/12 : la rangée de pastilles est devenue une LIGNE
+        dans la colonne de gauche. La garantie ne bouge pas.
+        """
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
         bloc = js[js.index("function blocApporte"):]
         bloc = bloc[:bloc.index("\n  }")]
-        assert ".filter(x => x[2] > 0)" in bloc
+        assert ".filter(" in bloc and "] > 0)" in bloc, bloc
         assert "if (!items.length) return ''" in bloc
 
     def test_les_libelles_ne_s_ASSEMBLENT_pas(self):
@@ -380,13 +384,17 @@ class TestCeQueLaFeuilleApporte:
         bloc = js[js.index("function blocApporte"):]
         bloc = bloc[:bloc.index("\n  }")]
         assert "'ap_' +" not in bloc
-        for cle in ("ap_activites", "ap_roles", "ap_outils", "ap_competences"):
+        # ⚠️ `ap_activites` est partie AVEC son lecteur le 07/12 : le compte
+        # des activités vit désormais dans l'en-tête de la colonne de gauche,
+        # qui le dit en grand. Les trois autres restent écrites en toutes
+        # lettres — une clé assemblée échappe au contrôle de couverture.
+        for cle in ("ap_roles", "ap_outils", "ap_competences"):
             assert "'%s'" % cle in bloc
 
     def test_les_cles_existent_dans_les_deux_langues(self):
         from Code.translations import TRANSLATIONS
         for lang in ("fr", "en"):
-            for cle in ("imph.ap_titre", "imph.ap_activites", "imph.ap_roles",
+            for cle in ("imph.ap_titre", "imph.ap_roles",
                         "imph.ap_outils", "imph.ap_competences", "imph.ap_quoi"):
                 assert TRANSLATIONS[lang].get(cle), "%s manque en %s" % (cle, lang)
 
@@ -438,13 +446,20 @@ class TestLeClassementSeFaitSansAttendre:
         bloc = bloc[:bloc.index("async function classer(p)")]
         assert "S.erreur" not in bloc
 
-    def test_la_barre_DENOTE_et_dit_le_doute(self):
+    def test_la_barre_DIT_le_doute(self):
+        """⚠️ RÉÉCRIT le 07/12 : les TROIS bandes de l'IA n'en font plus
+        qu'une (`barreIA`), et le travail de l'IA se voit LÀ OÙ IL S'APPLIQUE
+        — le classement dans le compte de chaque ligne. Ce qui reste vrai, et
+        qui comptait ici : la pré-décision se VOIT, avec son doute, parce que
+        personne ne l'a prise à la main.
+        """
         js = sans_commentaires_js(lire("static/js/import_hub.js"))
-        # ⚠️ La classe du CONTENEUR : `imh-ia-pre` est la sous-chaîne de
-        # `imh-ia-pre-t`, qui vit dans le même bloc.
-        assert 'class="imh-ia-pre"' in js
-        assert "cl_doute" in js and "cl_revoir" in js
+        bloc = js[js.index("function barreIA"):]
+        bloc = bloc[:bloc.index("\n  }")]
+        assert "cl_doute" in bloc, bloc
+        assert "cl_revoir" in bloc, bloc
+        assert "confiance === 'low'" in bloc, "le doute n'est plus compté"
         from Code.translations import TRANSLATIONS
         for lang in ("fr", "en"):
-            for cle in ("imph.cl_auto", "imph.cl_doute", "imph.cl_revoir"):
+            for cle in ("imph.cl_doute", "imph.cl_revoir"):
                 assert TRANSLATIONS[lang].get(cle), "%s manque en %s" % (cle, lang)

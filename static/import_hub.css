@@ -633,24 +633,6 @@ body.imh-ouvert { overflow: hidden; }
 .imh-revue { display: flex; flex-direction: column; gap: 14px; }
 
 .imh-tp { display: flex; align-items: center; gap: 12px; }
-.imh-tp-ic {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  font-size: 16px;
-  color: var(--tc);
-  background: color-mix(in srgb, var(--tc) 12%, #fff);
-}
-.imh-tp-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.imh-tp-txt strong {
-  font-family: var(--pg-font-display, 'Fraunces', Georgia, serif);
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.2;
-}
 .imh-tp-src {
   display: flex;
   align-items: center;
@@ -686,8 +668,6 @@ body.imh-ouvert { overflow: hidden; }
     font-size: 14.5px; text-align: left; cursor: pointer; color: inherit;
 }
 .imh-source-t[disabled] { cursor: default; }
-.imh-source-chev { margin-left: auto; font-size: 11px; opacity: .55; transition: transform .15s; }
-.imh-source.is-ouvert .imh-source-chev { transform: rotate(180deg); }
 /* Replié, ce n'est plus un encadré : une ligne de confirmation. */
 .imh-source:not(.is-ouvert) { padding-top: 8px; padding-bottom: 8px; }
 .imh-source-ic {
@@ -960,31 +940,6 @@ body.imh-ouvert { overflow: hidden; }
 }
 .imh-pas i { font-size: 10.5px; }
 
-/* ── Tâches : une carte par activité du fichier ── */
-.imh-groupes { display: flex; flex-direction: column; gap: 12px; }
-.imh-g {
-  border-radius: 18px;
-  background: #fff;
-  border: 1px solid var(--imh-line);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, .03);
-  overflow: hidden;
-  animation: imhCarte .4s cubic-bezier(.2, .8, .2, 1) both;
-  animation-delay: calc(var(--i, 0) * 35ms);
-}
-.imh-g.m-a_rattacher { border-color: #f2d49a; box-shadow: 0 0 0 3px #fdf4df; }
-.imh-g.m-ignore { opacity: .6; }
-.imh-g-tete {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.3fr);
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px 10px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tc) 5%, #fff), #fff);
-}
-.imh-g-src strong { display: block; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
-.imh-g-fleche { color: color-mix(in srgb, var(--tc) 55%, #fff); font-size: 18px; }
-.imh-g-dest { min-width: 0; }
-.imh-g-choix { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 3px; }
 .imh-sel {
   flex: 1 1 220px;
   min-width: 0;
@@ -1002,27 +957,6 @@ body.imh-ouvert { overflow: hidden; }
 }
 .imh-sel:focus { outline: none; border-color: var(--tc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc) 18%, transparent); }
 .m-a_rattacher .imh-sel { border-color: #e9b949; background-color: #fffbf0; }
-.imh-g-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0 16px 10px; }
-.imh-g-n { font-size: 12.5px; font-weight: 600; color: var(--imh-muted); }
-.imh-g .imh-liste { border-radius: 0; border: 0; border-top: 1px solid var(--imh-line-2); }
-
-.imh-ia-barre {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  border: 1px solid transparent;
-  background:
-    linear-gradient(100deg, #fdf2f8, #f5f0ff) padding-box,
-    linear-gradient(100deg, #f6b3d6, #c4b1fb) border-box;
-}
-.imh-ia-barre.is-sans { background: var(--imh-warn-bg); border-color: #f3dfae; }
-.imh-ia-barre.is-sans .imh-ia-ic { color: var(--imh-warn); background: #fff; }
-/* L'IA a déjà rendu son avis : plus rien ne l'appelle, la barre se calme. */
-.imh-ia-barre.is-vu { background: var(--imh-line-2); border-color: var(--imh-line); }
-.imh-ia-barre.is-vu .imh-ia-ic { color: var(--imh-ia-b); background: #fff; }
-.imh-ia-barre.is-vu .imh-btn-lien { color: #9d174d; font-weight: 700; }
 .imh-ia-ic {
   flex: none;
   width: 34px;
@@ -1034,8 +968,6 @@ body.imh-ouvert { overflow: hidden; }
   color: #fff;
   background: linear-gradient(135deg, var(--imh-ia-a), var(--imh-ia-b));
 }
-.imh-ia-ic.is-anime, .imh-ia-barre.is-anime .imh-ia-ic { animation: imhPulse 1.3s ease-in-out infinite; }
-.imh-ia-txt { flex: 1; font-size: 13.5px; font-weight: 500; color: var(--imh-ink-2); }
 
 /* ── Fichier non reconnu ── */
 .imh-nr {
@@ -1424,94 +1356,11 @@ body.imh-ouvert { overflow: hidden; }
   font-weight: 400;
   color: var(--imh-muted);
 }
-.imh-g.is-ia { border-color: #f4c6e0; }
-.imh-g.is-ia .imh-g-tete { background: linear-gradient(180deg, #fdf5fa, #fff); }
-.imh-g.is-recent { animation: imhRecent 2.4s ease-out both; }
-
-.imh-ia-bilan {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 14px;
-  border-radius: 12px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: #9d174d;
-  background: #fdf2f8;
-}
-.imh-ia-bilan > i { color: var(--imh-ia-a); }
-
-/* ⚠️⚠️ LA PRÉ-DÉCISION. Le classement se fait sans qu'on le demande :
-   ce bloc est donc une DÉCISION qu'il faut VOIR pour pouvoir la contester,
-   pas un compteur de plus au milieu des tâches. D'où le fond d'IA franc,
-   le chiffre en tête, et le doute dit en clair à côté. */
-.imh-ia-pre {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border-radius: 16px;
-  border: 1px solid transparent;
-  background:
-    linear-gradient(100deg, #fdf2f8, #f3eaff) padding-box,
-    linear-gradient(100deg, var(--imh-ia-a), var(--imh-ia-b)) border-box;
-}
-.imh-ia-pre-t { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
-.imh-ia-pre-t strong { font-size: 13.5px; font-weight: 700; color: #6b21a8; }
-/* Ce dont l'IA doute n'est PAS retenu : la ligne reste compétence, et ce
-   compte est la seule chose qui invite à rouvrir. */
-.imh-ia-doute {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 12px; font-weight: 700;
-  color: #92400e;
-  background: var(--imh-warn-bg);
-  border: 1px solid #f3dfae;
-}
-.imh-ia-doute i { font-size: 10.5px; }
-
-/* ⚠️⚠️ CE QUE LA FEUILLE APPORTE EN PLUS. Le rail liste les FEUILLES,
-   pas les natures : une feuille de tâches n'affiche qu'une carte, et on a lu
-   « l'import ne récupère que les tâches ». Cette rangée dit ce qui part
-   avec elles — c'est de l'information, pas une action : rien ne s'y clique
-   sauf le « i ». */
-.imh-ap {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  margin: 0 0 12px;
-  padding: 9px 14px;
-  border-radius: 12px;
-  background: var(--imh-line-2);
-  border: 1px solid var(--imh-line);
-}
-.imh-ap-t {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: 11.5px; font-weight: 700;
-  letter-spacing: .04em; text-transform: uppercase;
-  color: var(--imh-muted);
-}
-.imh-ap-i {
-  width: 18px; height: 18px;
-  border: 0; padding: 0;
-  background: none; color: var(--imh-ia-b);
-  font-size: 12px; cursor: help;
-}
-.imh-ap-l { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.imh-ap-x {
-  display: inline-flex; align-items: center; gap: 6px;
-  padding: 3px 11px;
-  border-radius: 999px;
-  background: #fff;
-  border: 1px solid var(--imh-line);
-  font-size: 12.5px; font-weight: 600;
-  color: var(--imh-ink-2);
-}
-.imh-ap-x i { font-size: 11px; color: var(--imh-muted); }
-.imh-ia-bilan span { flex: 1; }
-.imh-ia-bilan .imh-btn-lien { color: #9d174d; font-weight: 700; }
+/* « Cette feuille apporte aussi » : une ligne de contexte, plus une rangée
+   de pastilles. Le rail liste les FEUILLES du fichier, pas les natures de
+   données — une feuille de tâches n'affiche qu'une carte, et on a lu
+   « l'import ne récupère que les tâches ». Sa peau vit avec la colonne de
+   gauche, plus bas dans cette feuille. */
 
 /* ── Les deux comptes rendus de l'IA ── */
 /* ── Avant d'importer : ce qui restera dehors ──────────────────────────
@@ -2270,3 +2119,347 @@ body.imh-ouvert { overflow: hidden; }
 }
 .imh-inv-q input:focus { outline: none; }
 .imh-inv-q:focus-within { border-color: #c4b5fd; }
+
+/* ══════════════════════════════════════════════════════════════════
+   3bis · DEUX COLONNES — l'écran de vérification des tâches
+   ⚠️⚠️ MESURÉ avant de redessiner (1600×1000, fenêtre 1120×860, corps
+   visible 703 px) : HUIT bandes s'empilaient au-dessus des données
+   (42+43+58+45+62+65+41+65 px) — 704 px avant la première tâche, donc on
+   ouvrait l'écran SANS VOIR UNE SEULE LIGNE ; et sur le fichier du pilote
+   (185 lignes, 25 activités) la liste demandait ≈ 17 500 px de défilement.
+   Tranché sur maquette : tout ce qui n'est pas une décision tient sur UNE
+   ligne, et la liste devient deux colonnes — les 25 rattachements à gauche,
+   les tâches de celui qu'on choisit à droite.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── La ligne d'identité : feuille, nature, fichier, destination ── */
+.imh-tp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-height: 36px;
+}
+.imh-tp-f {
+  flex: none;
+  max-width: 300px;
+  font-family: var(--pg-font-display, 'Fraunces', Georgia, serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* La nature se conteste d'un clic : ce bouton a remplacé le lien
+   « Ce n'est pas ça ? », qui occupait une bande à lui tout seul. */
+.imh-tp-nat {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tc) 32%, #fff);
+  background: color-mix(in srgb, var(--tc) 9%, #fff);
+  color: color-mix(in srgb, var(--tc) 72%, #000);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.imh-tp-nat.is-fixe { cursor: default; }
+button.imh-tp-nat:hover { background: color-mix(in srgb, var(--tc) 16%, #fff); }
+.imh-tp-nat i { font-size: 11px; }
+.imh-tp-src {
+  flex: 1 1 90px;
+  min-width: 0;
+  display: block;
+  font-size: 12.5px;
+  color: var(--imh-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.imh-tp .imh-btn-lien { flex: none; }
+
+/* La correspondance des colonnes : une pastille, qui s'ouvre sous la ligne. */
+.imh-source {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  border-radius: 0;
+}
+.imh-source.is-ouvert { flex-basis: 100%; }
+.imh-source-t {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--imh-line);
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--imh-ink-2);
+  cursor: pointer;
+}
+.imh-source-t:hover:not([disabled]) { border-color: #cfd3df; background: #f8f9fc; }
+.imh-source.is-fichier .imh-source-t > i { color: #16a34a; }
+.imh-source.is-ia .imh-source-t {
+  border-color: color-mix(in srgb, var(--imh-ia-a) 35%, #fff);
+  background: linear-gradient(100deg, #fdf2f8, #f5f0ff);
+  color: #86198f;
+}
+.imh-source.is-ia .imh-source-t > i { color: var(--imh-ia-a); }
+.imh-source .imh-maps { flex-basis: 100%; }
+
+/* La destination : une barre, pas une carte. */
+.imh-portee.is-barre {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.imh-portee.is-barre > .imh-portee-tete { gap: 8px; }
+.imh-portee.is-barre > .imh-portee-tete > i { color: var(--tc); font-size: 12px; }
+.imh-portee.is-barre .imh-cartos, .imh-portee.is-barre .imh-bascule { flex-basis: 100%; }
+.imh-portee.is-instance, .imh-portee.is-bloque {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+}
+
+/* ── Le bandeau : les compteurs, puis l'IA en UNE ligne ── */
+.imh-bandeau { display: flex; flex-direction: column; gap: 8px; }
+.imh-tuiles { gap: 7px; align-items: center; }
+.imh-tuile { padding: 6px 13px; border-radius: 11px; gap: 7px; flex-direction: row; align-items: baseline; }
+.imh-tuile b { font-size: 17px; line-height: 1.1; }
+.imh-tuile span { font-size: 12px; font-weight: 500; }
+/* ⚠️ « Tout cocher » n'est pas une tuile : c'est une ACTION, et elle porte
+   sur toute la feuille — pas sur l'activité ouverte à droite. Elle reste
+   donc ici, au bout des compteurs qu'elle concerne. */
+.imh-tout {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 11px;
+  border: 1px solid var(--imh-line);
+  background: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--imh-ink-2);
+  cursor: pointer;
+}
+.imh-tout:hover { border-color: #cfd3df; background: #f8f9fc; }
+.imh-tout input { width: 15px; height: 15px; }
+
+/* ⚠️⚠️ L'IA : UNE ligne. Il y en avait TROIS, empilées, chacune avec son
+   bouton et son dégradé rose-violet — 171 px, et on ne savait plus laquelle
+   parlait de quoi. Son travail, lui, se voit LÀ OÙ IL S'APPLIQUE : dans le
+   compte de chaque ligne et dans l'état de chaque activité. */
+.imh-ia {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  border-radius: 11px;
+  border: 1px solid #f3d5f7;
+  background: linear-gradient(100deg, #fdf2f8, #f7f2ff);
+  font-size: 12.5px;
+  color: #86198f;
+}
+.imh-ia > i { flex: none; font-size: 13px; color: var(--imh-ia-a); }
+.imh-ia-t { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 9px; }
+.imh-ia-t strong { font-weight: 700; }
+.imh-ia-r { color: #a16207; font-weight: 600; }
+.imh-ia.is-sans { border-color: #f3dfae; background: var(--imh-warn-bg); color: var(--imh-warn); }
+.imh-ia.is-sans > i { color: var(--imh-warn); }
+.imh-ia.is-anime > i { animation: imhPulse 1.3s ease-in-out infinite; }
+.imh-ia .imh-btn-ia { flex: none; padding: 5px 12px; font-size: 12px; border-radius: 9px; }
+.imh-ia .imh-btn-lien { flex: none; font-size: 12px; color: #a21caf; }
+
+/* ── Le corps ne défile plus : ce sont les colonnes qui défilent ──
+   ⚠️ Deux ascenseurs imbriqués feraient partir la colonne de gauche hors de
+   vue dès qu'on descend dans les tâches — or c'est elle qui porte la
+   décision. */
+.imh-corps:has(.imh-liste-zone.is-duo) { overflow: hidden; padding-bottom: 20px; }
+.imh-corps:has(.imh-liste-zone.is-duo) > .imh-revue { height: 100%; min-height: 0; }
+/* ⚠️ `flex: 1` sur la grille : sans lui elle prend la hauteur de son contenu
+   et les deux colonnes s'arrêtaient à 337 px au milieu d'un corps de 703 —
+   en import multiple seulement, là où le rail vit à côté. */
+.imh-revue:has(.imh-liste-zone.is-duo) .imh-split { align-items: stretch; min-height: 0; flex: 1; }
+.imh-revue:has(.imh-liste-zone.is-duo) .imh-part { min-height: 0; }
+.imh-revue:has(.imh-liste-zone.is-duo) .imh-rail { max-height: 100%; overflow: auto; }
+.imh-liste-zone.is-duo { flex: 1; min-height: 0; gap: 10px; }
+
+.imh-duo {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 318px minmax(0, 1fr);
+  border: 1px solid var(--imh-line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .03);
+}
+
+/* ── Colonne de gauche : les activités du fichier, et la décision ── */
+.imh-col { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--imh-line); }
+.imh-col-t { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 13px 10px; border-bottom: 1px solid var(--imh-line-2); }
+.imh-col-h { display: flex; align-items: baseline; gap: 7px; }
+.imh-col-h strong { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--imh-muted); }
+.imh-col-h b { font-family: var(--pg-font-display, 'Fraunces', Georgia, serif); font-size: 18px; font-weight: 600; }
+.imh-col-sp { flex: 1; }
+.imh-col-rat {
+  flex: none;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #f3dfae;
+  background: var(--imh-warn-bg);
+  color: var(--imh-warn);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.imh-col-rat.on { background: var(--imh-warn); border-color: var(--imh-warn); color: #fff; }
+/* ⚠️ « Cette feuille apporte aussi » n'est pas un encadré : c'est une ligne
+   de contexte sous le compte des activités. En boîte grise, elle se lisait
+   comme un bloc de plus — or elle ne demande rien. */
+.imh-col .imh-ap {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--imh-muted);
+  cursor: help;
+}
+.imh-col-q { position: relative; display: flex; align-items: center; }
+.imh-col-q i { position: absolute; left: 10px; font-size: 11px; color: var(--imh-faint); }
+.imh-col-q input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px 7px 28px;
+  border-radius: 9px;
+  border: 1px solid var(--imh-line);
+  font: inherit;
+  font-size: 12.5px;
+}
+.imh-col-q input:focus { outline: none; border-color: var(--tc); }
+.imh-col-l { flex: 1; min-height: 0; overflow: auto; }
+.imh-col-p { flex: none; padding: 9px 11px; border-top: 1px solid var(--imh-line-2); }
+.imh-col-p .imh-btn-sec { width: 100%; justify-content: center; }
+.imh-col-rien[hidden], .imh-ca[hidden] { display: none; }
+.imh-col-rien { padding: 26px 14px; }
+
+/* ⚠️ L'ordre ne bouge JAMAIS : c'est celui du fichier. Trier par urgence
+   déplacerait sous le pointeur la ligne qu'on vient de rattacher. */
+.imh-ca {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 13px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--imh-line-2);
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  animation: imhCarte .35s cubic-bezier(.2, .8, .2, 1) both;
+  animation-delay: calc(var(--i, 0) * 18ms);
+}
+.imh-ca:hover { background: #f8f9fc; }
+.imh-ca.on { border-left-color: var(--tc); background: color-mix(in srgb, var(--tc) 6%, #fff); }
+.imh-ca-s {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--imh-muted);
+  background: var(--imh-line-2);
+}
+.imh-ca.e-ok .imh-ca-s { color: #047857; background: #d9f3e6; }
+.imh-ca.e-pr .imh-ca-s { color: #0e7490; background: #d6f0f6; }
+.imh-ca.e-ko .imh-ca-s { color: #92400e; background: #fcefcf; }
+.imh-ca.e-ia .imh-ca-s { color: #9d174d; background: #fbe4f2; }
+.imh-ca-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.imh-ca-t strong { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imh-ca-t small { font-size: 11px; color: var(--imh-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imh-ca.on .imh-ca-t small { color: var(--imh-muted); }
+.imh-ca.e-ko .imh-ca-t small { color: var(--imh-warn); }
+.imh-ca-n { flex: none; font-size: 11.5px; font-weight: 600; color: var(--imh-faint); }
+/* Ce que l'IA vient de rattacher ne se perd pas dans la liste : on y amène
+   le regard, une fois. */
+.imh-ca.is-recent { animation: imhRecent 2.4s ease-out both; }
+
+/* ── Colonne de droite : les tâches de l'activité choisie ── */
+.imh-volet { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--imh-fond, #fbfcfe); }
+.imh-volet-t {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--imh-line);
+}
+.imh-volet.m-a_rattacher .imh-volet-t { background: linear-gradient(180deg, #fffaf0, #fff 72%); }
+.imh-volet-h { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.imh-volet-h strong { font-family: var(--pg-font-display, 'Fraunces', Georgia, serif); font-size: 18px; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.imh-volet-d { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.imh-volet-d .imh-sel { flex: 0 1 300px; }
+.imh-volet-d .imh-leg { margin: 0; }
+.imh-leg-r { font-size: 11.5px; color: var(--imh-muted); font-style: italic; }
+.imh-volet > .imh-liste { flex: 1; min-height: 0; overflow: auto; border: 0; border-radius: 0; background: transparent; }
+.imh-volet > .imh-vide { flex: 1; }
+
+/* ── La ligne de tâche : ce qu'elle porte se COMPTE ── */
+.imh-l { padding: 9px 14px; gap: 11px; align-items: flex-start; }
+.imh-l-porte { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+.imh-n {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--imh-muted);
+  padding: 1px 7px;
+  border-radius: 7px;
+  background: var(--imh-line-2);
+  cursor: help;
+}
+.imh-n.n-sav { color: #0369a1; background: #e4f1fb; }
+.imh-n.n-sf { color: #7e22ce; background: #f2e9fd; }
+.imh-n.n-cmp { color: #1e40af; background: #e8effe; }
+
+/* ⚠️ Sous 980 px RÉELS la fenêtre n'a plus la place de deux colonnes : la
+   gauche repasse au-dessus, bornée en hauteur et avec son propre
+   défilement — sinon la liste des tâches partirait hors de l'écran. */
+@media (max-width: 980px) {
+  .imh-duo { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .imh-col { border-right: 0; border-bottom: 1px solid var(--imh-line); max-height: 232px; }
+  .imh-volet-d .imh-sel { flex: 1 1 100%; }
+}

@@ -691,18 +691,27 @@ class TestLEcranDuClassement:
         assert "confiance !== 'low'" in corps, corps
 
     def test_SANS_cle_l_ecran_le_DIT(self):
-        """Un silence laisserait croire que la colonne est perdue."""
+        """Un silence laisserait croire que la colonne est perdue.
+
+        ⚠️ RÉÉCRIT le 07/12 : les TROIS bandes de l'IA (rapprocher, classer,
+        bilan) sont devenues UNE ligne, `barreIA`. La garantie, elle, ne bouge
+        pas — un cas qui affirme une structure remplacée ne garde plus rien,
+        et le supprimer ne garde rien non plus.
+        """
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "barreClasser")
+        corps = _corps_js(js, "barreIA")
         assert "CTX.ia" in corps and "classer_sans_ia" in corps, corps
 
     def test_RIEN_a_classer_aucune_barre(self):
-        """Une feuille sans colonne de compétences n'a rien à classer : une
-        barre y proposerait un geste qui ne mène nulle part. Vérifié au banc
-        sur `taches_blocs.xlsx`, qui n'en porte pas."""
+        """Une feuille sans colonne de compétences et sans rien à rattacher
+        n'a rien à dire : une barre y proposerait un geste qui ne mène nulle
+        part. Vérifié au banc sur `taches_blocs.xlsx`, qui n'en porte pas."""
         js = _js_nu(_lire(STATIC, "js", "import_hub.js"))
-        corps = _corps_js(js, "barreClasser")
-        assert "if (!libelles.length) return '';" in corps, corps
+        corps = _corps_js(js, "barreIA")
+        # Les deux sorties à vide : sans clé IA (rien à dire du tout), et avec
+        # clé mais rien de fait, rien qui reste et aucun bouton à offrir.
+        assert "if (!dits.length) return '';" in corps, corps
+        assert "if (!faits.length && !restes.length && !actions.length) return '';" in corps, corps
 
     def test_on_ROUVRE_un_classement_tel_qu_il_est(self):
         """⚠️ « Revoir le classement » rouvre ce qu'on avait GARDÉ,

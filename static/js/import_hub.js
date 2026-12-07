@@ -58,7 +58,7 @@
       ecran: 'choix', type: null,
       fichiers: [], parts: [], enLecture: [],
       verifs: {}, enCours: {}, jetons: {},
-      exclus: {}, choix: {}, parIA: {}, ignorees: {}, filtres: {}, seulIA: {},
+      exclus: {}, choix: {}, parIA: {}, ignorees: {}, filtres: {},
       active: null, cibles: [], portee: 'active',
       occupe: null, erreur: null, resultat: null, quitter: false, ecranRendu: null,
       pour: null,      // 'comptes' quand la fenêtre s'ouvre depuis la page Comptes
@@ -73,6 +73,9 @@
       examen: {},      // ce que l'IA a déjà examiné, par part et par portée
       deplie: {},      // correspondance des colonnes ouverte, par part
       natOuverte: {},  // « ce n'est pas ça ? » ouvert, par part
+      actSel: {},      // l'activité du fichier ouverte à droite, par part
+      actFiltre: {},   // ce qu'on cherche dans la colonne de gauche
+      actRat: {},      // elle ne montre que ce qui reste à rattacher
       inverse: {},     // on part des activités VIDES, par part
       invFiltre: {},   // le filtre de cette liste, par part
       histo: null,     // historique chargé : { tout, carto, nom, lignes, deplies }
@@ -376,7 +379,6 @@
       </div>`;
     }
     return `<div class="imh-revue is-multi">
-      ${S.rapport || S.lecture ? '' : blocPortee()}
       <div class="imh-split">
         ${rail()}
         <div class="imh-part" style="--tc:${COULEUR[p.type] || '#94a3b8'}">
@@ -441,34 +443,50 @@
     if (p.type === 'comptes') return blocComptes(p);
     if (aConfirmer(p)) return blocAmbigu(p) + blocSource(p);
     if (!p.type || !p.reconnu) return blocNonReconnu(p);
-    return blocSource(p) + (S.type === 'multiple' ? '' : blocPortee()) + blocListe(p);
+    return blocListe(p);
   }
 
+  /* ⚠️⚠️ MESURÉ AVANT DE REDESSINER. L'écran empilait HUIT bandes avant la
+     moindre donnée — en-tête 42 + correspondance 43 + portée 58 + « apporte »
+     45 + compteurs 62 + rapprocher 65 + autre sens 41 + classement 65, plus
+     les écarts : 704 px dans un corps qui en montre 703. On ouvrait l'écran
+     de vérification SANS VOIR UNE SEULE TÂCHE.
+     Tout ce qui n'est pas une décision tient désormais sur UNE ligne : le
+     titre nomme la FEUILLE (et non « Tâches », qui n'est ni le nom du fichier
+     ni celui de l'onglet), la nature devient un bouton qui se conteste — il a
+     remplacé le lien « Ce n'est pas ça ? », qui occupait une bande à lui —,
+     le nom du fichier et le nombre de lignes passent en méta, et la
+     destination se règle à droite. */
   function tetePart(p) {
     const multi = S.type === 'multiple';
-    const feuille = p.n_feuilles > 1 ? ` <span class="imh-tp-feuille">› ${esc(p.feuille)}</span>` : '';
-    const compte = p.reconnu ? ` <span class="imh-tp-n">· ${esc(P('n_lignes', p.lignes.length))}</span>` : '';
-    const titre = p.type === 'comptes' ? L('cpt_rail') : (p.type ? nature(p.type).nom : L('nature_inconnue'));
-    let action = '';
+    const fige = S.rapport || S.lecture;
+    const feuille = p.n_feuilles > 1 || !p.reconnu ? p.feuille : (p.feuille || p.fichier);
+    const titre = p.type === 'comptes' ? L('cpt_rail')
+      : (p.type ? nature(p.type).nom : L('nature_inconnue'));
+    // La nature se conteste d'un clic : en import multiple elle se relit,
+    // sinon c'est le fichier qu'on reprend.
+    const badge = p.reconnu && !fige && p.type !== 'comptes'
+      ? `<button type="button" class="imh-tp-nat" data-action="${multi ? 'deplier-nature' : 'autre-fichier'}"
+            style="--tc:${COULEUR[p.type] || '#94a3b8'}"
+            title="${esc(multi ? L('pas_la_bonne_nature') : L('autre_fichier'))}"><i class="fa-solid ${ICONE[p.type]}"></i>${esc(titre)}</button>`
+      : `<span class="imh-tp-nat is-fixe"><i class="fa-solid ${ICONE[p.type] || 'fa-question'}"></i>${esc(titre)}</span>`;
+    const meta = [p.fichier, p.reconnu ? P('n_lignes', p.lignes.length) : ''].filter(Boolean).join(' · ');
+    const natures = multi && !S.ignorees[p.id] && !fige && p.type !== 'comptes' && S.natOuverte[p.id]
+      ? `<div class="imh-nats">${boutonsNature(p, false)}</div>` : '';
     // Une feuille de personnes n'est déjà pas importée : offrir de « ne pas
     // l'importer » laisserait croire qu'elle le serait.
-    if (multi && !S.rapport && !S.lecture && p.type !== 'comptes') {
-      action = `<button type="button" class="imh-btn-lien" data-action="ignorer"><i class="fa-solid ${S.ignorees[p.id] ? 'fa-rotate-left' : 'fa-eye-slash'}"></i>${esc(S.ignorees[p.id] ? L('reprendre_feuille') : L('ignorer_feuille'))}</button>`;
-    } else if (!multi && p.reconnu && !S.rapport && !S.lecture) {
-      action = `<button type="button" class="imh-btn-lien" data-action="autre-fichier"><i class="fa-solid fa-arrow-rotate-left"></i>${esc(L('autre_fichier'))}</button>`;
-    }
-    const natures = multi && !S.ignorees[p.id] && !S.rapport && !S.lecture && p.type !== 'comptes'
-      ? choixNature(p) : '';
+    const ignorer = multi && !fige && p.type !== 'comptes'
+      ? `<button type="button" class="imh-btn-lien" data-action="ignorer"><i class="fa-solid ${S.ignorees[p.id] ? 'fa-rotate-left' : 'fa-eye-slash'}"></i>${esc(S.ignorees[p.id] ? L('reprendre_feuille') : L('ignorer_feuille'))}</button>`
+      : '';
     return `<div class="imh-tp">
-      <span class="imh-tp-ic"><i class="fa-solid ${ICONE[p.type] || 'fa-question'}"></i></span>
-      <div class="imh-tp-txt">
-        <strong>${esc(titre)}</strong>
-        <span class="imh-tp-src"><i class="fa-regular fa-file-excel"></i>${esc(p.fichier)}${feuille}${compte}</span>
-      </div>
-      ${action}
+      <strong class="imh-tp-f" title="${esc(feuille)}">${esc(feuille)}</strong>
+      ${badge}
+      <span class="imh-tp-src" title="${esc(meta)}">${esc(meta)}</span>
+      ${p.reconnu && !fige ? blocSource(p) : ''}
+      ${ignorer}
+      ${p.reconnu && !fige ? blocPortee() : ''}
     </div>${natures}`;
   }
-
   // Import multiple : la nature se corrige d'un clic, la feuille est relue.
   function boutonsNature(p, tous) {
     const doute = aConfirmer(p);
@@ -476,20 +494,6 @@
       const on = !tous && p.type === ty && !doute;
       return `<button type="button" class="imh-nat${on ? ' on' : ''}" data-comme="${ty}" style="--tc:${COULEUR[ty]}"${on || S.occupe ? ' disabled' : ''} aria-pressed="${on}"><i class="fa-solid ${ICONE[ty]}"></i>${esc(nature(ty).nom)}</button>`;
     }).join('');
-  }
-
-  /* ⚠️ « Cette feuille contient : [Rôles][Tâches][Outils] » restait affiché
-     même quand la nature était certaine — une rangée de boutons qu'on ne
-     touche jamais, juste au-dessus des données. Elle attend derrière un lien :
-     on ne la déplie que pour CONTESTER ce qui a été lu. */
-  function choixNature(p) {
-    if (!S.natOuverte[p.id]) {
-      return `<div class="imh-nats is-repli">
-        <button type="button" class="imh-btn-lien" data-action="deplier-nature">
-          <i class="fa-solid fa-shuffle"></i>${esc(L('pas_la_bonne_nature'))}</button>
-      </div>`;
-    }
-    return `<div class="imh-nats"><span class="imh-mini">${esc(L('feuille_contient'))}</span>${boutonsNature(p, false)}</div>`;
   }
 
   function blocAmbigu(p) {
@@ -547,16 +551,16 @@
     const maps = champs.map(c =>
       `<span class="imh-map"><span class="imh-map-col">${esc(colonne(p, p.correspondance[c.cle]))}</span><i class="fa-solid fa-arrow-right"></i><span class="imh-map-f">${esc(c.label)}</span></span>`);
     const ouvert = ia || !!S.deplie[p.id];
-    return `<div class="imh-source ${ia ? 'is-ia' : 'is-fichier'}${ouvert ? ' is-ouvert' : ''}">
+    return `<span class="imh-source ${ia ? 'is-ia' : 'is-fichier'}${ouvert ? ' is-ouvert' : ''}">
       <button type="button" class="imh-source-t" data-action="deplier-source"${ia ? ' disabled' : ''}
               aria-expanded="${ouvert}">
-        <span class="imh-source-ic"><i class="fa-solid ${ia ? 'fa-wand-magic-sparkles' : 'fa-circle-check'}"></i></span>
-        <strong>${esc(ia ? L('source_ia') : P('colonnes_n', champs.length))}</strong>${ia ? jauge(p.confiance) : ''}
-        ${ia ? '' : '<i class="fa-solid fa-chevron-down imh-source-chev"></i>'}
+        <i class="fa-solid ${ia ? 'fa-wand-magic-sparkles' : 'fa-circle-check'}"></i>
+        <span>${esc(ia ? L('source_ia') : P('colonnes_n', champs.length))}</span>${ia ? jauge(p.confiance) : ''}
       </button>
-      ${ouvert ? `<div class="imh-maps">${maps.join('')}</div>` : ''}
-    </div>`;
+      ${ouvert ? `<span class="imh-maps">${maps.join('')}</span>` : ''}
+    </span>`;
   }
+
 
   function bouton(k, ic, lib) {
     const on = S.portee === k;
@@ -572,11 +576,11 @@
     const cibles = CTX.cibles || [];
     if (!S.parts.some(inclue)) return '';
     if (S.type === 'users' && !comptesAvecRole()) {
-      return `<section class="imh-portee is-instance"><span class="imh-portee-ic"><i class="fa-solid fa-globe"></i></span>
-        <p>${esc(L('portee_instance'))}</p></section>`;
+      return `<span class="imh-portee is-instance"><span class="imh-portee-ic"><i class="fa-solid fa-globe"></i></span>
+        <p>${esc(L('portee_instance'))}</span></span>`;
     }
     if (!cibles.length) {
-      return `<section class="imh-portee is-bloque"><span class="imh-portee-ic"><i class="fa-solid fa-lock"></i></span><p>${esc(L('portee_aucune'))}</p></section>`;
+      return `<span class="imh-portee is-bloque"><span class="imh-portee-ic"><i class="fa-solid fa-lock"></i></span><p>${esc(L('portee_aucune'))}</span></span>`;
     }
     // Les tâches n'ont pas de phrase : la liste montre déjà, activité par
     // activité, où chacune va tomber.
@@ -605,14 +609,10 @@
     // ⚠️ Une BARRE, pas une carte : c'est un réglage, pas le sujet de l'écran.
     // Le titre et la phrase qui l'accompagnaient occupaient, à eux seuls, la
     // hauteur de trois lignes de données.
-    return `<section class="imh-portee is-barre">
-      <div class="imh-portee-tete">
-        <span class="imh-portee-ic"><i class="fa-solid fa-location-crosshairs"></i></span>
-        <span class="imh-portee-lib">${esc(L('portee_titre'))}</span>
-        ${seg}
-      </div>
+    return `<span class="imh-portee is-barre">
+      <span class="imh-portee-tete"><i class="fa-solid fa-location-crosshairs"></i>${seg}</span>
       ${liste}${option}
-    </section>`;
+    </span>`;
   }
 
   function blocListe(p) {
@@ -623,43 +623,43 @@
     if (!v) return `<div class="imh-attente"><i class="fa-solid fa-circle-notch fa-spin"></i>${esc(L('verification'))}</div>`;
     if (!v.lignes.length) return `<div class="imh-vide"><i class="fa-regular fa-folder-open"></i>${esc(L('aucune_ligne'))}</div>`;
     const filtre = S.filtres[p.id] || 'tous';
-    return `<div class="imh-liste-zone${S.enCours[p.id] ? ' is-maj' : ''}">
-      ${blocApporte(v)}
-      ${tuiles(p, v, filtre)}
-      ${p.type === 'taches' ? listeTaches(p, v, filtre) : listePlate(p, v, filtre)}
+    const bandeau = `<div class="imh-bandeau">${tuiles(p, v, filtre)}${barreIA(p, v)}</div>`;
+    if (p.type !== 'taches') {
+      return `<div class="imh-liste-zone${S.enCours[p.id] ? ' is-maj' : ''}">
+        ${bandeau}${listePlate(p, v, filtre)}
+      </div>`;
+    }
+    if (S.inverse[p.id]) {
+      const restants = v.groupes.filter(g => g.mode === 'a_rattacher');
+      return `<div class="imh-liste-zone${S.enCours[p.id] ? ' is-maj' : ''}">
+        ${bandeau}${panneauInverse(p, v, restants)}
+      </div>`;
+    }
+    const g = activiteOuverte(p, v);
+    return `<div class="imh-liste-zone is-duo${S.enCours[p.id] ? ' is-maj' : ''}">
+      ${bandeau}
+      <div class="imh-duo">${colonneActivites(p, v, g)}${voletActivite(p, v, g, filtre)}</div>
     </div>`;
   }
 
-  /* ⚠️⚠️ CE QUE LA FEUILLE APPORTE EN PLUS DES TÂCHES.
+  /* ⚠️ CE QUE LA FEUILLE APPORTE EN PLUS DES TÂCHES.
      Le rail de gauche liste les FEUILLES du fichier, pas les natures de
      données : un fichier à une seule feuille de tâches n'affiche qu'une
-     carte, et on a lu « l'import ne récupère que les tâches » — alors que
-     ses colonnes Garant, Réalisateur, Approbateur, Outils et Compétences
-     partent avec. Ce n'était pas un défaut de lecture : l'écran ne disait
-     pas ce qu'il allait écrire.
-     ⚠️ Les quatre libellés sont ÉCRITS dans la table : une clé assemblée
-     échappe au contrôle de couverture — et le jour où une nature s'ajoute,
-     sa phrase s'afficherait en clair.
-     ⚠️ Une nature à zéro ne s'affiche pas : « 0 outil » n'apprend rien, et
-     la rangée disparaît entièrement quand la feuille n'apporte rien d'autre. */
+     carte, et on a lu « l'import ne récupère que les tâches » — alors que ses
+     colonnes Garant, Réalisateur, Approbateur, Outils et Compétences partent
+     avec. Ce n'était pas un défaut de lecture : l'écran ne disait pas ce
+     qu'il allait écrire.
+     ⚠️ Les libellés sont ÉCRITS : une clé assemblée échappe au contrôle de
+     couverture — le jour où une nature s'ajoute, sa phrase s'afficherait en
+     clair. ⚠️ Une nature à zéro ne s'affiche pas : « 0 outil » n'apprend rien. */
   function blocApporte(v) {
     const a = v && v.apporte;
     if (!a) return '';
     const items = [
-      ['fa-diagram-project', P('ap_activites', a.activites), a.activites],
-      ['fa-id-badge', P('ap_roles', a.roles), a.roles],
-      ['fa-screwdriver-wrench', P('ap_outils', a.outils), a.outils],
-      ['fa-graduation-cap', P('ap_competences', a.competences), a.competences],
-    ].filter(x => x[2] > 0);
+      P('ap_roles', a.roles), P('ap_outils', a.outils), P('ap_competences', a.competences),
+    ].filter((lib, i) => [a.roles, a.outils, a.competences][i] > 0);
     if (!items.length) return '';
-    return `<div class="imh-ap">
-      <span class="imh-ap-t">${esc(L('ap_titre'))}
-        <button type="button" class="imh-ap-i"
-                title="${esc(L('ap_quoi'))}" aria-label="${esc(L('ap_quoi'))}">
-          <i class="fa-solid fa-circle-info"></i></button></span>
-      <span class="imh-ap-l">${items.map(([ic, lib]) =>
-        `<span class="imh-ap-x"><i class="fa-solid ${ic}"></i>${esc(lib)}</span>`).join('')}</span>
-    </div>`;
+    return `<span class="imh-ap" title="${esc(L('ap_quoi'))}">${esc(L('ap_titre'))} ${esc(items.join(' · '))}</span>`;
   }
 
   // Les compteurs disent ce qu'il ADVIENT des lignes — et de quelles lignes
@@ -702,7 +702,7 @@
       : '<span class="imh-l-sanscase" aria-hidden="true"></span>';
     return `<div class="imh-l${garde || !gardable ? '' : ' is-off'} st-${l.statut}" data-i="${l._i}">
       ${case_}
-      <div class="imh-l-c">${contenu(p.type, l)}${notes(l)}</div>
+      <div class="imh-l-c">${contenu(p, l)}${notes(l)}</div>
       ${pastille(p, l)}
     </div>`;
   }
@@ -720,7 +720,8 @@
                             coordinateur: L('statut_coordinateur'),
                             admin: L('statut_admin') }[s] || s);
 
-  function contenu(ty, l) {
+  function contenu(p, l) {
+    const ty = p.type;
     if (ty === 'users') {
       const nom = [l.prenom, l.nom].filter(Boolean).join(' ');
       const puces = (l.statut_compte ? `<span class="imh-chip c-statut">${esc(libStatut(l.statut_compte))}</span>` : '')
@@ -730,14 +731,31 @@
         ${puces ? `<span class="imh-l-puces">${puces}</span>` : ''}`;
     }
     if (ty === 'taches') {
-      const puces = [
-        ...listeDe(l.outils).map(x => `<span class="imh-chip c-outil"><i class="fa-solid fa-screwdriver-wrench"></i>${esc(x)}</span>`),
-        l.realisateur ? `<span class="imh-chip"><i class="fa-solid fa-user-gear"></i>${esc(F('realise', { x: l.realisateur }))}</span>` : '',
-        l.approbateur ? `<span class="imh-chip"><i class="fa-solid fa-user-check"></i>${esc(F('valide', { x: l.approbateur }))}</span>` : '',
-        ...listeDe(l.competences).map(x => `<span class="imh-chip c-comp"><i class="fa-solid fa-graduation-cap"></i>${esc(x)}</span>`),
-      ].join('');
+      /* ⚠️⚠️ CE QUE LA TÂCHE PORTE SE COMPTE, il ne s'énumère plus. Sept à
+         douze pastilles par ligne — ~1 850 sur le fichier du pilote — noyaient
+         le nom de la tâche, qui est la seule chose qu'on vient y lire.
+         ⚠️ Et le compte MONTRE le travail de l'IA là où il s'applique : il
+         sépare les savoirs des savoir-faire. C'est ce qui remplace la bande
+         rose qui l'annonçait au-dessus de la liste.
+         ⚠️ Rien n'est perdu : le détail revient au survol du compte. Les deux
+         RÔLES, eux, restent écrits — il y en a deux, pas douze, et ce sont des
+         noms de personnes qu'un chiffre ne dirait pas. */
+      const nat = naturesDe(p);
+      const outils = listeDe(l.outils);
+      const cps = listeDe(l.competences);
+      const sav = cps.filter(x => nat[x] === 'savoir');
+      const sf = cps.filter(x => nat[x] === 'savoir_faire');
+      const aut = cps.filter(x => nat[x] !== 'savoir' && nat[x] !== 'savoir_faire');
+      const compte = (liste, cle, cl) => liste.length
+        ? `<span class="imh-n ${cl}" title="${esc(liste.join(', '))}">${esc(P(cle, liste.length))}</span>` : '';
+      const porte = compte(outils, 'ap_outils', 'n-out')
+        + compte(sav, 'cl_n_savoir', 'n-sav')
+        + compte(sf, 'cl_n_savoir_faire', 'n-sf')
+        + compte(aut, 'ap_competences', 'n-cmp');
+      const roles = (l.realisateur ? `<span class="imh-chip"><i class="fa-solid fa-user-gear"></i>${esc(F('realise', { x: l.realisateur }))}</span>` : '')
+        + (l.approbateur ? `<span class="imh-chip"><i class="fa-solid fa-user-check"></i>${esc(F('valide', { x: l.approbateur }))}</span>` : '');
       return `<span class="imh-l-t"><strong>${esc(l.tache || '—')}</strong>${l.description ? `<span class="imh-l-s">${esc(l.description)}</span>` : ''}</span>
-        ${puces ? `<span class="imh-l-puces">${puces}</span>` : ''}`;
+        ${roles || porte ? `<span class="imh-l-porte">${roles}${porte}</span>` : ''}`;
     }
     const sec = ty === 'roles' ? l.mission : l.description;
     return `<span class="imh-l-t"><strong>${esc(l.nom || '—')}</strong>${sec ? `<span class="imh-l-s">${esc(sec)}</span>` : ''}</span>`;
@@ -761,37 +779,138 @@
     return `<span class="imh-pas p-${cat}"><i class="fa-solid ${ic}"></i>${esc(libPastille(cat, p.type, l.statut === 'partiel'))}</span>`;
   }
 
-  // Les tâches se lisent par activité : c'est à l'activité qu'on les rattache.
-  function listeTaches(p, v, filtre) {
-    const restants = v.groupes.filter(g => g.mode === 'a_rattacher');
-    const vus = examinees(p);
-    const aExaminer = restants.filter(g => !(g.activite_fichier in vus));
+  // ══════════════════════════════════════════════════════════════════
+  //  Les tâches : DEUX COLONNES
+  // ══════════════════════════════════════════════════════════════════
+  /* ⚠️⚠️ TRANCHÉ SUR MAQUETTE, à l'échelle réelle, avant d'écrire une ligne.
+     Mesuré sur le fichier du pilote (185 lignes, 25 activités) : l'ancienne
+     liste demandait ≈ 17 500 px de défilement pour un corps qui en montre
+     703 — en-tête de groupe 134 px, ligne de tâche 76 px.
+     Or la vraie décision de cet écran, ce sont les 25 RATTACHEMENTS, pas les
+     185 lignes. La colonne de GAUCHE les porte tous et tient presque en
+     entier ; la droite montre les tâches de celle qu'on choisit.
+     ⚠️ Prix assumé, et il est réel : pour relire les 185 lignes il faut
+     passer activité par activité. Les rôles et les outils, qui n'ont rien à
+     rattacher, gardent leur liste à plat. */
+
+  // Celle qui est ouverte à droite. Par défaut la première qui réclame une
+  // décision : on entre sur ce qui reste à faire, jamais sur un écran vide.
+  function activiteOuverte(p, v) {
+    const vu = v.groupes.find(g => g.activite_fichier === S.actSel[p.id]);
+    return vu || v.groupes.find(g => g.mode === 'a_rattacher') || v.groupes[0] || null;
+  }
+
+  // ⚠️ L'état d'un rattachement se dit à UN seul endroit : les deux colonnes
+  // le lisent, et deux libellés pour un même fait finiraient par diverger.
+  function etatActivite(g, ia) {
+    if (ia) return { cl: 'e-ia', signe: '✦', txt: L('leg_ia'), conf: ia.confiance, raison: ia.raison };
+    const top = g.possibles && g.possibles[0];
+    return {
+      exact: { cl: 'e-ok', signe: '✓', txt: L('leg_exact') },
+      manuel: { cl: 'e-ok', signe: '✓', txt: L('leg_manuel') },
+      proche: { cl: 'e-pr', signe: '~', txt: F('leg_proche', { x: top ? pourcent(top.score) : '' }) },
+      a_rattacher: { cl: 'e-ko', signe: '!', txt: L('leg_a_rattacher') },
+      ignore: { cl: 'e-off', signe: '—', txt: L('leg_ignore') },
+      sans_activite: { cl: 'e-off', signe: '—', txt: L('sans_activite') },
+    }[g.mode] || { cl: '', signe: '·', txt: '' };
+  }
+
+  function colonneActivites(p, v, ouvert) {
+    const q = S.actFiltre[p.id] || '';
+    const rat = v.groupes.filter(g => g.mode === 'a_rattacher');
+    const seulRat = !!S.actRat[p.id];
     const parIA = S.parIA[p.id] || {};
-    const groupesIA = v.groupes.filter(g => estParIA(g, parIA));
-    const nIA = groupesIA.length;
-    const seul = S.seulIA[p.id] && nIA;
-    // ⚠️ On compte en TÂCHES, pas en activités du fichier : c'est ce qu'on
-    // importe, et le reste de la fenêtre ne parle que de ça.
-    const barre = aExaminer.length ? barreRapprocher(nbTaches(aExaminer))
-      : restants.length ? barreDejaVu(restants, vus) : '';
-    const bilanIA = nIA ? `<div class="imh-ia-bilan"><i class="fa-solid fa-wand-magic-sparkles"></i>
-        <span>${esc(P('rp_appliques', nbTaches(groupesIA)))}</span>
-        <button type="button" class="imh-btn-lien" data-action="seul-ia">${esc(seul ? L('voir_tout') : L('voir_ia'))}</button></div>` : '';
-    // ⚠️ L'autre sens de lecture n'a de raison d'être que s'il RESTE des
-    // activités du fichier sans correspondance : tout rattaché, la bascule
-    // n'ouvrirait qu'un écran vide. Mais une fois DEDANS on y reste — placer le
-    // dernier groupe ne doit pas refermer l'écran sous le pointeur.
-    if (S.inverse[p.id]) return panneauInverse(p, v, restants);
-    const bascule = restants.length ? boutonInverse() : '';
-    // ⚠️ APRÈS le rapprochement : rattacher les activités décide de ce qui
-    // s'importe, classer les compétences n'est qu'un affinage. L'ordre des
-    // barres est l'ordre des décisions.
-    const barreCl = barreClasser(p);
-    const recents = S.recents && S.recents.partId === p.id ? new Set(S.recents.noms) : new Set();
-    const groupes = v.groupes
-      .filter(g => !seul || estParIA(g, parIA))
-      .map((g, i) => groupe(p, g, i, filtre, v, recents.has(g.activite_fichier))).join('');
-    return `${barre}${bascule}${barreCl}${bilanIA}<div class="imh-groupes">${groupes || `<div class="imh-vide">${esc(L('filtre_vide'))}</div>`}</div>`;
+    const lignes = v.groupes.map((g, i) => ligneActivite(p, g, ouvert, q, seulRat, parIA, i)).join('');
+    // ⚠️ L'autre sens de lecture (« partir des activités sans tâches ») n'a de
+    // raison d'être que s'il RESTE des activités du fichier sans
+    // correspondance : tout rattaché, il n'ouvrirait qu'un écran vide.
+    const inverse = rat.length
+      ? `<div class="imh-col-p"><button type="button" class="imh-btn-sec is-petit" data-action="inverse"><i class="fa-solid fa-right-left"></i>${esc(L('inv_bouton'))}</button></div>`
+      : '';
+    return `<div class="imh-col">
+      <div class="imh-col-t">
+        <span class="imh-col-h">
+          <strong>${esc(L('col_titre'))}</strong>
+          <b>${v.groupes.length}</b>
+          <span class="imh-col-sp"></span>
+          ${rat.length ? `<button type="button" class="imh-col-rat${seulRat ? ' on' : ''}" data-action="act-rat" aria-pressed="${seulRat}">${esc(P('col_rat', rat.length))}</button>` : ''}
+        </span>
+        ${blocApporte(v)}
+        <label class="imh-col-q"><i class="fa-solid fa-magnifying-glass"></i>
+          <input type="search" id="imh-act-q" value="${esc(q)}" placeholder="${esc(L('col_q'))}"></label>
+      </div>
+      <div class="imh-col-l">${lignes}
+        <div class="imh-vide imh-col-rien" id="imh-col-rien" hidden>${esc(L('filtre_vide'))}</div>
+      </div>
+      ${inverse}
+    </div>`;
+  }
+
+  // ⚠️ L'ordre ne bouge JAMAIS : c'est celui du fichier. Trier par urgence
+  // déplacerait la ligne qu'on vient de rattacher sous le pointeur — d'où un
+  // interrupteur « n à rattacher » qui FILTRE, et jamais un tri.
+  function ligneActivite(p, g, ouvert, q, seulRat, parIA, i) {
+    const ia = estParIA(g, parIA) ? parIA[g.activite_fichier] : null;
+    const e = etatActivite(g, ia);
+    const on = !!ouvert && g.activite_fichier === ouvert.activite_fichier;
+    const nom = g.activite_fichier || L('sans_activite');
+    const cache = !correspond(nom, q) || (seulRat && g.mode !== 'a_rattacher');
+    const recent = S.recents && S.recents.partId === p.id
+      && S.recents.noms.indexOf(g.activite_fichier) >= 0;
+    return `<button type="button" class="imh-ca ${e.cl}${on ? ' on' : ''}${recent ? ' is-recent' : ''}"
+        data-activite-sel="${esc(g.activite_fichier)}" data-nom="${esc(nom)}"
+        data-mode="${esc(g.mode)}" style="--i:${Math.min(i, 14)}"
+        aria-pressed="${on}"${cache ? ' hidden' : ''}>
+      <span class="imh-ca-s">${e.signe}</span>
+      <span class="imh-ca-t"><strong>${esc(nom)}</strong><small>${esc(e.txt)}</small></span>
+      <span class="imh-ca-n">${g.lignes.length}</span>
+    </button>`;
+  }
+
+  function voletActivite(p, v, g, filtre) {
+    if (!g) return `<div class="imh-volet"><div class="imh-vide">${esc(L('aucune_ligne'))}</div></div>`;
+    const ia = estParIA(g, S.parIA[p.id] || {}) ? S.parIA[p.id][g.activite_fichier] : null;
+    const e = etatActivite(g, ia);
+    const lignes = g.lignes.filter(l => filtre === 'tous' || issue(p, l) === filtre);
+    const corps = lignes.length
+      ? `<div class="imh-liste">${lignes.map(l => ligne(p, l)).join('')}</div>`
+      : `<div class="imh-vide">${esc(L('filtre_vide'))}</div>`;
+    return `<div class="imh-volet m-${g.mode}">
+      <div class="imh-volet-t">
+        <div class="imh-volet-h">
+          <strong>${esc(g.activite_fichier || L('sans_activite'))}</strong>
+          <span class="imh-g-n">${esc(P('n_taches', g.lignes.length))}</span>
+          ${g.garant ? `<span class="imh-chip c-garant"><i class="fa-solid fa-shield-halved"></i>${esc(F('garant', { x: g.garant }))}</span>` : ''}
+        </div>
+        <div class="imh-volet-d">
+          <span class="imh-mini">${esc(L('dans_carto'))}</span>
+          ${selectActivite(g, v)}
+          <span class="imh-leg ${e.cl}"><span>${esc(e.txt)}</span>${e.conf ? jauge(e.conf) : ''}</span>
+          ${e.raison ? `<em class="imh-leg-r">${esc(e.raison)}</em>` : ''}
+          ${g.choix && g.n_cibles > 1 ? `<span class="imh-g-n">${esc(F('dans_n_cartos', { n: g.n_cartos, total: g.n_cibles }))}</span>` : ''}
+        </div>
+      </div>
+      ${corps}
+    </div>`;
+  }
+
+  // ⚠️ Le filtre MASQUE, il ne re-rend pas : le curseur du champ qu'on tape ne
+  // doit pas se perdre. Et il passe par `correspond`, le normaliseur de cette
+  // fenêtre — deux normalisations finiraient par ne plus se reconnaître.
+  function filtrerActivites(q) {
+    const p = partActive();
+    if (!p) return;
+    S.actFiltre[p.id] = q;
+    const seulRat = !!S.actRat[p.id];
+    let vus = 0;
+    dom.corps.querySelectorAll('.imh-ca').forEach(el => {
+      const ok = correspond(el.dataset.nom || '', q)
+        && (!seulRat || el.dataset.mode === 'a_rattacher');
+      el.hidden = !ok;
+      if (ok) vus += 1;
+    });
+    const rien = document.getElementById('imh-col-rien');
+    if (rien) rien.hidden = vus > 0;
   }
 
   // ══════════════════════════════════════════════════════════════════
@@ -821,49 +940,6 @@
   // libellé absent reste une compétence — le comportement d'avant.
   const naturesDe = p => S.natures[p.id] || {};
 
-  function barreClasser(p) {
-    const libelles = libellesCompetences(p);
-    if (!libelles.length) return '';
-    if (!CTX.ia) {
-      // ⚠️ On le DIT : sans clé, ces libellés deviennent des compétences. Un
-      // silence laisserait croire que la colonne est perdue.
-      return `<div class="imh-ia-barre is-sans"><span class="imh-ia-ic"><i class="fa-solid fa-link-slash"></i></span>
-        <span class="imh-ia-txt">${esc(P('classer_sans_ia', libelles.length))}</span></div>`;
-    }
-    const n = naturesDe(p);
-    const s = libelles.filter(x => n[x] === 'savoir').length;
-    const f = libelles.filter(x => n[x] === 'savoir_faire').length;
-    const ex = S.examenCl[p.id];
-    if (ex) {
-      /* ⚠️⚠️ ELLE DÉNOTE, et c'est le point : ce bloc n'est pas un
-         compteur de plus au milieu des tâches — c'est une DÉCISION que
-         personne n'a prise à la main, et on doit la voir pour la contester.
-         D'où le fond d'IA, les trois comptes, et le doute dit en clair. */
-      const doute = libelles.filter(x => ex[x] && ex[x].confiance === 'low').length;
-      return `<div class="imh-ia-pre">
-        <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-        <div class="imh-ia-pre-t">
-          <strong>${esc(F('cl_auto', { s: P('cl_n_savoir', s), f: P('cl_n_savoir_faire', f) }))}</strong>
-          ${doute ? `<span class="imh-ia-doute"><i class="fa-solid fa-triangle-exclamation"></i>${
-             esc(F('cl_doute', { n: doute }))}</span>` : ''}
-        </div>
-        <button type="button" class="imh-btn-ia" data-action="reclasser"><i class="fa-solid fa-list-check"></i>${esc(L('cl_revoir'))}</button>
-      </div>`;
-    }
-    if (s || f) {
-      return `<div class="imh-ia-bilan"><i class="fa-solid fa-wand-magic-sparkles"></i>
-        <span>${esc(F('cl_applique', { s: P('cl_n_savoir', s), f: P('cl_n_savoir_faire', f) }))}</span>
-        <button type="button" class="imh-btn-lien" data-action="reclasser"><i class="fa-solid fa-rotate-left"></i>${esc(L('ia_reclasser'))}</button></div>`;
-    }
-    const enCours = S.occupe === 'classer';
-    return `<div class="imh-ia-barre${enCours ? ' is-anime' : ''}">
-      <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-      <span class="imh-ia-txt">${esc(P('ia_classer_texte', libelles.length))}</span>
-      <button type="button" class="imh-btn-ia" data-action="classer"${enCours ? ' disabled' : ''}>${enCours
-        ? `<i class="fa-solid fa-circle-notch fa-spin"></i>${esc(L('ia_en_cours'))}`
-        : `<i class="fa-solid fa-wand-magic-sparkles"></i>${esc(L('ia_classer'))}`}</button>
-    </div>`;
-  }
 
   // ⚠️ L'ordre est FIXÉ au rendu — ce dont l'IA doute d'abord, c'est ce qu'on
   // doit regarder — et il ne bouge plus ensuite : une ligne qui changerait de
@@ -892,7 +968,6 @@
         <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
         <div><h3>${esc(L('cl_titre'))}</h3><p>${esc(P('cl_examines', r.libelles.length))}</p></div>
       </div>
-      <p class="imh-rp-consigne"><i class="fa-solid fa-circle-info"></i>${esc(L('cl_consigne'))}</p>
       <div class="imh-cl-barre">
         <input type="search" id="imh-cl-q" class="imh-cl-q" placeholder="${esc(L('cl_q'))}" value="${esc(S.clFiltre[r.partId] || '')}">
         <span class="imh-cl-bilan" id="imh-cl-bilan">${esc(bilanClassement())}</span>
@@ -1039,18 +1114,63 @@
 
   const nbTaches = groupes => groupes.reduce((n, g) => n + g.lignes.length, 0);
 
-  function barreRapprocher(n) {
+  /* ⚠️⚠️ UNE SEULE LIGNE. Il y en avait TROIS, empilées, chacune avec son
+     bouton à droite et son dégradé rose-violet : « rapprocher avec l'IA »,
+     « classé par l'IA sans attendre », « l'IA a rattaché n tâches ». 171 px à
+     elles trois, et on ne savait plus laquelle parlait de quoi.
+     ⚠️⚠️ Et le travail de l'IA ne vit PLUS dans une bande : il se voit LÀ OÙ
+     IL S'APPLIQUE — le classement dans le compte de chaque ligne (savoirs et
+     savoir-faire séparés), le rattachement dans le menu et l'état de chaque
+     activité. Cette ligne ne fait que résumer ce qui a été fait, dire ce qui
+     reste, et rouvrir. */
+  function barreIA(p, v) {
+    if (p.type !== 'taches') return '';
+    const libelles = libellesCompetences(p);
+    const restants = (v.groupes || []).filter(g => g.mode === 'a_rattacher');
+    const vus = examinees(p);
+    const aExaminer = restants.filter(g => !(g.activite_fichier in vus));
     if (!CTX.ia) {
-      return `<div class="imh-ia-barre is-sans"><span class="imh-ia-ic"><i class="fa-solid fa-link-slash"></i></span><span class="imh-ia-txt">${esc(P('a_rattacher_sans_ia', n))}</span></div>`;
+      // ⚠️ On le DIT : sans clé, ces lignes restent en l'état. Un silence
+      // laisserait croire que la colonne est perdue.
+      const dits = [
+        restants.length ? P('a_rattacher_sans_ia', nbTaches(restants)) : '',
+        libelles.length ? P('classer_sans_ia', libelles.length) : '',
+      ].filter(Boolean);
+      if (!dits.length) return '';
+      return `<div class="imh-ia is-sans"><i class="fa-solid fa-link-slash"></i>
+        <span class="imh-ia-t">${esc(dits.join(' '))}</span></div>`;
     }
-    const enCours = S.occupe === 'rapprocher';
-    return `<div class="imh-ia-barre${enCours ? ' is-anime' : ''}">
-      <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-      <span class="imh-ia-txt">${esc(P('ia_rapprocher_texte', n))}</span>
-      <button type="button" class="imh-btn-ia" data-action="rapprocher"${enCours ? ' disabled' : ''}>${enCours
-        ? `<i class="fa-solid fa-circle-notch fa-spin"></i>${esc(L('ia_en_cours'))}`
-        : `<i class="fa-solid fa-wand-magic-sparkles"></i>${esc(L('ia_rapprocher'))}`}</button>
-    </div>`;
+    const n = naturesDe(p);
+    const s = libelles.filter(x => n[x] === 'savoir').length;
+    const f = libelles.filter(x => n[x] === 'savoir_faire').length;
+    const ex = S.examenCl[p.id];
+    const doute = ex ? libelles.filter(x => ex[x] && ex[x].confiance === 'low').length : 0;
+    const parIA = S.parIA[p.id] || {};
+    const nIA = (v.groupes || []).filter(g => estParIA(g, parIA)).length;
+    const faits = [];
+    if (s || f) faits.push(F('cl_applique', { s: P('cl_n_savoir', s), f: P('cl_n_savoir_faire', f) }));
+    if (nIA) faits.push(P('ia_rattachees', nIA));
+    const restes = [];
+    if (doute) restes.push(F('cl_doute', { n: doute }));
+    if (restants.length) restes.push(P('ia_reste_rat', nbTaches(restants)));
+    const occupe = S.occupe === 'classer' || S.occupe === 'rapprocher';
+    const b = (act, ic, lib, fort) => `<button type="button" class="${fort ? 'imh-btn-ia' : 'imh-btn-lien'}" data-action="${act}"${occupe ? ' disabled' : ''}><i class="fa-solid ${ic}"></i>${esc(lib)}</button>`;
+    const actions = [];
+    if (aExaminer.length) actions.push(b('rapprocher', 'fa-wand-magic-sparkles', L('ia_rapprocher'), true));
+    else if (restants.length && Object.keys(vus).length) actions.push(b('revoir', 'fa-rotate-left', L('voir_ia')));
+    if (ex) actions.push(b('reclasser', 'fa-list-check', L('cl_revoir')));
+    else if (libelles.length) actions.push(b('classer', 'fa-wand-magic-sparkles', L('ia_classer'), true));
+    if (!faits.length && !restes.length && !actions.length) return '';
+    // ⚠️ L'attente se DIT, elle ne se devine pas à une icône qui tourne : le
+    // classement part tout seul à la vérification, et sans ce mot on ne sait
+    // pas pourquoi les boutons sont éteints.
+    if (occupe) restes.unshift(L('ia_en_cours'));
+    const txt = faits.length
+      ? `<strong>${esc(faits.join(' · '))}</strong>${restes.length ? `<span class="imh-ia-r">${esc(restes.join(' · '))}</span>` : ''}`
+      : `<span>${esc(restes.join(' · ') || P('ia_classer_texte', libelles.length))}</span>`;
+    return `<div class="imh-ia${occupe ? ' is-anime' : ''}">
+      <i class="fa-solid ${occupe ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}"></i>
+      <span class="imh-ia-t">${txt}</span>${actions.join('')}</div>`;
   }
 
   // Ce que l'IA a déjà examiné pour cette part — à portée égale : d'autres
@@ -1062,29 +1182,7 @@
 
   // Les activités restantes, l'IA les a déjà vues : lui redemander rendrait
   // la même réponse. On le dit, et on rouvre ses propositions si elle en a fait.
-  function barreDejaVu(restants, vus) {
-    const avecProposition = restants.some(g => vus[g.activite_fichier]);
-    return `<div class="imh-ia-barre is-vu">
-      <span class="imh-ia-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-      <span class="imh-ia-txt">${esc(P('ia_deja_vu', nbTaches(restants)))}</span>
-      ${avecProposition ? `<button type="button" class="imh-btn-lien" data-action="revoir"><i class="fa-solid fa-rotate-left"></i>${esc(L('ia_revoir'))}</button>` : ''}
-    </div>`;
-  }
 
-  // ══════════════════════════════════════════════════════════════════
-  //  L'autre sens : partir des activités VIDES
-  // ══════════════════════════════════════════════════════════════════
-  // L'écran lit fichier → carto : pour chaque activité du fichier, laquelle de
-  // la carto ? Quand il en reste sans correspondance, la question se pose dans
-  // l'autre sens — « cette activité n'a aucune tâche : laquelle de ces lignes
-  // la remplit ? ». Même état (`S.choix`), même vérification : deux lectures
-  // d'une seule décision, jamais deux décisions.
-  function boutonInverse() {
-    return `<div class="imh-inv-bascule">
-      <button type="button" class="imh-btn-sec is-petit" data-action="inverse">
-        <i class="fa-solid fa-right-left"></i>${esc(L('inv_bouton'))}</button>
-    </div>`;
-  }
 
   function panneauInverse(p, v, restants) {
     const vides = v.activites_vides || [];
@@ -1143,28 +1241,6 @@
     </li>`;
   }
 
-  function groupe(p, g, i, filtre, v, recent) {
-    const lignes = g.lignes.filter(l => filtre === 'tous' || issue(p, l) === filtre);
-    if (!lignes.length) return '';
-    const ia = estParIA(g, S.parIA[p.id] || {}) ? S.parIA[p.id][g.activite_fichier] : null;
-    const meta = [
-      g.garant ? `<span class="imh-chip c-garant"><i class="fa-solid fa-shield-halved"></i>${esc(F('garant', { x: g.garant }))}</span>` : '',
-      `<span class="imh-g-n">${esc(P('n_taches', g.lignes.length))}</span>`,
-      g.choix && g.n_cibles > 1 ? `<span class="imh-g-n">${esc(F('dans_n_cartos', { n: g.n_cartos, total: g.n_cibles }))}</span>` : '',
-    ].join('');
-    const cl = ['imh-g', 'm-' + g.mode, ia ? 'is-ia' : '', recent ? 'is-recent' : ''].join(' ');
-    return `<section class="${cl}" style="--i:${Math.min(i, 12)}" data-groupe="${esc(g.activite_fichier)}">
-      <div class="imh-g-tete">
-        <div class="imh-g-src"><span class="imh-mini">${esc(L('dans_fichier'))}</span><strong>${esc(g.activite_fichier || L('sans_activite'))}</strong></div>
-        <i class="fa-solid fa-arrow-right-long imh-g-fleche" aria-hidden="true"></i>
-        <div class="imh-g-dest"><span class="imh-mini">${esc(L('dans_carto'))}</span>
-          ${selectActivite(g, v)}${legende(g, ia)}
-        </div>
-      </div>
-      <div class="imh-g-meta">${meta}</div>
-      <div class="imh-liste">${lignes.map(l => ligne(p, l)).join('')}</div>
-    </section>`;
-  }
 
   function selectActivite(g, v) {
     if (g.mode === 'sans_activite') return '';
@@ -1179,22 +1255,6 @@
     </select>`;
   }
 
-  // D'où vient le rattachement : une LIGNE de texte sous le choix, jamais une
-  // pastille — rien ici ne se clique, cela ne doit pas en avoir l'air.
-  function legende(g, ia) {
-    if (ia) {
-      return `<p class="imh-leg is-ia"><i class="fa-solid fa-wand-magic-sparkles"></i><span>${esc(L('leg_ia'))}</span>${jauge(ia.confiance)}${ia.raison ? `<em>${esc(ia.raison)}</em>` : ''}</p>`;
-    }
-    const top = g.possibles[0];
-    const cfg = {
-      exact: ['is-ok', 'fa-check', L('leg_exact')],
-      proche: ['is-proche', 'fa-wave-square', F('leg_proche', { x: top ? pourcent(top.score) : '' })],
-      manuel: ['', 'fa-hand-pointer', L('leg_manuel')],
-      a_rattacher: ['is-warn', 'fa-link-slash', L('leg_a_rattacher')],
-      ignore: ['is-off', 'fa-eye-slash', L('leg_ignore')],
-    }[g.mode];
-    return cfg ? `<p class="imh-leg ${cfg[0]}"><i class="fa-solid ${cfg[1]}"></i><span>${esc(cfg[2])}</span></p>` : '';
-  }
 
   // ── Les deux comptes rendus de l'IA — rien n'est appliqué sans eux ──
   function blocRapport() {
@@ -1836,7 +1896,7 @@
   // le regard, une fois.
   function montrerRecents() {
     if (!S.recents || !S.recents.defiler) return;
-    const el = dom.corps.querySelector('.imh-g.is-recent');
+    const el = dom.corps.querySelector('.imh-ca.is-recent');
     if (!el) return;
     S.recents.defiler = false;
     el.scrollIntoView({ block: 'center' });
@@ -1886,7 +1946,6 @@
     delete S.choix[ancienne.id];
     delete S.parIA[ancienne.id];
     delete S.filtres[ancienne.id];
-    delete S.seulIA[ancienne.id];
   }
 
   // L'IA lit la feuille ; sa lecture s'affiche et ATTEND qu'on l'accepte.
@@ -2074,6 +2133,9 @@
     if (ds.part) { S.active = ds.part; S.recents = null; return rendre(); }
     const p = partActive();
     if (ds.filtre) { S.filtres[p.id] = ds.filtre; return rendre(); }
+    // ⚠️ Un groupe sans nom d'activité porte la chaîne VIDE : on teste la
+    // présence de l'attribut, jamais sa vérité.
+    if (ds.activiteSel !== undefined) { S.actSel[p.id] = ds.activiteSel; return rendre(); }
     if (ds.comme) return relireComme(p, ds.comme);
     switch (ds.action) {
       case 'erreur-ok': S.erreur = null; return rendre();
@@ -2097,7 +2159,7 @@
         return;
       }
       case 'cf-annuler': S.confirme = null; return rendre();
-      case 'seul-ia': S.seulIA[p.id] = !S.seulIA[p.id]; return rendre();
+      case 'act-rat': S.actRat[p.id] = !S.actRat[p.id]; return rendre();
       case 'inverse': S.inverse[p.id] = !S.inverse[p.id]; return rendre();
       case 'deplier-source': S.deplie[p.id] = !S.deplie[p.id]; return rendre();
       case 'deplier-nature': S.natOuverte[p.id] = true; return rendre();
@@ -2210,6 +2272,7 @@
     dom.racine.addEventListener('input', e => {
       if (e.target.id === 'imh-cl-q') filtrerClassement(e.target.value);
       if (e.target.id === 'imh-inv-q') filtrerInverse(e.target.value);
+      if (e.target.id === 'imh-act-q') filtrerActivites(e.target.value);
     });
     // ⚠️ Un fichier lâché à côté de la zone ouvrirait le navigateur dessus et
     // ferait quitter la page : on l'intercepte partout dans la fenêtre.
