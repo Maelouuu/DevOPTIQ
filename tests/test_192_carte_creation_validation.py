@@ -71,6 +71,24 @@ def _lire(chemin):
     return io.open(p, encoding="utf-8").read()
 
 
+def _corps(js, i):
+    """Le corps de la fonction qui commence en `i`, borné sur SA propre
+    accolade fermante.
+
+    ⚠️ Une fenêtre de n signes déborde sur la fonction suivante — on a déjà
+    accusé du code sain comme ça."""
+    d = js.index("{", i)
+    n = 0
+    for k in range(d, len(js)):
+        if js[k] == "{":
+            n += 1
+        elif js[k] == "}":
+            n -= 1
+            if n == 0:
+                return js[d:k + 1]
+    raise AssertionError("accolade jamais fermee")
+
+
 def _sans_commentaires_js(js):
     """⚠️ Un cliquet qui cherche une chaîne s'attrape sur le COMMENTAIRE qui
     l'explique. Quinzième occurrence dans ce dépôt."""
@@ -694,6 +712,96 @@ class TestLeBandeauDeLaPageCarte:
         bloc = bloc[:bloc.index("</script>")]
         assert bloc.count("| tojson") >= 8
         assert '"{{ t(' not in bloc
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑧ Un bandeau de NOTIFICATION ne reste pas cliquable sous une fenêtre
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLesBandeauxSeMasquentSousUneFenetre:
+    """⚠️⚠️ Signalé par le pilote : « je vois l'affectation mais le bouton
+    *go & look* ne fonctionne pas ».
+
+    Mesuré au banc, dans un vrai navigateur, animations coupées :
+
+        voile   #cgc-overlay   rgba(8,12,22,.55) sur [0, 0, 1600, 1000]
+        bandeau #cva-transmise visible, opacité 1
+        bouton  #cva-transmise-ouvrir  [1110, 514, 143, 34], lisible
+        elementFromPoint(centre du bouton) → cgc-overlay
+        erreurs JS : AUCUNE
+
+    Le voile est à 55 % : on LIT le bandeau et son bouton à travers, on
+    clique, et le clic part dans le voile. Rien ne bouge, et rien ne le dit.
+
+    Le cas arrive dès que DEUX cartes sont confiées : la fenêtre parle de la
+    carto active, le bandeau de l'autre. C'est d'ailleurs la règle que
+    `confiees_non_lues` tenait déjà à moitié — elle écarte la carto active
+    « parce que là, c'est la fenêtre qui parle ».
+    """
+
+    def test_la_regle_porte_sur_aria_modal_pas_sur_une_liste_d_ids(self):
+        """⚠️ Une LISTE d'ids pourrit : la cinquième fenêtre ne serait pas
+        couverte, et personne ne s'en apercevrait."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("function modaleOuverte(")
+        corps = _corps(js, i)
+        assert 'aria-modal="true"' in corps, corps
+        for id_ in ("welcome-popup-overlay", "cgc-overlay", "cdp-overlay"):
+            assert id_ not in corps, id_
+
+    def test_le_predicat_porte_sur_la_BOITE_pas_sur_display_seul(self):
+        """⚠️⚠️ `#imh-fenetre` (la fenêtre d'import) vaut `display: flex` AU
+        REPOS, avec une boîte nulle — le piège déjà payé par la fenêtre de
+        bienvenue. Un test sur `display` seul verrait une modale ouverte en
+        PERMANENCE, et le bandeau ne reviendrait jamais."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("function modaleOuverte(")
+        corps = _corps(js, i)
+        assert "getBoundingClientRect" in corps, corps
+        assert "r.width" in corps and "r.height" in corps, corps
+
+    def test_les_DEUX_bandeaux_de_notification_sont_masques(self):
+        """Ils annoncent une carto AUTRE que celle qu'on regarde, et leur seul
+        contenu est une invitation à cliquer."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("NOTIFS")
+        liste = js[i:i + 120]
+        assert "cva-transmise" in liste and "cva-file" in liste, liste
+        j = js.index("function reglerNotifs(")
+        assert ".hidden = " in _corps(js, j)
+
+    def test_le_bandeau_de_la_carto_REGARDEE_n_est_pas_touche(self):
+        """Il parle d'elle, porte un état replié mémorisé et son bouton rond,
+        et il est inerte sous une modale comme le reste de la page — ce qui
+        est le comportement normal d'une modale."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("NOTIFS")
+        assert "cva-bandeau" not in js[i:i + 120]
+
+    def test_on_SURVEILLE_les_fenetres_au_lieu_de_regarder_une_fois(self):
+        """⚠️ `#cgc-overlay` s'ouvre 400 ms après le chargement, et seulement
+        une fois la bienvenue refermée. Un seul regard à l'init ne verrait
+        jamais rien."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("function surveillerModales(")
+        corps = _corps(js, i)
+        assert "MutationObserver" in corps, corps
+        assert "reglerNotifs" in corps, corps
+
+    def test_le_masquage_est_DECLARE_a_la_main(self):
+        """⚠️ `[hidden]` est une règle du NAVIGATEUR et `.cva` pose un
+        `display` : sans `.cva[hidden]`, poser `hidden` ne masquerait RIEN.
+        Treizième fois que ce piège se présente."""
+        css = _sans_commentaires_css(_lire(CSS_MAP))
+        assert ".cva[hidden]" in css
+
+    def test_la_surveillance_est_allumee_dans_les_DEUX_chemins_d_init(self):
+        """⚠️ `brancher()` a un retour anticipé quand la page n'a pas de
+        bandeau de validation — c'est précisément le cas d'un champion à qui
+        l'on vient de confier une carte."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        # le NOM compte aussi la definition : on vise l'APPEL
+        assert js.count('surveillerModales();') == 2, js
 
 
 class TestLaSectionParPersonne:
