@@ -17351,6 +17351,64 @@ confiées mais son bouton ne porte que la PREMIÈRE
 reparaissant pour les suivantes — ce qui marche, mais le libellé promet plus
 que le bouton ne tient.
 
+#### ⚠️⚠️ Et le MEME bouton avait un SECOND voleur : l'air d'une bulle
+
+Le lendemain, même signalement, et il était juste : « le bouton marche, c'est
+simplement qu'en voulant ne pas cropper nos messages, cela passe par-dessus et
+la souris ne peut pas y accéder ». Capture DevTools à l'appui, inspecteur
+ouvert sur `span#cs-pliable` : **374 × 170, padding `8px 0px 78px`, margin
+`-8px 0px -78px`** — et la zone surlignée recouvrait « Go and look ».
+
+⚠️ **La marge négative ne rend l'espace qu'à la MISE EN PAGE.** La boîte, elle,
+descend toujours de 78 px, et `.cs-bar` est en `z-index: 20` : elle passe donc
+devant `.carto-container` — ce qui est voulu pour que les bulles se dessinent
+par-dessus le dessin, et ce qui fait qu'elle intercepte aussi les clics.
+
+Mesuré au banc, réglages **déployés** — c'est l'état du signalement :
+
+| | défaut remis | corrigé |
+|---|---|---|
+| les 15 sondages de la bande d'air | **tous `span#cs-pliable`** | le bandeau, ses stats, le tiroir |
+| `elementFromPoint` sur « Aller consulter » | **`span#cs-pliable`** | `span` (dans le bouton) |
+| le clic réel | refusé | **OK** |
+| « Soumettre la carte », même bande | `atteint: false` | `atteint: true` |
+
+Le correctif : `pointer-events: none` sur `.cs-pliable`, `auto` sur
+`.cs-pliable-in`. **La zone d'air n'a aucun enfant**, donc elle seule s'éteint ;
+en `a-mesure` la boîte interne est posée en absolu exactement sur le contenu
+(`top: 8px`, `bottom: l'air`), donc elle ne rallume pas un pixel de plus que les
+tuiles n'en occupent — et `overflow: hidden` la découpe au repli comme pendant
+le glissement. L'air reste : il est calibré sur la bulle (9 px de bec + 70 px de
+bulle = 79), et c'est là tout son objet.
+
+⚠️ **La règle, et elle dépasse cet écran** : *l'air qu'on donne à une bulle ne
+vole jamais le clic de ce qu'il recouvre.* C'est la même que « ce qui explique
+ne vole jamais le clic de ce qu'il explique » (bulle de la matrice RH, repère
+d'auto-évaluation) — appliquée cette fois à la MARGE, pas à l'élément.
+
+⚠️ **Il ne se voit QUE réglages déployés** : repliés (le défaut depuis le
+11/10) la boîte est de largeur nulle et ne recouvre rien. Ma première mesure,
+prise à l'ouverture de la page, ne montrait donc aucun recouvrement — et
+concluait à tort qu'il n'y en avait pas.
+
+⚠️⚠️ **Et la note ci-dessus était juste ET incomplète, ce qui est pire.** Le
+voile à 55 % était un vrai voleur, mesuré ; il était simplement **au-dessus**
+du second. Le refermer a révélé celui-ci, et le signalement est revenu mot
+pour mot. *Un symptôme qui disparaît après un correctif ne prouve pas qu'il
+n'avait qu'une cause* : quand deux boîtes se superposent sur un même point,
+`elementFromPoint` n'en nomme qu'une, et on ne voit la suivante qu'en retirant
+la première. Le balayage de toute la bande — pas le seul centre du bouton —
+est ce qui l'aurait dit du premier coup.
+
+Cliquets : `tests/test_94_page_carte_scene.py::TestLAirDeLaRangeeNeVolePasLeClic`
+(4 cas ; **quatre défauts remis un par un, quatre cliquets tombés**). Le
+quatrième porte l'INVARIANT et non ses deux cas d'aujourd'hui : toute règle de
+la rangée qui pose une marge négative verticale — « cette boîte déborde sans
+peser » — doit éteindre ses événements, le prochain air compris.
+⚠️ Il retire les commentaires avant de chercher (le commentaire qui explique
+une règle en cite la forme), et il ancre en **début de ligne** : `.cs-pliable`
+est la sous-chaîne de `.cs-pliable-in` ET de `.cs-actions.a-mesure .cs-pliable`.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

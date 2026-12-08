@@ -360,6 +360,93 @@ class TestChaqueBoutonDitCeQuIlFait:
         assert "z-index" in bar
 
 
+class TestLAirDeLaRangeeNeVolePasLeClic:
+    """⚠️⚠️ On voyait le bouton, et le clic ne l'atteignait pas.
+
+    `.cs-pliable` porte 78 px d'air SOUS lui pour que la bulle d'une tuile n'y
+    soit pas tranchée, et une marge négative rend cet espace à la mise en page.
+    Mais elle ne le rend QU'À la mise en page : la boîte, elle, descend toujours
+    de 78 px sur le dessin — et la rangée est en `z-index: 20`, donc elle passe
+    devant `.carto-container`.
+
+    Mesuré au banc, réglages déployés, le défaut remis : les 15 sondages de la
+    bande rendaient tous `span#cs-pliable`, et le bouton « Aller consulter » du
+    bandeau posé dessous n'était PAS atteint. Rien ne le disait — pas d'erreur,
+    pas de requête : « le bouton ne fonctionne pas ».
+
+    ⚠️ Le symptôme ne désigne pas sa cause, et il ne se voit QUE réglages
+    déployés : repliés (le défaut depuis le 11/10) la boîte est de largeur nulle
+    et ne recouvre rien.
+    """
+
+    @staticmethod
+    def _css():
+        """⚠️ Les commentaires sont retirés AVANT toute recherche : celui qui
+        explique une règle en cite forcément la forme. Le piège a mordu une
+        douzaine de fois dans ce dépôt."""
+        import re
+        return re.sub(r"/\*.*?\*/", " ", _lire("static/cartography.css"), flags=re.S)
+
+    @staticmethod
+    def _regle(css, selecteur):
+        """La règle dont le sélecteur est EXACTEMENT celui-là.
+
+        ⚠️ On ancre en début de ligne : `.cs-pliable` est la sous-chaîne de
+        `.cs-pliable-in` ET de `.cs-actions.a-mesure .cs-pliable`. Un cliquet
+        vise un fragment qui n'est la sous-chaîne de rien d'autre.
+        """
+        tete = "\n%s {" % selecteur
+        assert tete in css, "règle %s introuvable" % selecteur
+        d = css.index(tete)
+        return css[d:css.index("}", d)]
+
+    def test_l_air_n_intercepte_PAS_le_clic(self):
+        css = self._css()
+        assert "pointer-events: none" in self._regle(css, ".cs-pliable")
+
+    def test_et_le_clic_est_rendu_aux_TUILES(self):
+        """La zone d'air n'a aucun enfant : elle seule reste éteinte. En
+        `a-mesure` la boîte interne est posée en absolu exactement sur le
+        contenu, donc elle ne rallume pas un pixel de plus."""
+        css = self._css()
+        assert "pointer-events: auto" in self._regle(css, ".cs-pliable-in")
+
+    def test_aucune_regle_PLUS_TARD_ne_rallume_l_air(self):
+        """La déclaration doit Être celle qui GAGNE : `.cs-actions.a-mesure
+        .cs-pliable` est plus spécifique et vient plus bas dans la feuille.
+        Mesuré au navigateur : `pointerEvents` vaut bien `none` sur l'élément."""
+        import re
+        css = self._css()
+        for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
+            sel, corps = m.group(1).strip(), m.group(2)
+            if ".cs-pliable" not in sel or ".cs-pliable-in" in sel:
+                continue
+            assert "pointer-events: auto" not in corps, sel
+
+    def test_toute_boite_qui_DEPASSE_la_rangee_est_eteinte(self):
+        """L'invariant, pas ses deux cas d'aujourd'hui : une marge négative
+        verticale dit « cette boîte déborde de la rangée sans peser dessus » —
+        donc elle recouvre le dessin, donc elle ne doit rien intercepter.
+        Le prochain air ajouté tombe dessus sans que personne y pense."""
+        import re
+        css = self._css()
+        vus = []
+        for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
+            sel, corps = m.group(1).strip(), m.group(2)
+            if "cs-" not in sel or sel.startswith("@"):
+                continue
+            if "margin-bottom: calc(-1" not in corps and "margin: -" not in corps:
+                continue
+            vus.append(sel)
+            cible = sel.split()[-1]
+            porteuses = [mm.group(2) for mm in re.finditer(r"([^{}]*)\{([^{}]*)\}", css)
+                         if cible in mm.group(1) and "-in" not in mm.group(1)]
+            assert any("pointer-events: none" in c for c in porteuses), sel
+        # ⚠️ Garde-fou de volume : sans lui, un balayage qui ne lit plus rien
+        # passerait au vert en ne vérifiant RIEN.
+        assert len(vus) >= 2, vus
+
+
 class TestLaCouleurVientDuDessin:
 
     def test_la_pastille_d_une_activite_porte_la_couleur_de_sa_forme(self, app, client, scene):

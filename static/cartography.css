@@ -4945,11 +4945,23 @@ body.a-carto-scene { margin-bottom: 0; }
   overflow: visible;
   /* ⚠️ De l'air SOUS la boîte de découpe, pour que la bulle d'un bouton n'y
      soit pas tranchée. La marge négative rend exactement cet espace à la
-     mise en page : la rangée ne grandit pas d'un pixel. */
+     mise en page : la rangée ne grandit pas d'un pixel.
+     ⚠️⚠️ Mais elle ne le rend qu'à la MISE EN PAGE : la boîte, elle, descend
+     toujours de 78 px sur le dessin, et la rangée est en `z-index: 20`. Elle
+     recouvrait donc le bouton du bandeau posé dessous — on le voyait, on
+     cliquait, et le clic partait dans l'air. L'air qu'on donne à une bulle ne
+     vole jamais le clic de ce qu'il recouvre. */
+  pointer-events: none;
   padding-bottom: var(--cs-tt-air, 78px);
   margin-bottom: calc(-1 * var(--cs-tt-air, 78px));
 }
-.cs-pliable-in { display: flex; align-items: stretch; gap: 10px; }
+/* ⚠️ Et le clic est rendu aux TUILES, à elles seules : la zone d'air n'a
+   aucun enfant, donc elle seule reste éteinte. En `a-mesure` cette boîte est
+   posée en absolu exactement sur le contenu (`top: 8px`, `bottom: l'air`),
+   donc elle ne rallume pas un pixel de plus que les tuiles n'en occupent —
+   et `overflow: hidden` la découpe au repli comme pendant le glissement, où
+   le survol d'une tuile hors cadre ne doit rien atteindre. */
+.cs-pliable-in { display: flex; align-items: stretch; gap: 10px; pointer-events: auto; }
 
 /* ⚠️ L'ENVELOPPE existe pour la bulle : la tuile est en `overflow: hidden`
    — c'est ce qui coupe son filigrane au coin — et une bulle posée dedans
