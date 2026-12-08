@@ -30,11 +30,13 @@ from Code.extensions import db
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 HTML_MAP = "Code/routes/templates/activities_map.html"
-HTML_SHARE = "Code/routes/templates/share.html"
+#: ⚠️ La page Partage est partie le 07/12 : son sous-bloc « Confiée à » vit
+#: desormais dans la MATRICE d'acces, en section « Par personne ».
+HTML_ACCES = "Code/routes/templates/carto_acces_modal.html"
 JS_VALID = "static/js/carto_validation.js"
-JS_SHARE = "static/js/share.js"
+JS_ACCES = "static/js/carto_acces.js"
 CSS_MAP = "static/cartography.css"
-CSS_SHARE = "static/share.css"
+CSS_ACCES = "static/carto_acces.css"
 
 #: Un diagramme MINIMAL qui produit vraiment une activité.
 #: ⚠️ `type: 'process'` : les autres formes ('special', 'start-end') sont des
@@ -48,10 +50,43 @@ DIAGRAMME = {
 
 
 def _lire(chemin):
+    """⚠️⚠️ AUCUN saut : un fichier absent est une SUPPRESSION, et cela doit
+    rougir.
+
+    La garde d'avant annonçait « absent de l'arbre d'image » et sautait. Les
+    six fichiers de la page Partage ont été retirés du dépôt le 07/12 — six
+    cas de ce fichier ont donc sauté POUR TOUJOURS, en affichant la raison du
+    saut NORMAL du bytecode. On lisait « arbre d'image » et on passait.
+    Un contrôle qui saute ne garde rien.
+
+    Et il n'y a rien à excepter : les six chemins que ce fichier lit sont des
+    gabarits et du statique, que l'arbre d'image GARDE. Une branche « sauf
+    les sources .py » n'y serait jamais atteinte — or une branche jamais
+    atteinte est précisément ce qu'on vient de fermer."""
     p = os.path.join(RACINE, chemin)
-    if not os.path.isfile(p):
-        pytest.skip("absent de l'arbre d'image : %s" % chemin)
+    assert os.path.isfile(p), (
+        "%s n'existe pas : ce n'est pas un saut d'arbre d'image (il garde les "
+        "gabarits et le statique), c'est une suppression — le cas qui le lit "
+        "garde-t-il encore quelque chose ?" % chemin)
     return io.open(p, encoding="utf-8").read()
+
+
+def _corps(js, i):
+    """Le corps de la fonction qui commence en `i`, borné sur SA propre
+    accolade fermante.
+
+    ⚠️ Une fenêtre de n signes déborde sur la fonction suivante — on a déjà
+    accusé du code sain comme ça."""
+    d = js.index("{", i)
+    n = 0
+    for k in range(d, len(js)):
+        if js[k] == "{":
+            n += 1
+        elif js[k] == "}":
+            n -= 1
+            if n == 0:
+                return js[d:k + 1]
+    raise AssertionError("accolade jamais fermee")
 
 
 def _sans_commentaires_js(js):
@@ -662,8 +697,8 @@ class TestLeBandeauDeLaPageCarte:
         pose un `display` l'emporte. Onzième fois que ce piège se présente."""
         css = _sans_commentaires_css(_lire(CSS_MAP))
         assert ".cva-saisie[hidden]" in css
-        css2 = _sans_commentaires_css(_lire(CSS_SHARE))
-        assert ".sh-nommes-l[hidden]" in css2
+        css2 = _sans_commentaires_css(_lire(CSS_ACCES))
+        assert ".cacc[hidden]" in css2
 
     def test_le_renvoi_exige_un_mot_AVANT_de_partir(self):
         """On le dit tout de suite, plutôt que de laisser le serveur refuser
@@ -679,41 +714,153 @@ class TestLeBandeauDeLaPageCarte:
         assert '"{{ t(' not in bloc
 
 
-class TestLeBlocConfieeA:
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑧ Un bandeau de NOTIFICATION ne reste pas cliquable sous une fenêtre
+# ═══════════════════════════════════════════════════════════════════════════
 
-    def test_il_s_affiche_meme_sur_une_carto_NON_commune(self):
-        """⚠️ C'est tout son intérêt : pendant la création elle ne l'est pas,
-        et c'est pourtant là qu'on la confie."""
-        js = _sans_commentaires_js(_lire(JS_SHARE))
-        i = js.index("function blocAcces(")
-        bloc = js[i:i + 900]
-        j = bloc.index("if (!etat.is_shared)")
-        assert "blocNommes(gele)" in bloc[j:j + 320], bloc[j:j + 320]
+class TestLesBandeauxSeMasquentSousUneFenetre:
+    """⚠️⚠️ Signalé par le pilote : « je vois l'affectation mais le bouton
+    *go & look* ne fonctionne pas ».
 
-    def test_on_regle_par_PAIRE(self):
-        js = _sans_commentaires_js(_lire(JS_SHARE))
-        i = js.index("async function basculerNomme(")
-        corps = js[i:i + 700]
-        assert "/comptes/${userId}" in corps
-        assert "JSON.stringify({ ouvert: ouvert })" in corps
+    Mesuré au banc, dans un vrai navigateur, animations coupées :
 
-    def test_la_recherche_MASQUE_et_ecoute_input(self):
-        """⚠️ Réécrire la liste à chaque frappe ferait perdre le curseur du
-        champ qu'on tape. Et sur `change` elle n'agirait qu'à la perte du
-        focus, sans la moindre erreur pour le dire."""
-        js = _sans_commentaires_js(_lire(JS_SHARE))
-        i = js.index("function brancherNommes(")
-        corps = js[i:i + 600]
-        assert "addEventListener('input'" in corps
-        assert "addEventListener('change'" not in corps
-        assert "b.hidden = " in corps
+        voile   #cgc-overlay   rgba(8,12,22,.55) sur [0, 0, 1600, 1000]
+        bandeau #cva-transmise visible, opacité 1
+        bouton  #cva-transmise-ouvrir  [1110, 514, 143, 34], lisible
+        elementFromPoint(centre du bouton) → cgc-overlay
+        erreurs JS : AUCUNE
 
-    def test_l_ecran_dit_que_confier_RESTREINT(self):
-        """Le piège de cet écran : cocher peut retirer l'accès à des gens qui
-        l'avaient. Il est écrit."""
-        js = _sans_commentaires_js(_lire(JS_SHARE))
-        i = js.index("function blocNommes(")
-        assert "nommes_warn" in js[i:i + 2600]
+    Le voile est à 55 % : on LIT le bandeau et son bouton à travers, on
+    clique, et le clic part dans le voile. Rien ne bouge, et rien ne le dit.
+
+    Le cas arrive dès que DEUX cartes sont confiées : la fenêtre parle de la
+    carto active, le bandeau de l'autre. C'est d'ailleurs la règle que
+    `confiees_non_lues` tenait déjà à moitié — elle écarte la carto active
+    « parce que là, c'est la fenêtre qui parle ».
+    """
+
+    def test_la_regle_porte_sur_aria_modal_pas_sur_une_liste_d_ids(self):
+        """⚠️ Une LISTE d'ids pourrit : la cinquième fenêtre ne serait pas
+        couverte, et personne ne s'en apercevrait."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("function modaleOuverte(")
+        corps = _corps(js, i)
+        assert 'aria-modal="true"' in corps, corps
+        for id_ in ("welcome-popup-overlay", "cgc-overlay", "cdp-overlay"):
+            assert id_ not in corps, id_
+
+    def test_le_predicat_porte_sur_la_BOITE_pas_sur_display_seul(self):
+        """⚠️⚠️ `#imh-fenetre` (la fenêtre d'import) vaut `display: flex` AU
+        REPOS, avec une boîte nulle — le piège déjà payé par la fenêtre de
+        bienvenue. Un test sur `display` seul verrait une modale ouverte en
+        PERMANENCE, et le bandeau ne reviendrait jamais."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("function modaleOuverte(")
+        corps = _corps(js, i)
+        assert "getBoundingClientRect" in corps, corps
+        assert "r.width" in corps and "r.height" in corps, corps
+
+    def test_les_DEUX_bandeaux_de_notification_sont_masques(self):
+        """Ils annoncent une carto AUTRE que celle qu'on regarde, et leur seul
+        contenu est une invitation à cliquer."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("NOTIFS")
+        liste = js[i:i + 120]
+        assert "cva-transmise" in liste and "cva-file" in liste, liste
+        j = js.index("function reglerNotifs(")
+        assert ".hidden = " in _corps(js, j)
+
+    def test_le_bandeau_de_la_carto_REGARDEE_n_est_pas_touche(self):
+        """Il parle d'elle, porte un état replié mémorisé et son bouton rond,
+        et il est inerte sous une modale comme le reste de la page — ce qui
+        est le comportement normal d'une modale."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("NOTIFS")
+        assert "cva-bandeau" not in js[i:i + 120]
+
+    def test_on_SURVEILLE_les_fenetres_au_lieu_de_regarder_une_fois(self):
+        """⚠️ `#cgc-overlay` s'ouvre 400 ms après le chargement, et seulement
+        une fois la bienvenue refermée. Un seul regard à l'init ne verrait
+        jamais rien."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        i = js.index("function surveillerModales(")
+        corps = _corps(js, i)
+        assert "MutationObserver" in corps, corps
+        assert "reglerNotifs" in corps, corps
+
+    def test_le_masquage_est_DECLARE_a_la_main(self):
+        """⚠️ `[hidden]` est une règle du NAVIGATEUR et `.cva` pose un
+        `display` : sans `.cva[hidden]`, poser `hidden` ne masquerait RIEN.
+        Treizième fois que ce piège se présente."""
+        css = _sans_commentaires_css(_lire(CSS_MAP))
+        assert ".cva[hidden]" in css
+
+    def test_la_surveillance_est_allumee_dans_les_DEUX_chemins_d_init(self):
+        """⚠️ `brancher()` a un retour anticipé quand la page n'a pas de
+        bandeau de validation — c'est précisément le cas d'un champion à qui
+        l'on vient de confier une carte."""
+        js = _sans_commentaires_js(_lire(JS_VALID))
+        # le NOM compte aussi la definition : on vise l'APPEL
+        assert js.count('surveillerModales();') == 2, js
+
+
+class TestLaSectionParPersonne:
+    """⚠️⚠️ REECRITE : ces quatre cas gardaient le sous-bloc « Confiée à » de
+    la page Partage, retirée le 07/12 — ils SAUTAIENT donc pour toujours, en
+    annonçant « absent de l'arbre d'image », ce qui se lit comme le saut
+    normal du bytecode.
+
+    Le bloc n'a pas disparu : il a DEMENAGE, le même jour, dans la matrice
+    d'accès, en section « Par personne ». Trois garanties sur quatre
+    transfèrent telles quelles.
+
+    ⚠️ La quatrième ne transfère PAS : la page Partage MASQUAIT sa liste, la
+    matrice la RE-REND. On n'affirme donc que ce qui est vrai chez elle —
+    l'écoute de `input`, qui est ce qui compte (sur `change` le filtre
+    n'agirait qu'à la perte du focus, sans la moindre erreur pour le dire).
+
+    ℹ️ La garantie « l'accès nommé ouvre une carto NON commune » n'est pas
+    perdue : `TestConfierNommement` la tient côté SERVEUR, où elle vit.
+    """
+
+    def test_la_section_personne_vient_en_PREMIER(self):
+        """⚠️ La POSITION dit la priorité : `can_read` rend la main dès qu'un
+        compte est nommé, avant le palier et avant les rôles."""
+        js = _sans_commentaires_js(_lire(JS_ACCES))
+        i = js.index("cacc-grp--personnes")
+        for apres in ("cacc-grp--statuts", "cacc-grp--roles"):
+            assert js.index(apres) > i, apres
+
+    def test_on_regle_par_CASE_jamais_la_table_entiere(self):
+        """⚠️ Deux personnes qui règlent l'accès en même temps s'effaceraient
+        l'une l'autre, et une case oubliée dans l'envoi fermerait un accès que
+        personne n'a décidé de fermer."""
+        js = _sans_commentaires_js(_lire(JS_ACCES))
+        i = js.index("cacc-case")
+        corps = js[i:]
+        j = corps.index("cases_personne: [{ user_id:")
+        envoi = corps[j:j + 160]
+        assert "entity_id: eid" in envoi, envoi
+        assert "on: el.checked" in envoi, envoi
+
+    def test_la_recherche_ecoute_input_et_pas_change(self):
+        js = _sans_commentaires_js(_lire(JS_ACCES))
+        i = js.index("$('#cacc-q')")
+        corps = js[i:i + 240]
+        assert "addEventListener('input'" in corps, corps
+        assert "addEventListener('change'" not in corps, corps
+
+    def test_l_ecran_dit_que_NOMMER_restreint(self):
+        """Le piège de cet écran : nommer quelqu'un RESTREINT la carto — une
+        carto commune sans aucune case cochée est ouverte à tous. Il est
+        écrit, dans les deux langues."""
+        js = _sans_commentaires_js(_lire(JS_ACCES))
+        i = js.index('class="cacc-regle"')
+        assert "pers_regle" in js[i:i + 240]
+        from Code.translations import TRANSLATIONS
+        for lang, mot in (("fr", "RESTREINT"), ("en", "RESTRICTS")):
+            v = TRANSLATIONS[lang].get("map.acces_pers_regle")
+            assert v and mot in v, (lang, v)
 
 
 class TestLesDeuxLangues:
@@ -746,10 +893,10 @@ class TestLesDeuxLangues:
     def test_aucune_cle_n_est_assemblee_dans_les_gabarits(self):
         """⚠️ Une clé construite échappe au contrôle de couverture, et le jour
         où un cas s'ajoute sa phrase s'afficherait en clair."""
-        for g in (HTML_MAP, HTML_SHARE):
+        for g in (HTML_MAP, HTML_ACCES):
             s = _sans_commentaires_html(_lire(g))
             assert not re.search(r"t\('carte\.[a-z_]*'\s*[~+]", s), g
-            assert not re.search(r"t\('share\.nommes_'\s*[~+]", s), g
+            assert not re.search(r"t\('map\.acces_[a-z_]*'\s*[~+]", s), g
 
 
 # ═══════════════════════════════════════════════════════════════════════════

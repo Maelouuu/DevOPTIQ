@@ -1037,5 +1037,31 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-07T03:15:40"
+  },
+  {
+    "patch_uid": "2026-12-08-editeur-double-clic-mort",
+    "title": "Éditeur carto : le double-clic (renommer une activité, étiqueter une flèche) ne faisait plus rien",
+    "node_ids": [
+      "tests/test_199_editeur_gestes_souris.py::TestFleches::test_double_clic_sur_une_fleche_demande_son_label",
+      "tests/test_199_editeur_gestes_souris.py::TestFleches::test_double_clic_sur_un_trace_manuel_le_reinitialise",
+      "tests/test_199_editeur_gestes_souris.py::TestFleches::test_un_double_clic_ne_pose_la_question_qu_une_fois",
+      "tests/test_199_editeur_gestes_souris.py::TestEditionDuLabel::test_double_clic_ouvre_l_editeur_sur_la_forme",
+      "tests/test_199_editeur_gestes_souris.py::TestEditionDuLabel::test_entree_valide_le_texte_rogne_et_oublie_la_cle_de_langue",
+      "tests/test_199_editeur_gestes_souris.py::TestEditionDuLabel::test_les_raccourcis_globaux_sont_bloques_pendant_la_saisie",
+      "tests/test_199_editeur_gestes_souris.py::TestEditionDuLabel::test_perdre_le_focus_valide_la_saisie",
+      "tests/test_199_editeur_gestes_souris.py::TestEditionDuLabel::test_cliquer_le_canevas_valide_la_saisie",
+      "tests/test_199_editeur_gestes_souris.py::TestEditionDuLabel::test_renommer_un_renvoi_le_relie_a_son_activite"
+    ],
+    "page_slug": "editeur_gestes_souris",
+    "failure_reason": "Double-cliquer une activité n'ouvrait pas l'édition de son nom ; double-cliquer une flèche ne demandait pas son libellé ni ne réinitialisait un tracé manuel. Aucune erreur affichée : le geste était simplement ignoré.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "onDown re-rend le SVG au premier appui sur une forme ou une flèche, ce qui remplace le nœud pressé. Le navigateur ne trouve plus de cible commune entre l'appui et le relâché et n'émet ni click ni dblclick (mesuré dans Chromium) : l'écouteur dblclick → onDbl n'était jamais appelé sur une forme ou une flèche.",
+    "fix_description": "Le double appui est lu sur mousedown via e.detail === 2 (compte de clics du système, indépendant de la cible) : onDown appelle onDbl, qui rend true quand il a consommé le geste (forme ou flèche visée). L'écouteur dblclick, qui ne se déclenchait plus, est retiré pour éviter un double appel. Espace enfoncée et lecture seule restent des panoramiques.",
+    "files_changed": [
+      "static/optiqcarto/editor.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-08T03:29:51"
   }
 ]

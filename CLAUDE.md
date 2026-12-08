@@ -17050,11 +17050,19 @@ portait encore « le seul point que les trois branches de déploiement ne
 doivent PAS recevoir ». Elle est retirée de staging aussi, et les quatre
 branches convergent.
 
-⚠️ **La fonctionnalité n'est pas perdue, et il n'y a rien à redévelopper** :
-le commit de retrait EST son archive, exactement inversée — pour la
-reprendre, `git revert <ce commit>`. La branche **`outils-communs`** garde en
-plus l'état de staging qui la portait (`c13ae771fe`) ; c'est un simple
-signet, aucun workflow ne se déclenche sur ce nom.
+⚠️ **La fonctionnalité n'est pas perdue, et il n'y a rien à redévelopper.**
+Elle vit à deux endroits : ses **deux commits d'origine**, qui restent dans
+l'historique de staging — `3c5d19e12a` (Les outils sont COMMUNS a
+l'entreprise, 01/12) et `c17db8464c` (ses 27 cas de tests, 03/12) — et la
+branche **`outils-communs`**, qui garde l'état complet de staging qui la
+portait (`c13ae771fe`). Ce n'est qu'un signet : aucun workflow ne se
+déclenche sur ce nom.
+
+⚠️⚠️ **Pour la reprendre, `git cherry-pick 3c5d19e12a c17db8464c`, PAS un
+`git revert` du commit de retrait** : celui-ci groupe le retrait avec les
+correctifs d'anglais de la page Outils et avec cette note, et le révoquer
+les défairait aussi. Un commit qui porte deux sujets n'est pas une archive
+réversible d'un seul des deux.
 
 #### ⚠️⚠️ Le report n'est PAS « prendre la leur »
 
@@ -17181,6 +17189,167 @@ attraperaient alors une clé qui ne résout pas.
 Décision » est un libellé d'activité du Visio du client
 (`tools/provisioning/carto/fluidclip_comptes_pilote.json`), donc une DONNÉE
 du banc.
+
+### ⚠️⚠️ SIX CLIQUETS SAUTAIENT POUR TOUJOURS, en disant la MAUVAISE raison (2026-12-08)
+
+Trouvé en cherchant pourquoi la suite rend **7 sautés**. Six cas de
+`test_192` lisaient les trois fichiers de la page Partage, **retirée la
+veille** — et la garde de `_lire` annonçait « absent de l'arbre d'image »,
+c'est-à-dire la raison du saut NORMAL du bytecode. On lisait « arbre
+d'image » et on passait.
+
+⚠️ C'est « un contrôle qui saute ne garde rien », et cette fois **le saut
+MENTAIT sur sa cause** : la famille habituelle rougit ou saute pour une
+raison vraie ; celle-ci se déguisait en saut légitime. Un fichier retiré du
+dépôt n'est pas un fichier absent de l'arbre d'image.
+
+**Le bloc n'avait pas disparu, il avait DÉMÉNAGÉ** : le sous-bloc « Confiée
+à » de la page Partage est devenu, le même jour, la section « Par personne »
+de la matrice d'accès. Les quatre cas sont donc **RÉÉCRITS** dessus
+(`TestLaSectionParPersonne`), jamais supprimés.
+
+⚠️⚠️ **Trois garanties sur quatre transfèrent telles quelles. La quatrième
+non** : la page Partage MASQUAIT sa liste, la matrice la RE-REND. On
+n'affirme donc chez elle que ce qui est vrai — l'écoute de `input`.
+**Affirmer le masquage aurait rougi à tort, ce qui est pire qu'un saut** :
+on aurait cherché un défaut dans du code sain.
+
+ℹ️ La garantie « l'accès nommé ouvre une carto NON commune » n'est pas perdue
+pour autant : `TestConfierNommement` la tient côté SERVEUR, où elle vit. Un
+cas d'écran qu'on retire se vérifie d'abord contre ce qui le double ailleurs.
+
+#### ⚠️ Et la garde ne saute plus DU TOUT
+
+Première réécriture : elle exceptait les sources `.py` et `.github/`, les
+deux familles que l'arbre d'image retire vraiment. Mesuré ensuite — **les six
+chemins de ce fichier sont des gabarits et du statique, que l'arbre d'image
+GARDE** : la branche n'était jamais atteinte. Une branche jamais atteinte est
+précisément ce qu'on venait de fermer. Un fichier absent est donc une
+suppression, le refus la NOMME en toutes lettres, et il rougit.
+
+⚠️⚠️ **Mon premier harnais de vérification n'atteignait PAS la garde** : il
+cassait la ligne du prédicat, alors que la garde ne se joue que derrière
+`os.path.isfile`. Le cliquet restait vert, et j'ai failli le croire. Elle
+s'éprouve en **RETIRANT un fichier**, pas en retouchant sa condition — *un
+cliquet qui n'atteint pas la branche qu'il garde ne garde rien*, la faute
+même qu'il dénonce.
+
+ℹ️ `test_197::TestLaPagePartageEstPartie` garde, lui, la **suppression** des
+trois fichiers : c'est une référence vivante, pas une lecture morte. Les deux
+ne se contredisent pas — l'un exige que les fichiers soient partis, l'autre a
+cessé de les lire.
+
+Mesuré : **64 passés + 6 sautés → 70 passés, 0 sauté**. Cinq défauts remis un
+par un, cinq cliquets tombés ; la garde éprouvée en retirant
+`static/carto_acces.css` (rouge, et le refus nomme la suppression).
+
+### ⚠️⚠️ ON VOIT LE BOUTON, LE CLIC NE L'ATTEINT PAS (2026-12-08)
+
+Signalé par le boss en pleine recette sur le pilote : « j'ai créé une map et
+je l'ai envoyée au champion. Quand je le connecte en champion, **je vois
+l'affectation mais le bouton "go & look" ne fonctionne pas**. Je ne peux donc
+pas finir le test. »
+
+`carte.tr_b` = « Aller consulter » / **« Go and look »** : c'est le bouton du
+bandeau « une carte vous a été transmise », page Carte.
+
+#### La mesure, et elle est sans appel
+
+Au banc, dans un vrai navigateur, animations coupées :
+
+| | relevé |
+|---|---|
+| le voile `#cgc-overlay` | `rgba(8, 12, 22, .55)` sur `[0, 0, 1600, 1000]` |
+| le bandeau `#cva-transmise` | **visible**, opacité 1 |
+| le bouton | `[1110, 514, 143, 34]`, parfaitement lisible |
+| `elementFromPoint` sur son centre | **`cgc-overlay`** |
+| erreurs JS | **aucune** |
+
+Le voile est à **55 %** : on LIT le bandeau et son bouton à travers, on
+clique, et le clic part dans le voile. Rien ne bouge, et **rien ne le dit** —
+pas d'erreur, pas de message, pas de requête. C'est « le bouton ne fonctionne
+pas », au mot près.
+
+Le cas arrive dès que **DEUX cartes** sont confiées : la fenêtre parle de la
+carto ACTIVE, le bandeau de l'autre. C'est d'ailleurs la règle que
+`confiees_non_lues` tenait déjà **à moitié** — elle écarte la carto active
+« parce que là, c'est la fenêtre qui parle ». Avec deux cartes, les deux
+parlent quand même, l'une par-dessus l'autre.
+
+#### Le correctif : les bandeaux de NOTIFICATION se masquent
+
+`#cva-transmise` et `#cva-file` se masquent tant qu'une fenêtre est ouverte,
+et reviennent dès qu'elle se ferme. Le parcours redevient séquentiel : on lit
+la consigne, on fait « Compris », le bandeau paraît, on clique, ça marche.
+
+- ⚠️ **La règle porte sur `aria-modal`, jamais sur une LISTE d'ids** : les
+  quatre fenêtres de l'application le portent déjà, et la cinquième sera
+  couverte sans que personne y pense.
+- ⚠️ **Le bandeau de la carto qu'on REGARDE (`#cva-bandeau`) n'est pas
+  touché** : il parle d'elle, porte un état replié mémorisé et son bouton
+  rond, et il est inerte sous une modale comme le reste de la page — ce qui
+  est le comportement NORMAL d'une modale. Ce qu'on corrige, c'est une
+  notification qui invite à un geste impossible.
+- ⚠️ **On SURVEILLE** (`MutationObserver`) : `#cgc-overlay` s'ouvre 400 ms
+  après le chargement, et seulement une fois la bienvenue refermée. Un seul
+  regard à l'init ne verrait jamais rien.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.cva` pose un `display` :
+  `.cva[hidden]` est déclaré à la main. **Treizième fois** que ce piège se
+  présente.
+
+#### ⚠️⚠️ « display ≠ none » NE DIT PAS qu'une fenêtre est ouverte
+
+Premier prédicat écrit : `display !== 'none'`. Le bandeau ne revenait
+**jamais**. Mesuré, les six `[aria-modal]` de la page Carte **au repos** :
+
+    welcome-popup-overlay  none  [0,0]
+    eso-overlay            none  [0,0]
+    cdp-overlay            none  [0,0]
+    imh-fenetre            FLEX  [0,0]   ← la fenêtre d'import
+    cgc-overlay            none  [0,0]
+    exportModal            none  [0,0]
+
+`#imh-fenetre` est la boîte INTÉRIEURE du dialogue (c'est elle qui porte
+`aria-modal`, pas le voile) et c'est son parent `.imh` qui porte `[hidden]` :
+elle est donc `display: flex` en permanence, avec une boîte nulle. Inoffensive
+— elle n'intercepte rien — mais elle suffit à faire croire à un prédicat sur
+`display` qu'une modale est ouverte **tout le temps**.
+
+C'est la même forme que le défaut qui avait mis l'application à terre
+(« le voile valait `display: flex` AU REPOS, seulement `opacity: 0` »). Le
+prédicat juste porte donc sur **ce qui compte : l'élément couvre-t-il quelque
+chose** — `getBoundingClientRect()`, puis `display` et `visibility`.
+⚠️ On n'écarte PAS `opacity: 0` : un voile transparent mais de vraie taille
+intercepte quand même, et c'est exactement l'état des 250 ms de son ouverture.
+
+#### ⚠️ Ce qui a été ÉLIMINÉ en chemin, à ne pas rechercher
+
+Tout mesuré, dans cet ordre, et tout sain :
+
+- **la route** : `POST /cartography/api/carto/<id>/consulter` rend **200**,
+  dans les deux branches (avec et sans consigne) ;
+- **la porte d'écriture** : sondée sans compte sur le pilote, elle rend le
+  message de la ROUTE (`{"error":"Non connecté"}`) et non le sien
+  (`{"code":"non_connecte"}`) — donc `/cartography/api` est bien exempté ;
+- **`can_read`** : vrai par l'accès nommé, même sur une carto non commune ;
+- **le schéma** : les onze migrations de ce lot sont bien formées, aucune
+  `BOOLEAN DEFAULT 0` ;
+- **le cache du navigateur** : les trois instances servent
+  `cache-control: no-cache` — le navigateur DOIT revalider, il ne peut pas
+  servir un vieux JS ;
+- **le câblage** : `brancher()` appelle `brancherTransmise()` dans ses deux
+  chemins, et le JS servi par le pilote le porte.
+
+⚠️⚠️ **La leçon : « le bouton ne fonctionne pas » ne se diagnostique qu'en
+CLIQUANT.** Six lectures de code n'ont rien donné ; le premier clic dans un
+vrai navigateur a tout dit, et c'est Playwright qui a nommé le coupable en
+refusant le clic — *« #cgc-overlay intercepts pointer events »*.
+
+ℹ️ Reste, et ce n'est pas un blocage : le bandeau NOMME toutes les cartes
+confiées mais son bouton ne porte que la PREMIÈRE
+(`cartes_confiees[0].id`). On les ouvre donc une par une, le bandeau
+reparaissant pour les suivantes — ce qui marche, mais le libellé promet plus
+que le bouton ne tient.
 
 ## Notes importantes (suite)
 
