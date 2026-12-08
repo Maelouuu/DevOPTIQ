@@ -17243,6 +17243,114 @@ Mesuré : **64 passés + 6 sautés → 70 passés, 0 sauté**. Cinq défauts rem
 par un, cinq cliquets tombés ; la garde éprouvée en retirant
 `static/carto_acces.css` (rouge, et le refus nomme la suppression).
 
+### ⚠️⚠️ ON VOIT LE BOUTON, LE CLIC NE L'ATTEINT PAS (2026-12-08)
+
+Signalé par le boss en pleine recette sur le pilote : « j'ai créé une map et
+je l'ai envoyée au champion. Quand je le connecte en champion, **je vois
+l'affectation mais le bouton "go & look" ne fonctionne pas**. Je ne peux donc
+pas finir le test. »
+
+`carte.tr_b` = « Aller consulter » / **« Go and look »** : c'est le bouton du
+bandeau « une carte vous a été transmise », page Carte.
+
+#### La mesure, et elle est sans appel
+
+Au banc, dans un vrai navigateur, animations coupées :
+
+| | relevé |
+|---|---|
+| le voile `#cgc-overlay` | `rgba(8, 12, 22, .55)` sur `[0, 0, 1600, 1000]` |
+| le bandeau `#cva-transmise` | **visible**, opacité 1 |
+| le bouton | `[1110, 514, 143, 34]`, parfaitement lisible |
+| `elementFromPoint` sur son centre | **`cgc-overlay`** |
+| erreurs JS | **aucune** |
+
+Le voile est à **55 %** : on LIT le bandeau et son bouton à travers, on
+clique, et le clic part dans le voile. Rien ne bouge, et **rien ne le dit** —
+pas d'erreur, pas de message, pas de requête. C'est « le bouton ne fonctionne
+pas », au mot près.
+
+Le cas arrive dès que **DEUX cartes** sont confiées : la fenêtre parle de la
+carto ACTIVE, le bandeau de l'autre. C'est d'ailleurs la règle que
+`confiees_non_lues` tenait déjà **à moitié** — elle écarte la carto active
+« parce que là, c'est la fenêtre qui parle ». Avec deux cartes, les deux
+parlent quand même, l'une par-dessus l'autre.
+
+#### Le correctif : les bandeaux de NOTIFICATION se masquent
+
+`#cva-transmise` et `#cva-file` se masquent tant qu'une fenêtre est ouverte,
+et reviennent dès qu'elle se ferme. Le parcours redevient séquentiel : on lit
+la consigne, on fait « Compris », le bandeau paraît, on clique, ça marche.
+
+- ⚠️ **La règle porte sur `aria-modal`, jamais sur une LISTE d'ids** : les
+  quatre fenêtres de l'application le portent déjà, et la cinquième sera
+  couverte sans que personne y pense.
+- ⚠️ **Le bandeau de la carto qu'on REGARDE (`#cva-bandeau`) n'est pas
+  touché** : il parle d'elle, porte un état replié mémorisé et son bouton
+  rond, et il est inerte sous une modale comme le reste de la page — ce qui
+  est le comportement NORMAL d'une modale. Ce qu'on corrige, c'est une
+  notification qui invite à un geste impossible.
+- ⚠️ **On SURVEILLE** (`MutationObserver`) : `#cgc-overlay` s'ouvre 400 ms
+  après le chargement, et seulement une fois la bienvenue refermée. Un seul
+  regard à l'init ne verrait jamais rien.
+- ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.cva` pose un `display` :
+  `.cva[hidden]` est déclaré à la main. **Treizième fois** que ce piège se
+  présente.
+
+#### ⚠️⚠️ « display ≠ none » NE DIT PAS qu'une fenêtre est ouverte
+
+Premier prédicat écrit : `display !== 'none'`. Le bandeau ne revenait
+**jamais**. Mesuré, les six `[aria-modal]` de la page Carte **au repos** :
+
+    welcome-popup-overlay  none  [0,0]
+    eso-overlay            none  [0,0]
+    cdp-overlay            none  [0,0]
+    imh-fenetre            FLEX  [0,0]   ← la fenêtre d'import
+    cgc-overlay            none  [0,0]
+    exportModal            none  [0,0]
+
+`#imh-fenetre` est la boîte INTÉRIEURE du dialogue (c'est elle qui porte
+`aria-modal`, pas le voile) et c'est son parent `.imh` qui porte `[hidden]` :
+elle est donc `display: flex` en permanence, avec une boîte nulle. Inoffensive
+— elle n'intercepte rien — mais elle suffit à faire croire à un prédicat sur
+`display` qu'une modale est ouverte **tout le temps**.
+
+C'est la même forme que le défaut qui avait mis l'application à terre
+(« le voile valait `display: flex` AU REPOS, seulement `opacity: 0` »). Le
+prédicat juste porte donc sur **ce qui compte : l'élément couvre-t-il quelque
+chose** — `getBoundingClientRect()`, puis `display` et `visibility`.
+⚠️ On n'écarte PAS `opacity: 0` : un voile transparent mais de vraie taille
+intercepte quand même, et c'est exactement l'état des 250 ms de son ouverture.
+
+#### ⚠️ Ce qui a été ÉLIMINÉ en chemin, à ne pas rechercher
+
+Tout mesuré, dans cet ordre, et tout sain :
+
+- **la route** : `POST /cartography/api/carto/<id>/consulter` rend **200**,
+  dans les deux branches (avec et sans consigne) ;
+- **la porte d'écriture** : sondée sans compte sur le pilote, elle rend le
+  message de la ROUTE (`{"error":"Non connecté"}`) et non le sien
+  (`{"code":"non_connecte"}`) — donc `/cartography/api` est bien exempté ;
+- **`can_read`** : vrai par l'accès nommé, même sur une carto non commune ;
+- **le schéma** : les onze migrations de ce lot sont bien formées, aucune
+  `BOOLEAN DEFAULT 0` ;
+- **le cache du navigateur** : les trois instances servent
+  `cache-control: no-cache` — le navigateur DOIT revalider, il ne peut pas
+  servir un vieux JS ;
+- **le câblage** : `brancher()` appelle `brancherTransmise()` dans ses deux
+  chemins, et le JS servi par le pilote le porte.
+
+⚠️⚠️ **La leçon : « le bouton ne fonctionne pas » ne se diagnostique qu'en
+CLIQUANT.** Six lectures de code n'ont rien donné ; le premier clic dans un
+vrai navigateur a tout dit, et c'est Playwright qui a nommé le coupable en
+refusant le clic — *« #cgc-overlay intercepts pointer events »*.
+
+ℹ️ Reste, et ce n'est pas un blocage : le bandeau NOMME toutes les cartes
+confiées mais son bouton ne porte que la PREMIÈRE
+(`cartes_confiees[0].id`). On les ouvre donc une par une, le bandeau
+reparaissant pour les suivantes — ce qui marche, mais le libellé promet plus
+que le bouton ne tient.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

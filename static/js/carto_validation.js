@@ -25,6 +25,79 @@
 
   function T(k) { return (k in L) ? L[k] : k; }
 
+  /* ⚠️⚠️ Les deux bandeaux de NOTIFICATION se masquent tant qu'une fenêtre
+     est ouverte.
+
+     Ils annoncent une carto AUTRE que celle qu'on regarde, et leur seul
+     contenu est une invitation à cliquer. Sous une fenêtre modale, le voile
+     est à 55 % : on les LIT parfaitement, on clique, et le clic part dans le
+     voile. Mesuré — le bouton « Aller consulter » à [1110, 514] et
+     `elementFromPoint` sur son centre qui rend `cgc-overlay`. C'est « je vois
+     l'affectation mais le bouton ne fonctionne pas », au mot près.
+
+     ⚠️ C'est d'ailleurs la règle que `confiees_non_lues` tenait déjà, à
+     moitié : elle écarte la carto ACTIVE « parce que là, c'est la fenêtre qui
+     parle ». Avec DEUX cartes confiées, les deux parlent quand même — la
+     fenêtre de l'une par-dessus le bandeau de l'autre.
+
+     ⚠️⚠️ La règle porte sur `aria-modal`, jamais sur une LISTE d'ids : les
+     quatre fenêtres de l'application la portent déjà, et la cinquième sera
+     couverte sans que personne y pense.
+
+     ⚠️ Le bandeau de la carto qu'on REGARDE (`#cva-bandeau`) n'est pas
+     touché : il parle d'elle, il porte un état replié mémorisé et son bouton
+     rond, et il est inerte sous une modale comme le reste de la page — ce
+     qui est le comportement normal d'une modale. */
+  var NOTIFS = ['cva-transmise', 'cva-file'];
+
+  function modaleOuverte() {
+    /* ⚠️⚠️ Le prédicat porte sur « ça COUVRE quelque chose », pas sur
+       `display`. Mesuré sur la page Carte : `#imh-fenetre` (la fenêtre
+       d'import) vaut `display: flex` AU REPOS, avec une boîte nulle — c'est
+       le piège déjà payé par la fenêtre de bienvenue, « le voile valait
+       `display: flex` au repos, seulement `opacity: 0` ». Un test sur
+       `display` verrait donc une modale ouverte en PERMANENCE, et le bandeau
+       ne reviendrait jamais.
+
+       ⚠️ On n'écarte PAS `opacity: 0` : un voile transparent mais de vraie
+       taille intercepte quand même les clics, et c'est exactement l'état des
+       250 ms de son ouverture. */
+    var n = document.querySelectorAll('[aria-modal="true"]');
+    for (var i = 0; i < n.length; i++) {
+      var r = n[i].getBoundingClientRect();
+      if (!r.width || !r.height) continue;       // ne couvre rien
+      var st = window.getComputedStyle(n[i]);
+      if (st.display === 'none' || st.visibility === 'hidden') continue;
+      return true;
+    }
+    return false;
+  }
+
+  function reglerNotifs() {
+    var cachees = modaleOuverte();
+    NOTIFS.forEach(function (id) {
+      var e = document.getElementById(id);
+      /* ⚠️ `[hidden]` est une règle du NAVIGATEUR et `.cva` pose un
+         `display` : `.cva[hidden]` est déclaré à la main dans
+         cartography.css. Sans lui, ceci ne masquerait rien. */
+      if (e) e.hidden = cachees;
+    });
+  }
+
+  function surveillerModales() {
+    if (!NOTIFS.some(function (id) { return document.getElementById(id); })) {
+      return;                       // rien à masquer : rien à surveiller
+    }
+    reglerNotifs();
+    var vus = document.querySelectorAll('[aria-modal="true"]');
+    if (!vus.length) return;
+    var obs = new MutationObserver(reglerNotifs);
+    for (var i = 0; i < vus.length; i++) {
+      obs.observe(vus[i], { attributes: true,
+                            attributeFilter: ['style', 'class', 'hidden'] });
+    }
+  }
+
   function entite() {
     return bandeau ? bandeau.dataset.entite : null;
   }
@@ -228,7 +301,9 @@
   }
 
   function brancher() {
-    if (!bandeau) { brancherFile(); brancherTransmise(); return; }
+    if (!bandeau) {
+      brancherFile(); brancherTransmise(); surveillerModales(); return;
+    }
     var s = document.getElementById('cva-soumettre');
     var v = document.getElementById('cva-valider');
     var r = document.getElementById('cva-renvoyer');
@@ -286,6 +361,7 @@
     }
     brancherFile();
     brancherTransmise();
+    surveillerModales();
   }
 
   /* « Aller consulter » : on ACTIVE la carte qu'on vient de nous confier, et
