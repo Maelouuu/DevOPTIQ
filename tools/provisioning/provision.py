@@ -232,6 +232,7 @@ def apply_tasks_excel(entity, xlsx_path, mapping, report, seuil_auto=0.90):
         _parse_excel_bytes, _similarity, _get_or_create_tool, _get_or_create_role,
         _link_role_to_activity, _link_role_to_task,
     )
+    from Code.translations import STATUTS_TACHE
     from sqlalchemy import func
 
     groupes = _parse_excel_bytes(io.open(xlsx_path, 'rb').read())
@@ -299,7 +300,13 @@ def apply_tasks_excel(entity, xlsx_path, mapping, report, seuil_auto=0.90):
                     if o not in tache.tools:
                         tache.tools.append(o)
 
-            for champ, statut in (('doer', 'executant'), ('approver', 'approbateur')):
+            # ⚠️⚠️ Ce bloc écrivait `'executant'` et `'approbateur'` — le même
+            # dialecte que l'import, qu'aucune table ne reconnaissait pour le
+            # premier : le badge d'un réalisateur provisionné s'affichait brut
+            # et sans couleur chez le client. La valeur canonique vit dans
+            # `STATUTS_TACHE`, à côté de celle que l'écran pose.
+            for champ, famille in (('doer', 'doer'), ('approver', 'approver')):
+                statut = STATUTS_TACHE[famille]
                 qui = (entree.get(champ) or '').strip()
                 if qui:
                     _link_role_to_task(_get_or_create_role(qui, entity.id, stats),

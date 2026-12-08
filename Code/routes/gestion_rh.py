@@ -1,4 +1,5 @@
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify, session
+from flask import (Blueprint, current_app, jsonify, redirect, render_template,
+                   request, session, url_for)
 from Code.extensions import db
 from Code.models.models import User, Role, UserRole, Entity, EntrepriseSettings
 from Code.role_i18n import on_role_name_saved
@@ -241,9 +242,23 @@ def create_or_update_role():
 
 @gestion_rh_bp.route('/delete_role/<int:role_id>', methods=['POST'])
 def delete_role(role_id):
+    """⚠⚠ LA MÊME PORTE que `/roles/<id>`, et la même cascade.
+
+    Deux routes supprimaient un rôle, et elles ne faisaient pas la même
+    chose : celle-là n'exigeait AUCUN droit et ne nettoyait RIEN. Or
+    supprimer un rôle est réservé à l'administrateur depuis le 03/11 — un
+    rôle est commun à l'entreprise, et le supprimer emporte ses titulaires et
+    ses liens dans TOUTES les cartos. La décision existait ; elle n'était
+    appliquée qu'à une des deux portes. Deux portes pour un même geste
+    finissent toujours par donner deux comportements.
+    """
+    from Code.permissions import is_admin
+    if not is_admin():
+        return jsonify(success=False, error="admin_only"), 403
     role = Role.query.get(role_id)
     if role:
-        db.session.delete(role)
+        from Code.suppression import supprimer_role
+        supprimer_role(role)
         db.session.commit()
         return jsonify(success=True)
     return jsonify(success=False), 404
@@ -569,9 +584,24 @@ def api_tableau():
             titulaires.setdefault(ur.role_id, []).append(ur.user_id)
 
     from Code.role_i18n import nom_affiche
+    # ⚠️ Le POIDS part avec les rôles : on l'affiche là où on coche le rôle,
+    # donc il doit arriver avec la même lecture. `poids_des_roles` est à coût
+    # FIXE (trois requêtes) — c'est ce qui autorise à le servir ici, sur une
+    # page qui se recharge à chaque visite.
+    # ⚠️ Le poids GÉNÉRIQUE, et lui seul : « ce que ce rôle demande », sans
+    # mois ni carto. Un rôle qui n'en a pas rend NUL, jamais zéro — et
+    # l'écran dit « non pesé », ce qui ne se corrige pas comme un zéro.
+    try:
+        from Code.charge_travail import poids_des_roles
+        poids_role = poids_des_roles()
+    except Exception:
+        current_app.logger.exception("[RH] poids des roles illisible")
+        poids_role = {}
+
     roles_json = [{
         'id': r.id,
         'name': nom_affiche(r),
+        'poids': poids_role.get(r.id),
         # Le développeur de compétences n'est pas une bande de la carto : il ne
         # se supprime pas, et l'interface doit le dire au lieu de proposer une
         # corbeille qui ne marchera pas.

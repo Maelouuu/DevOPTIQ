@@ -9,6 +9,53 @@
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
 
 <div class="card-nav-container">
+
+  <!-- Qui je suis, et dans quelle carto je travaille.
+       ⚠️⚠️ Posée HORS de la barre, dans le coin à sa gauche : ce n'est pas un
+       contenu de la nav. La nav dit où l'on PEUT aller ; celle-ci dit qui on
+       est et sur quelle carto — un objet à part, et elle le montre en ne
+       reprenant pas le verre gris de la barre.
+       ⚠️ Le conteneur réserve sa place par son `padding-left` (`--moi-w`) :
+       posée en absolu sans cette réserve, la barre est centrée sur toute la
+       largeur et se pose sur elle — mesuré, +16 px à 1280 px réels, et de la
+       marge seulement au-delà de ~1380.
+       ⚠️ Elle est absente de l'ÉDITEUR et du viewer sans rien faire : ni l'un
+       ni l'autre n'inclut cette barre. -->
+  {% if compte %}
+  {#- ⚠️ Les deux formes sont RÉSOLUES ici, pas assemblées : une clé
+      construite échappe au contrôle de couverture, et le singulier ne couvre
+      pas les mêmes nombres d'une langue à l'autre. -#}
+  {% set n_r_1 = t('nav.me_role_1') %}
+  {% set n_r_n = t('nav.me_role_n') | replace('{n}', compte.n_roles) %}
+  <div class="nav-moi nav-moi-hors" id="nav-moi">
+    {#- ⚠️ Plus d'attribut `title` : l'info-bulle du système sortirait
+        PAR-DESSUS la nôtre, une seconde plus tard et sans sa mise en forme.
+        `aria-label` porte la même phrase pour les lecteurs d'écran. -#}
+    <span class="nav-moi-id" tabindex="0" role="button"
+          aria-label="{{ compte.nom }} · {{ compte.palier_nom }} · {{ n_r_1 if compte.n_roles == 1 else n_r_n }}">
+      <span class="nav-moi-av" aria-hidden="true">{{ compte.initiales }}</span>
+      <span class="nav-moi-nom">{{ compte.nom }}</span>
+      {#- La bulle. ⚠️ `position: absolute` DANS `.nav-moi` : la cellule vit
+          hors de `.card-nav`, seule boîte en `overflow: hidden` de cette
+          barre — rien ne la coupe, et il n'y a donc aucune coordonnée à
+          calculer en JS. -#}
+      <span class="nav-moi-bulle" aria-hidden="true">
+        <span class="nav-moi-b-nom">{{ compte.nom }}</span>
+        <span class="nav-moi-b-l"><i class="fa-solid fa-shield-halved"></i>{{ compte.palier_nom }}</span>
+        <span class="nav-moi-b-l"><i class="fa-solid fa-user-tag"></i>{{ n_r_1 if compte.n_roles == 1 else n_r_n }}</span>
+      </span>
+    </span>
+    <button type="button" class="nav-moi-carto" id="nav-moi-carto"
+            aria-expanded="false" aria-haspopup="dialog"
+            title="{{ t('nav.me_change') }}">
+      <i class="fa-solid fa-diagram-project" aria-hidden="true"></i>
+      <span class="nav-moi-carto-n">{{ compte.entite.nom if compte.entite
+                                      else t('nav.me_no_carto') }}</span>
+      <i class="fa-solid fa-chevron-down nav-moi-ch" aria-hidden="true"></i>
+    </button>
+  </div>
+  {% endif %}
+
   <nav id="card-nav" class="card-nav" aria-label="{{ t('nav.main') }}">
 
     <!-- Logo cercle translucide -->
@@ -135,6 +182,23 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/cardnav.js') }}"></script>
+{# ⚠️ `| tojson`, jamais `"{{ t(...) }}"` : le navigateur ne décode pas les
+   entités HTML dans un `<script>`, et « c&#39;est » s'afficherait tel quel.
+   ⚠️ L'accesseur rend la CLÉ quand elle manque — jamais un repli français,
+   qui ne se verrait pas. #}
+<script>
+  window.NAVID_I18N = {
+    titre:   {{ t('nav.me_change')   | tojson }},
+    lecture: {{ t('nav.me_lecture')  | tojson }},
+    vide:    {{ t('nav.me_vide')     | tojson }},
+    seule:   {{ t('nav.me_seule')    | tojson }},
+    err:     {{ t('nav.me_err')      | tojson }},
+    active:  {{ t('nav.me_active')   | tojson }},
+    act_1:   {{ t('nav.me_act_1')    | tojson }},
+    act_n:   {{ t('nav.me_act_n')    | tojson }},
+  };
+</script>
+<script src="{{ url_for('static', filename='js/nav_identite.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pulse.js') }}" defer></script>
 
 {# ⚠️ Les libellés des alertes CRUD vivent ICI, pas dans display_list.html.

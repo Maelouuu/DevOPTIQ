@@ -503,25 +503,6 @@ async function importCartoPackage(file) {
   }
 }
 
-async function createEntity() {
-  const input = $("#wizard-new-entity-name");
-  const name = input?.value.trim();
-  if (!name) { alert(ML('err_name')); return; }
-
-  try {
-    const res = await fetch("/activities/api/entities", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name })
-    });
-    const data = await res.json();
-    if (data.error) { alert(data.error); return; }
-    if (data.redirect_url) { window.location.href = data.redirect_url; return; }
-    input.value = "";
-    await loadEntitiesList();
-    setTimeout(() => selectEntity(data.entity.id), 50);
-  } catch (e) { alert(ML('err_network')); }
-}
 
 /* ══════════════════════════════════════════════════
    PARTAGE D'UNE ENTITÉ
@@ -556,13 +537,6 @@ function majCompteListe(montres, total) {
 const nbActivites = (n) => `${n} ${ML(n === 1 ? 'activity' : 'activities')}`;
 
 function wireEntityShare() {
-  // « Accès à la carto » mène à la page Partage : tout le processus (rôles,
-  // titulaires, propositions) y vit. Régler la même chose à deux endroits
-  // finit toujours par donner deux réponses différentes.
-  $("#wizard-share-btn")?.addEventListener("click", () => {
-    const e = wizardState.selectedEntity;
-    window.location.href = e ? `/share/?entity_id=${e.id}` : "/share/";
-  });
   // Déposer une COPIE est autre chose : le destinataire repart avec SA carto,
   // qui ne reçoit plus rien. Ça reste une action sur l'entité, donc ici.
   $("#wizard-copy-btn")?.addEventListener("click", openShareModal);
@@ -750,6 +724,17 @@ async function createEntity() {
     if (data.error) { alert(data.error); return; }
     if (data.redirect_url) { window.location.href = data.redirect_url; return; }
     input.value = "";
+    // ⚠️⚠️ PLUS d'éditeur ici. Demandé le 2026-12-06 : « il ne doit pas
+    // aller dans l'outil automatiquement ; à la place on doit afficher une
+    // pop-up qui demande à qui on souhaite partager la carto créée ». Jeté
+    // dans l'éditeur, le coordinateur en déduisait que la carte était à lui
+    // de dessiner, alors que c'est au champion de la faire.
+    // ⚠️ Le serveur dit `confier: false` à qui ne peut pas confier : celui-là
+    // reçoit un `redirect_url` et part dans l'éditeur, comme avant.
+    if (data.confier && window.cartoConfier) {
+      window.cartoConfier.ouvrir(data.entity.id, data.entity.name);
+      return;
+    }
     await loadEntitiesList();
     setTimeout(() => selectEntity(data.entity.id), 50);
   } catch (e) { alert(ML('err_network')); }

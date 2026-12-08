@@ -1,6 +1,14 @@
 {% include "header_buttons.html" %}
 {% include "import_hub_modal.html" %}
-{% if peut_regler_acces %}{% include "carto_acces_modal.html" %}{% endif %}
+{% if peut_regler_acces %}{% include "carto_acces_modal.html" %}
+{% include "carto_confier_modal.html" %}{% endif %}
+{# « Une carte vous a été confiée » : le mot du coordinateur, à la première
+   ouverture seulement.
+   ⚠️ Incluse sans condition : le partial porte sa propre garde sur
+   `consigne_carte`, donc il ne rend pas une balise quand il n'y a rien à
+   lire. Une condition ici la DOUBLERAIT, et les deux finiraient par ne plus
+   dire la même chose. #}
+{% include "carto_consigne_popup.html" %}
 {% if examen %}{% include "carto_examen_modal.html" %}{% endif %}
 <link rel="stylesheet" href="{{ url_for('static', filename='cartography.css') }}">
 
@@ -208,10 +216,11 @@
                 <i class="fa-solid fa-pen"></i>
                 <span>{{ t('map.entity_btn_rename') }}</span>
               </button>
-              <button id="wizard-share-btn" class="em-action-btn em-action-share">
-                <i class="fa-solid fa-share-nodes"></i>
-                <span>{{ t('map.entity_btn_share') }}</span>
-              </button>
+              {#- ⚠️⚠️ « Accès à la carto » menait à la page Partage, qui n'existe
+                  plus : tout le réglage de l'accès — par personne, par statut, par
+                  rôle — vit dans la fenêtre « Accès » de la barre du haut, qui le
+                  montre pour TOUTES les cartos à la fois. Deux écrans pour un même
+                  réglage finissent par donner deux réponses. -#}
               <button id="wizard-copy-btn" class="em-action-btn em-action-copy"
                       title="{{ t('access.copy_hint') }}">
                 <i class="fa-solid fa-copy"></i>
@@ -312,6 +321,31 @@
       </span>
       {% endif %}
     </div>
+
+    {# ⚠⚠ Le bouton MARRON : la section de suivi, une fois réduite. Demandé
+       le 2026-12-06 — « même forme que le bouton expand the settings mais
+       marron pas vert, qui vient se placer entre le bouton vert et la
+       section à sa gauche ».
+       ⚠ Il vit ICI, hors de `cs-actions`, donc hors du pliable des réglages :
+       dedans, replier les réglages l'emporterait avec eux.
+       ⚠ Il est rendu MASQUÉ et non absent : le JS l'allume, et un bouton
+       créé à la volée n'aurait ni ses libellés traduits ni sa place. #}
+    {% if etat_carte %}
+    <button type="button" class="cva-rond" id="cva-rond" hidden
+            data-neuf="{{ '1' if etat_carte.nouveau else '0' }}"
+            title="{{ t('carte.b_deplier') }}"
+            aria-label="{{ t('carte.b_deplier') }}"
+            aria-expanded="true" aria-controls="cva-bandeau">
+      <i class="fa-solid fa-chevron-down"></i>
+      {# ⚠⚠ LA PASTILLE. La section est repliée par défaut une fois la carte
+         soumise : une décision qui attend le coordinateur — ou la validation
+         qu'on annonce au champion — ne se verrait donc nulle part.
+         ⚠ `aria-hidden` : un point n'a rien à dire tout seul. C'est le JS qui
+         remplace le libellé du BOUTON, sinon la nouveauté n'existerait que
+         pour l'œil. #}
+      <span class="cva-pastille" id="cva-pastille" hidden aria-hidden="true"></span>
+    </button>
+    {% endif %}
 
     <div class="cs-actions" id="cs-actions">
       <!-- ⚠️ Le conteneur INTERNE n'est pas décoratif : le repli s'anime
@@ -423,6 +457,251 @@
         <span class="cex-bandeau-cta">{{ t('examen.ouvrir') }} <i class="fa-solid fa-arrow-right"></i></span>
       </button>
       {% endif %}
+      {# ═════════════════════════════════════════════════════════════════
+         LA CARTE : où elle en est, et ce qu'on en fait.
+         ⚠️ Rendu par le SERVEUR, comme le bandeau des propositions
+         juste au-dessus : un bandeau qui apparaît une image plus tard se
+         lit comme un défaut.
+         ⚠️ AMBRE : la couleur de la gouvernance dans cette application
+         (propositions, socle). Prendre l'accent de la page rangerait ce
+         bandeau parmi ses contenus, alors qu'il parle de ce qui ARRIVE à
+         la carte.
+         ⚠️ Rien à voir avec le socle (page Activités) : celui-ci porte sur
+         le DIAGRAMME, et il s'éteint dès que la carte est validée. #}
+      {% if etat_carte %}
+      <div class="cva" id="cva-bandeau" data-etat="{{ etat_carte.etat }}"
+           data-entite="{{ etat_carte.entity_id }}">
+        {# ⚠️⚠️ QUATRE visages, et c'est le SERVEUR qui tranche lequel
+           (`carto_validation.etat`). Il en manquait un — « je possède cette
+           carte et j'attends que quelqu'un la dessine » — et faute de lui le
+           propriétaire d'une entité neuve lisait « Valider » éteint plus « il
+           faut une carte » : autrement dit « dessine-la toi-même », l'inverse
+           de ce que le produit dit.
+           ⚠️ Un switch ici, un verdict là-bas : deux jeux de conditions
+           finiraient par ne plus dire la même chose du même état. #}
+        {% set vis = etat_carte.visage %}
+        {% set qui = etat_carte.confiee_a | map(attribute='nom') | join(', ') %}
+        <div class="cva-h">
+          <span class="cva-ic">
+            <i class="fa-solid {% if vis == 'confier' %}fa-user-plus{% elif vis == 'dessine' %}fa-pen-ruler{% elif vis == 'valide' %}fa-circle-check{% else %}fa-hourglass-half{% endif %}"></i>
+          </span>
+          <span class="cva-t">
+            {% if vis == 'valide' %}
+            {# ⚠⚠ Le visage qui MANQUAIT : une carte validée n'a plus de
+               bandeau du tout, et le champion qui l'a dessinée ne l'apprenait
+               NULLE PART — la section étant repliée depuis la soumission. Il
+               ne vit qu'un pas de plus, jusqu'à « Compris ». #}
+            <strong>{{ t('carte.b_val_t') }}</strong>
+            {% if etat_carte.par %}
+            <span>{{ t('carte.b_val_d') | replace('{qui}', etat_carte.par) }}</span>
+            {% endif %}
+            {% elif vis == 'confier' %}
+            <strong>{{ t('carte.b_confier_t') }}</strong>
+            <span>{{ t('carte.b_confier_d') }}</span>
+            {% elif vis == 'attente' %}
+            <strong>{{ t('carte.b_attente_t') }}</strong>
+            <span>{{ t('carte.b_attente_d') | replace('{qui}', qui) }}</span>
+            {% elif vis == 'dessine' %}
+            {# ⚠ Pas de sous-titre : « Rien n'est officiel. Quand elle est
+               prête, envoyez-la à votre coordinateur » redisait ce que le
+               titre et le bouton disent déjà. Retirée sur demande. #}
+            <strong>{{ t('carte.b_creation_t') }}</strong>
+            {% else %}
+            <strong>{{ t('carte.b_soumis_t') }}</strong>
+            <span>{{ t('carte.b_soumis_d') }}</span>
+            {% endif %}
+          </span>
+          <span class="cva-a">
+            {% if vis == 'valide' %}
+            {# ⚠ C'est la SEULE façon d'éteindre ce bandeau : le marquer à
+               l'ouverture de la page le ferait disparaître avant qu'on l'ait
+               lu, puisque la section est repliée. #}
+            <button type="button" class="cva-b cva-b--plein" id="cva-compris">
+              <span class="cva-b-ic"><i class="fa-solid fa-check"></i></span>
+              <span>{{ t('carte.b_compris') }}</span>
+            </button>
+            {% elif vis in ('confier', 'attente') %}
+            {# La carte n'a pas de dessinateur, ou elle en a un et j'attends.
+               Dans les deux cas le geste est le MÊME écran : à qui, et le mot. #}
+            <button type="button" class="cva-b cva-b--plein" id="cva-confier">
+              <span class="cva-b-ic"><i class="fa-solid fa-user-plus"></i></span>
+              <span>{{ t('carte.b_confier') if vis == 'confier' else t('carte.b_changer') }}</span>
+            </button>
+            {# ⚠️ « Valider » ne paraît QUE si la carte existe : un bouton éteint
+               qui dit « il faut une carte » à celui qui ne la dessine pas est
+               exactement ce qu'on vient de corriger. #}
+            {% if etat_carte.je_valide and etat_carte.palier and etat_carte.palier.complet %}
+            <button type="button" class="cva-b" id="cva-valider">
+              <span class="cva-b-ic"><i class="fa-solid fa-check"></i></span>
+              <span>{{ t('carte.b_valider') }}</span>
+            </button>
+            {% endif %}
+            {% elif vis == 'dessine' and etat_carte.je_valide %}
+            {# ⚠️ Celui qui VALIDE ne se soumet pas sa propre carte : il n'a
+               personne à qui l'envoyer. `valider()` accepte d'ailleurs
+               depuis 'creation', exactement pour ce cas. #}
+            <button type="button" class="cva-b cva-b--plein" id="cva-valider"
+                    {{ 'disabled' if not (etat_carte.palier and etat_carte.palier.complet) }}>
+              <span class="cva-b-ic"><i class="fa-solid fa-check"></i></span>
+              <span>{{ t('carte.b_valider') }}</span>
+            </button>
+            {% elif vis == 'dessine' %}
+            {# ⚠ VERT, et lui seul dans ce bandeau : c'est le geste qu'on vient
+               faire, et l'ambre de la gouvernance ne le distinguait de rien. #}
+            <button type="button" class="cva-b cva-b--vert" id="cva-soumettre"
+                    {{ 'disabled' if not (etat_carte.palier and etat_carte.palier.complet) }}>
+              <span class="cva-b-ic"><i class="fa-solid fa-paper-plane"></i></span>
+              <span>{{ t('carte.b_soumettre') }}</span>
+            </button>
+            {% elif vis == 'examen' and etat_carte.je_valide %}
+            <button type="button" class="cva-b" id="cva-renvoyer">
+              <span class="cva-b-ic"><i class="fa-solid fa-rotate-left"></i></span>
+              <span>{{ t('carte.b_renvoyer') }}</span>
+            </button>
+            <button type="button" class="cva-b cva-b--plein" id="cva-valider">
+              <span class="cva-b-ic"><i class="fa-solid fa-check"></i></span>
+              <span>{{ t('carte.b_valider') }}</span>
+            </button>
+            {% endif %}
+          </span>
+        </div>
+
+        {# ⚠⚠ CE QUE LA CARTE PORTE, en quatre chiffres — « la section est
+           fonctionnelle mais elle fait quand même très vide ». C'est la seule
+           question qu'on se pose devant elle : qu'est-ce que je dessine,
+           qu'est-ce que je soumets, qu'est-ce que je valide.
+           ⚠ `activites` est le MÊME compte que le tiroir, à vingt centimètres
+           d'ici : il vient d'une source unique (`statistiques`), jamais d'un
+           second calcul — deux chiffres pour « les activités » sur le même
+           écran se liraient comme un défaut.
+           ⚠ `bandes` vaut None quand le diagramme est illisible, et la tuile
+           n'est alors PAS rendue : NULL n'est pas zéro.
+           ⚠ Les libellés sont RÉSOLUS dans la liste, pas assemblés dans la
+           boucle : une clé construite échappe au contrôle de couverture. #}
+        {% if etat_carte.stats %}
+        {% set st = etat_carte.stats %}
+        {% set tuiles = [
+             (st.activites,  t('carte.st_activite'),  t('carte.st_activites'),  'fa-diagram-project'),
+             (st.bandes,     t('carte.st_bande'),     t('carte.st_bandes'),     'fa-layer-group'),
+             (st.connexions, t('carte.st_connexion'), t('carte.st_connexions'), 'fa-arrow-right-arrow-left'),
+             (st.taches,     t('carte.st_tache'),     t('carte.st_taches'),     'fa-list-check')
+           ] %}
+        <div class="cva-stats">
+          {% for n, un, plus, ic in tuiles %}{% if n is not none %}
+          <span class="cva-st">
+            <i class="fa-solid {{ ic }}"></i>
+            <b>{{ n }}</b>
+            <span>{{ un if n == 1 else plus }}</span>
+          </span>
+          {% endif %}{% endfor %}
+        </div>
+        {% endif %}
+
+        {# ⚠️ « Il manque une carte » ne s'adresse qu'à CELUI QUI LA DESSINE.
+           Dit au coordinateur qui attend, c'est une consigne de travail qui
+           n'est pas la sienne. #}
+        {% if vis == 'dessine' and etat_carte.palier and not etat_carte.palier.complet %}
+        <p class="cva-manque">
+          <i class="fa-solid fa-circle-info"></i> {{ t('carte.b_manque_d') }}
+        </p>
+        {% endif %}
+
+        {# Les instructions du coordinateur restent LISIBLES une fois la
+           fenêtre fermée : sinon son mot est perdu au premier « Compris ». #}
+        {% if etat_carte.consigne %}
+        <p class="cva-consigne">
+          <b>{{ t('carte.b_consigne_t') | replace('{qui}', etat_carte.consigne.par) }}</b>
+          <q>{{ etat_carte.consigne.texte }}</q>
+        </p>
+        {% endif %}
+
+        {# Le mot du coordinateur : c'est ce qui rend un refus utile. #}
+        {% if etat_carte.etat == 'creation' and etat_carte.retour %}
+        <p class="cva-retour">
+          <b>{{ t('carte.b_retour_t') }}</b> <q>{{ etat_carte.retour }}</q>
+        </p>
+        {% endif %}
+
+        {# Le mot du validateur : `valider()` le range dans le même champ que
+           le refus — c'est le même geste, trancher. #}
+        {% if vis == 'valide' and etat_carte.retour %}
+        <p class="cva-mot"><b>{{ t('carte.b_val_mot') }}</b> <q>{{ etat_carte.retour }}</q></p>
+        {% endif %}
+
+        {% if etat_carte.etat == 'soumis' and etat_carte.message %}
+        <p class="cva-mot"><b>{{ etat_carte.par }}</b> <q>{{ etat_carte.message }}</q></p>
+        {% endif %}
+
+        {# Le champ du mot, déplié par le JS au moment où il sert.
+           ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cva-saisie` pose un
+           `display`, son `[hidden]` est déclaré à la main dans la feuille. #}
+        {# ⚠ La flèche de repli, EN BAS : c'est après avoir lu qu'on veut
+           ranger. En haut elle inviterait à fermer avant d'avoir regardé. #}
+        <button type="button" class="cva-replier" id="cva-replier"
+                title="{{ t('carte.b_replier') }}"
+                aria-label="{{ t('carte.b_replier') }}">
+          <i class="fa-solid fa-chevron-up"></i>
+        </button>
+
+        <div class="cva-saisie" id="cva-saisie" hidden>
+          <label for="cva-mot" id="cva-mot-l"></label>
+          <textarea id="cva-mot" rows="2"></textarea>
+          <div class="cva-saisie-a">
+            <button type="button" class="cva-b" id="cva-annuler">{{ t('carte.b_annuler') }}</button>
+            <button type="button" class="cva-b cva-b--plein" id="cva-ok"></button>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# ⚠⚠ « Une carte vous a été TRANSMISE ». Sans lui, « il n'y a aucun
+         moyen d'en être informé à part si on active l'entité » : la fenêtre de
+         la consigne ne s'ouvre que sur la carto ACTIVE, et la fenêtre de
+         bienvenue ne paraît qu'une fois.
+         ⚠ La carto active en est écartée côté serveur : là, c'est la fenêtre
+         qui parle. #}
+      {% if cartes_confiees %}
+      <div class="cva cva--transmise" id="cva-transmise">
+        <div class="cva-h">
+          <span class="cva-ic"><i class="fa-solid fa-hand-holding-hand"></i></span>
+          <span class="cva-t">
+            <strong>{% if cartes_confiees|length == 1 %}{{ t('carte.tr_1') }}{% else %}{{ t('carte.tr_n') | replace('{n}', cartes_confiees|length) }}{% endif %}</strong>
+            <span>{{ cartes_confiees | map(attribute='nom') | join(' · ') }}{% if cartes_confiees[0].par %} — {{ t('carte.tr_par') | replace('{qui}', cartes_confiees[0].par) }}{% endif %}</span>
+          </span>
+          <span class="cva-a">
+            <button type="button" class="cva-b cva-b--plein" id="cva-transmise-ouvrir"
+                    data-entite="{{ cartes_confiees[0].id }}">
+              <span>{{ t('carte.tr_b') }}</span>
+              <span class="cva-b-ic"><i class="fa-solid fa-arrow-right"></i></span>
+            </button>
+          </span>
+        </div>
+      </div>
+      {% endif %}
+
+      {# Les cartes d'AUTRES cartos qui attendent une décision de ce compte.
+         ⚠️ Toutes cartos confondues, comme la file des propositions : une
+         carte soumise n'était vue qu'en activant sa carto — donc souvent
+         jamais. #}
+      {% if cartes_a_valider %}
+      <div class="cva cva--file" id="cva-file">
+        <div class="cva-h">
+          <span class="cva-ic"><i class="fa-solid fa-inbox"></i></span>
+          <span class="cva-t">
+            <strong>{% if cartes_a_valider|length == 1 %}{{ t('carte.b_attente_1') }}{% else %}{{ t('carte.b_attente_n') | replace('{n}', cartes_a_valider|length) }}{% endif %}</strong>
+            <span>{{ cartes_a_valider | map(attribute='nom') | join(' · ') }}</span>
+          </span>
+          <span class="cva-a">
+            <button type="button" class="cva-b" id="cva-file-ouvrir"
+                    data-entite="{{ cartes_a_valider[0].id }}">
+              <span>{{ t('carte.b_ouvrir') }}</span>
+              <span class="cva-b-ic"><i class="fa-solid fa-arrow-right"></i></span>
+            </button>
+          </span>
+        </div>
+      </div>
+      {% endif %}
+
       {% if has_optiqcarto %}
       <!-- Viewer OptiqCarto actif -->
       <div class="carto-viewer-card">
@@ -443,17 +722,32 @@
       </div>
       {% elif active_entity %}
       <!-- Pas encore de carto pour cette entité -->
+      {# ⚠️⚠️ Deux écrans, deux messages contraires. Vu sur capture : le
+         bandeau disait « Vous attendez la carte — confiée à Lou Vasseur » et
+         dix centimètres plus bas ce panneau invitait le MÊME compte à la
+         créer lui-même. C'est le défaut qu'on vient de corriger, par un autre
+         chemin — et il n'apparaissait pas avant, puisque le coordinateur
+         partait dans l'éditeur sans jamais voir cet écran. #}
+      {% set j_attends = etat_carte and etat_carte.visage == 'attente' %}
       <div class="carto-no-carto-wrap">
         <div class="carto-no-carto-card">
-          <div class="carto-no-carto-icon"><i class="fa-solid fa-diagram-project"></i></div>
-          <h3 class="carto-no-carto-title">{{ t('map.no_carto_title') }}</h3>
+          <div class="carto-no-carto-icon"><i class="fa-solid {{ 'fa-hourglass-half' if j_attends else 'fa-diagram-project' }}"></i></div>
+          <h3 class="carto-no-carto-title">{{ t('carte.b_attente_t') if j_attends else t('map.no_carto_title') }}</h3>
           <p class="carto-no-carto-sub">{{ t('map.active_entity_label') }} <strong>{{ active_entity.name }}</strong></p>
-          <p class="carto-no-carto-hint">{{ t('map.no_carto_hint') }}</p>
+          <p class="carto-no-carto-hint">
+            {%- if j_attends -%}
+            {{ t('carte.b_attente_d') | replace('{qui}', etat_carte.confiee_a | map(attribute='nom') | join(', ')) }}
+            {%- else -%}
+            {{ t('map.no_carto_hint') }}
+            {%- endif -%}
+          </p>
+          {% if not j_attends %}
           <div class="carto-no-carto-actions">
             <a href="/cartography/editor" class="btn-carto-primary">
               <i class="fa-solid fa-plus"></i> {{ t('map.no_carto_btn') }}
             </a>
           </div>
+          {% endif %}
         </div>
       </div>
       {% else %}
@@ -685,5 +979,23 @@
 })();
 </script>
 
+{# ⚠️ `| tojson`, jamais `"{{ t(...) }}"` : le navigateur ne décode pas les
+   entités HTML dans un `<script>`. L'accesseur rend la CLÉ quand elle
+   manque — jamais un repli français, qui ne se verrait pas. #}
+<script>
+  window.CARTE_I18N = {
+    mot_soumettre: {{ t('carte.b_mot_soumettre') | tojson }},
+    mot_renvoyer:  {{ t('carte.b_mot_renvoyer')  | tojson }},
+    mot_valider:   {{ t('carte.b_mot_valider')   | tojson }},
+    soumettre:     {{ t('carte.b_soumettre')     | tojson }},
+    valider:       {{ t('carte.b_valider')       | tojson }},
+    renvoyer:      {{ t('carte.b_renvoyer')      | tojson }},
+    envoyer:       {{ t('carte.b_envoyer')       | tojson }},
+    err:           {{ t('carte.b_err')           | tojson }},
+    deplier:       {{ t('carte.b_deplier')       | tojson }},
+    neuf:          {{ t('carte.b_neuf')          | tojson }},
+  };
+</script>
+<script src="{{ url_for('static', filename='js/carto_validation.js') }}"></script>
 <!-- shape-click géré dans activities_map.js (initCrossCartoMode) pour respecter le mode connexion -->
 

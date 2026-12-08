@@ -715,6 +715,7 @@
               <i class="fa-solid fa-user"></i> ${r.titulaires.length}
               <em>${esc(L(unSeul(r.titulaires.length) ? 'holder_1' : 'holders'))}</em>
             </span>
+            ${pastillePoids(r)}
           </button>
           <div class="grh-role-side">
             ${commune ? `
@@ -732,8 +733,9 @@
             ${r.permanent
               ? `<span class="grh-chip grh-chip--dev" title="${esc(L('permanent_hint'))}">
                    ${esc(L('permanent'))}</span>`
-              : `<button type="button" class="grh-icon danger" data-suppr="${r.id}"
-                         title="${esc(L('del'))}"><i class="fa-solid fa-trash"></i></button>`}
+              : (!(D.droits || {}).admin ? ''
+                 : `<button type="button" class="grh-icon danger" data-suppr="${r.id}"
+                         title="${esc(L('del'))}"><i class="fa-solid fa-trash"></i></button>`)}
           </div>
         </article>`).join('')}</div>`;
     }
@@ -813,6 +815,10 @@
   }
 
   async function supprimerRole(roleId) {
+    // ⚠ Le masquage du bouton n'est pas une sécurité — la route refuse de
+    //   son côté — mais un bouton qui échoue toujours est pire que pas de
+    //   bouton du tout. Supprimer un rôle est réservé à l'administrateur.
+    if (!(D.droits || {}).admin) return;
     const r = roleParId(roleId);
     if (!r || r.permanent) return;
     if (!window.confirm(L('confirm_delete').replace('%s', r.name))) return;
@@ -950,6 +956,33 @@
         ouvrirMenuDev(b); }));
   }
 
+  /* Le POIDS d'un rôle, là où on le coche.
+     ⚠️ « Non pesé » n'est pas « zéro » : un rôle sans analyse de temps ne
+     demande pas rien — on ne sait pas ce qu'il demande, et cela se corrige
+     en le pesant (page Temps), pas en lui ajoutant des gens.
+     ⚠️ La chaleur vient de `RHCharge.niveau`, l'échelle du damier : un
+     second barème dirait deux choses de la même part de temps plein. */
+  function pastillePoids(r) {
+    const w = r.poids;
+    if (!w) {
+      return `<span class="grh-poids est-muet"
+                title="${esc(L('poids_non_d'))}">${esc(L('poids_non'))}</span>`;
+    }
+    const niv = (w.part != null && window.RHCharge && window.RHCharge.niveau)
+      ? window.RHCharge.niveau(w.part) : null;
+    // ⚠️ Le nombre ne se lit pas NU : « 262 » ne dit ni de quoi ni par an.
+    // L'unité et la phrase de la part vivent dans le catalogue — « h/an » se
+    // dit « h/yr » en anglais, et l'espace avant le « % » est une convention
+    // française que `pourcent()` pose déjà côté serveur.
+    const dit = L('poids_d').replace('{h}', w.heures || '')
+                            .replace('{p}', w.part_txt || '—');
+    const hh = L('poids_h').replace('{h}', w.heures == null ? '—' : w.heures);
+    const pp = w.part_txt ? L('poids_part').replace('{p}', w.part_txt) : '';
+    return `<span class="grh-poids${niv == null ? '' : ' n' + niv}"
+              title="${esc(dit)}"><b>${esc(hh)}</b>${
+      pp ? `<span>${esc(pp)}</span>` : ''}</span>`;
+  }
+
   // Une ligne de la fiche : tient-il ce rôle, et qui l'y suit.
   // ⚠️ Le sélecteur n'apparaît que sur un rôle RÉELLEMENT tenu : le lien
   // `user_roles` qui porterait le développeur n'existe pas avant, et la route
@@ -967,6 +1000,7 @@
             ${r.ouvre_carto && D.entite && D.entite.is_shared
               ? `<span>${esc(L('opens_map'))}</span>` : ''}
           </span>
+          ${pastillePoids(r)}
           <input type="checkbox" class="grh-pick" data-paire="${p.id}:${r.id}"
                  ${tenu ? 'checked' : ''}>
         </label>

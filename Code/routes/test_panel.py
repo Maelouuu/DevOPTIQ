@@ -1148,10 +1148,21 @@ def admin_clone_entity():
         target = Entity.query.get_or_404(target_id)
 
         # Clean any partial data already in target (from previous failed attempts)
+        # ⚠⚠ Par la cascade déduite du SCHÉMA (`Code/suppression.py`) : un
+        # `db.session.delete` nu ne joue que les relations ORM déclarées, et
+        # laissait ici SIX orphelines (notes d'évaluation, paliers,
+        # diagnostics…). Le panel tourne sur l'instance, donc sur PostgreSQL,
+        # où chacune est un refus. Trouvé par le cliquet, pas par le
+        # signalement : personne n'avait rapporté ce symptome-là.
+        from Code.suppression import nettoyer_references, supprimer_role
+        _acts = db.select(Activities.id).where(Activities.entity_id == target_id)
+        _data = db.select(Data.id).where(Data.entity_id == target_id)
+        nettoyer_references("activities", _acts)
+        nettoyer_references("data", _data)
         for act in Activities.query.filter_by(entity_id=target_id).all():
             db.session.delete(act)
         for r in Role.query.filter_by(entity_id=target_id).all():
-            db.session.delete(r)
+            supprimer_role(r)
         for t in Tool.query.filter_by(entity_id=target_id).all():
             db.session.delete(t)
         for lk in Link.query.filter_by(entity_id=target_id).all():

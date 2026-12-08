@@ -12,6 +12,11 @@
     titre:        {{ t('map.acces_titre') | tojson }},
     qui:          {{ t('map.acces_qui') | tojson }},
     sec_roles:    {{ t('map.acces_sec_roles') | tojson }},
+    sec_personnes: {{ t('map.acces_sec_personnes') | tojson }},
+    tout_personne: {{ t('map.acces_tout_personne') | tojson }},
+    n_personnes:  {{ t('map.acces_n_personnes') | tojson }},
+    pers_regle:   {{ t('map.acces_pers_regle') | tojson }},
+    sous:         {{ t('map.acces_sous') | tojson }},
     sec_statuts:  {{ t('map.acces_sec_statuts') | tojson }},
     tout_statut:  {{ t('map.acces_tout_statut') | tojson }},
     verrou:       {{ t('map.acces_verrou') | tojson }},
@@ -49,6 +54,7 @@
       <span class="cacc-ic"><i class="fa-solid fa-user-lock"></i></span>
       <div>
         <h3 id="cacc-titre">{{ t('map.acces_titre') }}</h3>
+        <p class="cacc-sous">{{ t('map.acces_sous') }}</p>
       </div>
       <button type="button" class="cacc-x" data-cacc="fermer" aria-label="{{ t('btn.close') }}">
         <i class="fa-solid fa-xmark"></i>

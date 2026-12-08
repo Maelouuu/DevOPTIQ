@@ -267,17 +267,45 @@ class TestLeStatutSAfficheDansLaLangueDeLEcran:
 
     def test_la_classe_CSS_ne_suit_PAS_la_langue(self):
         """⚠️ `activities_list.css` ne déclare que les quatre formes
-        françaises normalisées : une classe traduite ne peindrait rien."""
+        françaises normalisées : une classe traduite ne peindrait rien.
+
+        ⚠️⚠️ Ce cas affirmait `role_status_class("Approver") == "approver"` —
+        c'est-à-dire le DÉFAUT : aucune feuille ne déclare cette classe, et le
+        badge sortait sans couleur. Réécrit sur la vérité neuve : quel que soit
+        le dialecte écrit en base, la classe est celle de la FAMILLE.
+        """
         from Code.translations import role_status_class
         assert role_status_class("Approbateur") == "approbateur"
         assert role_status_class("Réalisateur") == "realisateur"
-        assert role_status_class("Approver") == "approver"
+        assert role_status_class("Approver") == "approbateur"
+        assert role_status_class("Doer") == "realisateur"
+
+    def test_le_dialecte_de_lIMPORT_se_lit(self):
+        """⚠️⚠️ `injecter_groupes` écrivait `status='executant'`, qu'aucune
+        table ne reconnaissait : le badge d'un réalisateur IMPORTÉ s'affichait
+        brut (« executant ») et sans couleur, dans les deux langues. La ligne
+        était bien en base — c'est son statut qui ne se lisait pas, et c'est le
+        « on ne récupère pas les doer » rapporté par le pilote.
+
+        Mesuré sur le vrai fichier du pilote : 137 liens `executant`.
+        """
+        from Code.translations import role_status_class, role_status_label
+        assert role_status_label("executant", "fr") == "Réalisateur"
+        assert role_status_label("executant", "en") == "Doer"
+        assert role_status_class("executant") == "realisateur"
 
     def test_les_quatre_classes_francaises_existent_dans_la_feuille(self):
-        from Code.translations import role_status_class
+        """⚠️ L'invariant porte sur TOUS les dialectes écrits en base, pas sur
+        les quatre formes canoniques : ce sont les autres qui sortaient sans
+        couleur."""
+        from Code.translations import _ROLE_STATUTS, role_status_class
         css = _lire(STATIC, "activities_list.css")
-        for brut in ("Réalisateur", "Conseil", "Approbateur", "Ressource"):
-            assert ".role-status-badge.%s" % role_status_class(brut) in css
+        assert len(_ROLE_STATUTS) >= 8, "table trop courte — contrôle aveugle"
+        for brut in list(_ROLE_STATUTS) + ["Réalisateur", "Conseil",
+                                           "Approbateur", "Ressource"]:
+            assert ".role-status-badge.%s" % role_status_class(brut) in css, (
+                "le statut %r rend la classe %r, qu'aucune feuille ne déclare"
+                % (brut, role_status_class(brut)))
 
     def test_le_badge_rendu_est_en_ANGLAIS_sur_un_ecran_anglais(
             self, app, auth_client, ids, scene):

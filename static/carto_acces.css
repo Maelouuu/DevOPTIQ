@@ -22,27 +22,59 @@
 }
 /* ⚠️ `flex: none` : en-tête, barre et pied sont des éléments flex d'une
    colonne plafonnée — sans cela un tableau long les écrase. */
+/* ⚠️⚠️ LA NUIT, comme partout dans cette application : c'est le
+   CONTRASTE qui désigne le sujet, pas un bandeau coloré de plus. L'aplat
+   teal était à la même température que la table en dessous — l'ensemble se
+   lisait comme un seul bloc, et « la pop-up pourrait être plus belle »
+   visait exactement ça. Le teal reste la couleur de l'écran, il vit
+   maintenant dans la pastille et dans le halo. */
 .cacc-tete {
     flex: none;
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 13px;
-    padding: 16px 18px;
+    gap: 14px;
+    padding: 17px 18px;
     color: #fff;
-    background: linear-gradient(135deg, #14b8a6, #0d9488);
+    background:
+      radial-gradient(120% 160% at 12% 0%, rgba(20, 184, 166, .32), transparent 62%),
+      linear-gradient(118deg, #0d2b2a 0%, #113f43 52%, #0b2230 100%);
+    overflow: hidden;
+}
+.cacc-tete::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 2px;
+    background: linear-gradient(90deg, #2dd4bf, rgba(45, 212, 191, 0));
+}
+/* ⚠️ La phrase du haut dit ce que l'écran pose comme QUESTION, pas ce
+   qu'il montre : trois façons d'ouvrir, de la plus précise à la plus
+   large — c'est l'ordre des sections, et il dit la priorité. */
+/* ⚠️ `.cacc-tete .cacc-sous`, pas `.cacc-sous` seul : `.cacc-tete p`
+   vaut (0,1,1) et est déclarée PLUS BAS — elle l'emportait sur la taille et
+   l'encre, et le sous-titre sortait à 13 px opaque à 88 %. */
+.cacc-tete .cacc-sous {
+    margin: 3px 0 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: #b7e9e1;
+    font-weight: 500;
 }
 .cacc-tete > div { flex: 1; min-width: 0; }
 .cacc-tete h3 { margin: 0; font-family: var(--pg-font-display, inherit); font-size: 16px; font-weight: 700; }
 .cacc-tete p { margin: 2px 0 0; font-size: 13px; opacity: .88; }
 .cacc-ic {
     flex: none;
-    width: 36px;
-    height: 36px;
-    border-radius: 11px;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
     display: grid;
     place-items: center;
     font-size: 15px;
-    background: rgba(255, 255, 255, .18);
+    color: #042f2e;
+    background: linear-gradient(135deg, #5eead4, #14b8a6);
+    box-shadow: 0 4px 14px rgba(13, 148, 136, .45);
 }
 .cacc-x {
     flex: none;
@@ -138,6 +170,54 @@
 .cacc-grp--statuts input { accent-color: #ea580c; }
 /* Un vrai blanc avant la bande suivante : la respiration fait la coupure. */
 .cacc-grp--roles .cacc-bande th, .cacc-grp--roles .cacc-bande td { border-top: 10px solid #fff; }
+
+/* ⚠️⚠️ LES PERSONNES, et elles viennent EN PREMIER : la position dit la
+   priorité. `can_read` rend la main dès qu'un compte est nommé, avant de
+   regarder son palier et ses rôles — une case ici l'emporte sur les deux
+   sections du dessous.
+   ⚠️ La règle des trois couleurs tient : indigo pour les personnes, ambre
+   pour les statuts, teal pour les rôles. Chaque section garde la sienne du
+   liseré jusqu'à la case à cocher. */
+.cacc-grp--personnes th:first-child { border-left-color: #4f46e5; }
+.cacc-table .cacc-grp--personnes th,
+.cacc-table .cacc-grp--personnes td { background: #f6f5ff; }
+.cacc-table .cacc-grp--personnes tr:hover th,
+.cacc-table .cacc-grp--personnes tr:hover td { background: #ebe9ff; }
+.cacc-table .cacc-grp--personnes .cacc-bande th,
+.cacc-table .cacc-grp--personnes .cacc-bande td { background: #4f46e5; }
+.cacc-grp--personnes .cacc-lig:hover { background: rgba(79, 70, 229, .12); }
+.cacc-grp--personnes input { accent-color: #4f46e5; }
+.cacc-grp--statuts .cacc-bande th,
+.cacc-grp--statuts .cacc-bande td { border-top: 10px solid #fff; }
+
+/* La règle, écrite LÀ où l'on coche. ⚠️ Elle traverse toute la table
+   (`colspan`) : c'est une phrase, pas une ligne de données — elle ne doit
+   pas se lire comme une personne de plus. */
+.cacc-table .cacc-regle td {
+    padding: 9px 14px;
+    background: #eef2ff;
+    border-bottom: 1px solid #ddd9fb;
+    font-size: 12px;
+    line-height: 1.45;
+    color: #3730a3;
+    font-weight: 500;
+}
+.cacc-regle i { margin-right: 7px; color: #6366f1; }
+
+/* L'adresse, sous le nom : deux « Martin » ne se distinguent que par elle.
+   ⚠️ `min-width: 0` sur le bouton ET son texte : la taille minimale
+   automatique d'un élément flex est celle de son CONTENU, et une adresse
+   longue élargirait la colonne à elle seule. */
+.cacc-lig small {
+    display: block;
+    max-width: 210px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
 .cacc-table { border-collapse: separate; border-spacing: 0; width: 100%; }
 /* Première colonne à largeur FIXE : les libellés sont longs et la table se
@@ -244,6 +324,13 @@ body.cacc-ouvert { overflow: hidden; }
   margin: 0 0 14px; padding: 12px 14px; border-radius: 13px;
   border: 1px solid var(--border, #e2e8f0);
   background: linear-gradient(120deg, #f8fafc, #fff);
+}
+.cacc-ouvre-t {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
 }
 .cacc-ouvre-h {
   margin: 0 0 9px; font-size: 11.5px; font-weight: 700; letter-spacing: .7px;

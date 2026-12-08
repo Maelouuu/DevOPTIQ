@@ -51,6 +51,8 @@ PAGE_LABELS = {
     "test_164_prompts_ia": "Prompts IA — revue un par un",
     "test_165_base_neuve": "Base neuve — démarrage PostgreSQL vierge",
     "test_166_ecritures_exemptees": "Porte d'écriture — routes exemptées balayées par un compte user (RH, comptes)",
+    "test_195_editeur_minicarte_calques_export": "Éditeur OptiqCarto exécuté — Cadrage, mini-carte, export SVG, calques, création plurielle",
+    "test_199_editeur_gestes_souris": "Éditeur OptiqCarto exécuté — Gestes souris : molette, panoramique, lasso, poignées, coudes, bandes, double-clic, sauvegarde auto",
     "test_172_charge_travail_residuel": "Charge de travail — Branches résiduelles (analyses atypiques, verdict sans objet, gardes RH, lignes sans activité, replis du plan de formation)",
     "test_91_noms_uniques_et_historique": "Cartographie — Noms uniques et historique",
     "test_94_page_carte_scene": "Page Carte — Tuiles, dessin et liste",
@@ -160,7 +162,6 @@ PAGE_LABELS = {
     "test_65_panel_api":                 "API du Panel de Tests (contrat Hub)",
     "test_66_carto_sharing":             "Partage de Cartographie par Rôle",
     "test_67_schema_postgres":           "Schéma PostgreSQL (colonnes ajoutées à chaud)",
-    "test_68_share_page":                "Page Partage (Accès & Modifications Proposées)",
     "test_69_panel_internals":           "Panel de Tests — Fonctions Internes (run, patches, XML)",
     "test_70_competency_color":          "Couleur de Synthèse des Compétences",
     "test_71_licensing":                 "Licence OptiqFluent (Signature & Expiration)",
@@ -198,6 +199,10 @@ PAGE_LABELS = {
     "test_184_rh_ecritures_refusees":     "Gestion RH — Écritures Refusées sans Droit RH",
     "test_186_nav_campagne_et_matrice":   "Temps & RH — Nav Campagne, Nom de Rôle, Matrice",
     "test_188_ajouter_une_bande":         "Carto — Ajouter une Bande (en haut, en bas)",
+    "test_189_editeur_controle_et_gestes": "Carto — Contrôle de Carto, Corrections, Aligner, Grouper (exécuté)",
+    "test_190_outils_page_executee":      "Outils — Page Exécutée dans le Navigateur (JS réel)",
+    "test_191_nav_identite_et_poids":     "Nav — Cellule d'Identité & Poids des Rôles",
+    "test_192_carte_creation_validation": "Carto — Création, Attribution Nommée & Validation",
 }
 
 

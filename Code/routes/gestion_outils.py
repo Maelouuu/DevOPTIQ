@@ -1,6 +1,7 @@
 # Code/routes/gestion_outils.py
 import os
 import re
+from Code.translations import t
 
 from flask import Blueprint, render_template, jsonify, request, abort, session
 from sqlalchemy import func
@@ -12,7 +13,7 @@ bp_tools = Blueprint("gestion_outils", __name__, url_prefix="/gestion_outils")
 
 def _require_auth():
     if not session.get('user_id'):
-        return jsonify({"error": "Non connecté"}), 401
+        return jsonify({"error": t("tools.err_non_connecte")}), 401
     return None
 
 
@@ -113,19 +114,19 @@ def create_tool():
     file_path = (payload.get("file_path") or "").strip() or None
 
     if not name:
-        return jsonify({"error": "Le nom de l'outil est requis."}), 400
+        return jsonify({"error": t("tools.err_nom_requis")}), 400
 
     # MODIFIÉ: Unicité par entité active
     exists = Tool.for_active_entity().filter(func.lower(Tool.name) == func.lower(name)).first()
     if exists:
-        return jsonify({"error": "Un outil avec ce nom existe déjà."}), 409
+        return jsonify({"error": t("tools.err_nom_pris")}), 409
 
     # MODIFIÉ: Créer l'outil avec l'entité active
     active_entity_id = Entity.get_active_id()
     tool = Tool(name=name, description=description, file_path=file_path, entity_id=active_entity_id)
     db.session.add(tool)
     db.session.commit()
-    return jsonify({"message": "Outil créé.", "id": tool.id}), 201
+    return jsonify({"message": t("tools.ok_cree"), "id": tool.id}), 201
 
 
 # -------------------------
@@ -145,7 +146,7 @@ def update_tool(tool_id):
     if new_name is not None:
         new_name = new_name.strip()
         if not new_name:
-            return jsonify({"error": "Le nom ne peut pas être vide."}), 400
+            return jsonify({"error": t("tools.err_nom_vide")}), 400
 
         # MODIFIÉ: Vérifier unicité par entité active (hors l'outil courant)
         exists = (
@@ -154,7 +155,7 @@ def update_tool(tool_id):
             .first()
         )
         if exists:
-            return jsonify({"error": "Un autre outil avec ce nom existe déjà."}), 409
+            return jsonify({"error": t("tools.err_nom_pris_autre")}), 409
 
         tool.name = new_name
 
@@ -162,12 +163,14 @@ def update_tool(tool_id):
         new_desc = new_desc.strip() or None
         tool.description = new_desc
 
-    new_file = payload.get("file_path")
-    if new_file is not None:
-        tool.file_path = new_file.strip() or None
+    # ⚠️ La CLÉ présente décide, pas sa valeur : la page Outils envoie
+    # `file_path: null` quand on retire le fichier — tester `is not None`
+    # gardait le fichier et répondait « mis à jour ». Clé absente = inchangé.
+    if "file_path" in payload:
+        tool.file_path = (payload.get("file_path") or "").strip() or None
 
     db.session.commit()
-    return jsonify({"message": "Outil mis à jour.", "file_path": tool.file_path})
+    return jsonify({"message": t("tools.ok_maj"), "file_path": tool.file_path})
 
 
 # -------------------------
@@ -215,14 +218,14 @@ def replace_tool(tool_id):
     task_ids_filter = payload.get("task_ids")  # optionnel : liste de task_id ciblés
 
     if not replacement_id:
-        return jsonify({"error": "replacement_id est requis."}), 400
+        return jsonify({"error": t("tools.err_remplacant")}), 400
 
     tool_dst = Tool.query.get(replacement_id)
     if not tool_dst:
-        return jsonify({"error": "Outil de remplacement introuvable."}), 404
+        return jsonify({"error": t("tools.err_remplacant_introuvable")}), 404
 
     if tool_src.id == tool_dst.id:
-        return jsonify({"error": "Impossible de remplacer un outil par lui-même."}), 400
+        return jsonify({"error": t("tools.err_remplacant_lui_meme")}), 400
 
     # Trouver toutes les tasks liées à src
     all_linked = [
@@ -256,7 +259,7 @@ def replace_tool(tool_id):
         )
 
     db.session.commit()
-    return jsonify({"message": f"Usages remplacés.", "replaced_count": len(task_ids)})
+    return jsonify({"message": t("tools.ok_remplaces"), "replaced_count": len(task_ids)})
 
 
 # -------------------------
@@ -289,9 +292,11 @@ def delete_tool(tool_id):
         if remaining == 0:
             db.session.delete(tool)
             db.session.commit()
-            return jsonify({"message": "Outil détaché et supprimé.", "deleted": True})
+            return jsonify({"message": t("tools.ok_detache_supprime"), "deleted": True})
         return jsonify({
-            "message": f"Détaché de {len(task_ids_filter)} tâche(s). {remaining} usage(s) restant(s).",
+            "message": (t("tools.ok_detache")
+                        .replace("{n}", str(len(task_ids_filter)))
+                        .replace("{r}", str(remaining))),
             "deleted": False,
             "remaining": remaining
         })
@@ -300,7 +305,7 @@ def delete_tool(tool_id):
     count_usages = db.session.query(task_tools).filter(task_tools.c.tool_id == tool.id).count()
     if count_usages > 0 and not force_detach:
         return jsonify({
-            "error": "Cet outil est utilisé. Fournir force_detach=true pour détacher et supprimer.",
+            "error": t("tools.err_utilise"),
             "usages_count": count_usages
         }), 409
 
@@ -309,4 +314,4 @@ def delete_tool(tool_id):
 
     db.session.delete(tool)
     db.session.commit()
-    return jsonify({"message": "Outil supprimé.", "deleted": True})
+    return jsonify({"message": t("tools.ok_supprime"), "deleted": True})

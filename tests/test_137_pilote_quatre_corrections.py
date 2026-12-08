@@ -300,12 +300,18 @@ class TestLImportNommeCeQuilLaisse:
         assert "'a_rattacher'" in corps
 
     def test_elle_ne_BLOQUE_pas_l_import(self):
-        """Refuser 60 tâches parce que 3 ne s'apparient pas serait un recul."""
+        """Refuser 60 tâches parce que 3 ne s'apparient pas serait un recul.
+
+        ⚠️ RÉÉCRIT le 07/12 : l'écran s'appelle désormais `verifier`, et la
+        branche du compte rendu de rapprochement a disparu avec lui — l'étape
+        « Rattacher » EST ce compte rendu. La garantie ne bouge pas : le seul
+        motif d'extinction du bouton est l'envoi en cours, jamais ce qui
+        reste à rattacher.
+        """
         js = _sans_commentaires_js(_lire(IMPORT_JS))
-        pied = _corps(js, "if (S.ecran === 'revue' && S.confirme) {",
-                      "} else if (S.ecran === 'revue' && S.rapport) {")
+        pied = _corps(js, "if (S.ecran === 'verifier' && S.confirme) {",
+                      "} else if (S.ecran === 'verifier' && S.lecture) {")
         assert "data-action=\"importer\"" in pied
-        # le seul motif d'extinction est l'envoi en cours, pas ce qui reste
         assert "S.occupe === 'import' ? ' disabled' : ''" in pied
 
     def test_on_peut_revenir_a_la_liste(self):

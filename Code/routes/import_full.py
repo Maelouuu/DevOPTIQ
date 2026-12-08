@@ -6,6 +6,7 @@ import io
 import os
 import json
 import re
+import unicodedata
 from difflib import SequenceMatcher
 
 import openpyxl
@@ -15,13 +16,13 @@ from Code.ai_key import get_openai_key
 # d'appariement et les erreurs sont AFFICHÉS tels quels dans la fenêtre. Ils
 # étaient en dur en français — un anglophone lisait « Analyse terminée : 4
 # activité(s)… » au milieu d'une interface anglaise.
-from Code.translations import t
+from Code.translations import STATUTS_TACHE, t
 from Code.prompts import get_prompt, prompts_available
 from sqlalchemy import func
 
 from Code.extensions import db
 from Code.models.models import (
-    Activities, Task, Tool, Role, Competency,
+    Activities, Task, Tool, Role, Competency, Savoir, SavoirFaire,
     Entity, activity_roles, task_roles,
 )
 
@@ -36,6 +37,19 @@ _MENTION_VIDE = {'-', '--', '/', 'x', 'n/a', 'na', 'none', 'nil', 'aucune', 'auc
                  'néant', 'neant', 'rien', 'nothing'}
 _SANS = re.compile(r"^\W*(no|not|non|aucun|aucune|pas|sans)\b.*\b(skill|competenc|compétenc|"
                    r"tool|outil|logiciel|software)", re.IGNORECASE)
+
+
+def cle_competence(libelle) -> str:
+    """La clé d'un libellé de compétence : minuscules, sans accents, espaces
+    resserrés.
+
+    ⚠️ C'est elle qui relie ce que l'IA a classé (« Project Planning ») à ce que
+    l'import écrit. Les DEUX côtés la calculent ici : chacun la sienne, et un
+    classement se perdrait sur une espace en trop.
+    """
+    s = unicodedata.normalize('NFKD', str(libelle or ''))
+    s = ''.join(c for c in s if not unicodedata.combining(c)).lower()
+    return ' '.join(s.split())
 
 
 def est_mention_vide(libelle) -> bool:
@@ -544,14 +558,27 @@ def inject_full():
         return jsonify({'error': str(e)}), 500
 
 
-def injecter_groupes(groups: list, entity_id: int) -> dict:
+def injecter_groupes(groups: list, entity_id: int, natures: dict = None) -> dict:
     """Crée tâches, outils, rôles et compétences des groupes validés, dans
-    l'entité donnée. Ne commit pas : l'appelant décide."""
+    l'entité donnée. Ne commit pas : l'appelant décide.
+
+    `natures` range la colonne « Skills / Knowledge » : `{clé: 'savoir' |
+    'savoir_faire'}`, la clé étant celle de `cle_competence`. Un libellé que
+    `natures` ne nomme pas reste une `Competency` — le comportement d'avant.
+
+    ⚠️ C'est l'IA qui tranche cette nature, et elle ne le fait que si une clé
+    est configurée : SANS elle, `natures` arrive vide et tout va en
+    `Competency`. On ne devine pas la nature d'une compétence à partir de son
+    libellé — ce serait présenter un repli comme une analyse.
+    """
+    natures = natures or {}
     stats = {
         'tasks_created': 0,
         'tools_created': 0,
         'roles_created': 0,
         'competencies_created': 0,
+        'savoirs_created': 0,
+        'savoir_faires_created': 0,
         'activities_updated': 0,
     }
     for group in groups:
@@ -609,30 +636,45 @@ def injecter_groupes(groups: list, entity_id: int) -> dict:
                 if tool not in task.tools:
                     task.tools.append(tool)
 
-            # Doer
+            # ── Réalisateur et approbateur ────────────────────────────
+            # ⚠️⚠️ On écrivait `'executant'` et `'approbateur'` — un TROISIÈME
+            # dialecte, que `_ROLE_STATUTS` ne reconnaissait pas pour le
+            # premier : le badge d'un réalisateur importé s'affichait brut
+            # (« executant ») et sans couleur, dans les deux langues. C'est le
+            # « on ne récupère pas les doer / approver » du pilote — la ligne
+            # ÉTAIT en base, c'est son statut qui ne se lisait pas.
+            # La valeur canonique vit dans `STATUTS_TACHE`, à côté de celle que
+            # l'écran pose : deux chaînes finiraient par diverger.
             doer_name = (task_in.get('doer') or '').strip()
             if doer_name:
                 doer_role = _get_or_create_role(doer_name, entity_id, stats)
-                _link_role_to_task(doer_role, task, 'executant')
+                _link_role_to_task(doer_role, task, STATUTS_TACHE['doer'])
 
-            # Approbateur
             approver_name = (task_in.get('approver') or '').strip()
             if approver_name:
                 approver_role = _get_or_create_role(approver_name, entity_id, stats)
-                _link_role_to_task(approver_role, task, 'approbateur')
+                _link_role_to_task(approver_role, task, STATUTS_TACHE['approver'])
 
-            # Compétences
+            # ── Skills / Knowledge ────────────────────────────────────
+            # Un savoir est une CONNAISSANCE, un savoir-faire une PRATIQUE : la
+            # colonne du fichier mélange les deux, et c'est l'IA qui tranche
+            # (voir `natures`). Ce qu'elle n'a pas classé reste une compétence.
             for skill in (task_in.get('skills') or []):
                 skill = skill.strip()
                 if est_mention_vide(skill):
                     continue
-                exists = Competency.query.filter_by(
+                nature = natures.get(cle_competence(skill))
+                modele, compteur = {
+                    'savoir': (Savoir, 'savoirs_created'),
+                    'savoir_faire': (SavoirFaire, 'savoir_faires_created'),
+                }.get(nature, (Competency, 'competencies_created'))
+                exists = modele.query.filter_by(
                     activity_id=activity_id,
                     description=skill,
                 ).first()
                 if not exists:
-                    db.session.add(Competency(activity_id=activity_id, description=skill))
-                    stats['competencies_created'] += 1
+                    db.session.add(modele(activity_id=activity_id, description=skill))
+                    stats[compteur] += 1
 
         stats['activities_updated'] += 1
     return stats

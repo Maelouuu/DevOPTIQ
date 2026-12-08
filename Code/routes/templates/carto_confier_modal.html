@@ -1,0 +1,310 @@
+<!-- carto_confier_modal.html — CONFIER la carte à un champion.
+
+     Demandé le 2026-12-06 :
+
+       « lorsqu'il la nomme et appuie sur créer, il ne doit pas aller dans
+         l'outil automatiquement ; à la place on doit afficher une pop up qui
+         demande à qui on souhaite partager la carto créée, si l'on souhaite y
+         accompagner un message (par exemple une liste d'instructions). »
+
+     ⚠️⚠️ C'est le geste qui MANQUAIT. Sans lui, le propriétaire d'une entité
+     neuve ne lisait que « Valider » éteint plus « il faut une carte » : il en
+     déduisait qu'il devait la dessiner lui-même, alors que c'est au champion
+     de le faire.
+
+     Deux portes, un seul écran : la création d'une entité, et le bouton
+     « Confier » / « Changer » du bandeau de la page Carte.
+     Routes : /cartography/api/carto/<id>/confiables (+ /confier). -->
+<style>
+  #cfc-overlay{
+    position:fixed; inset:0; z-index:10050;
+    display:none; align-items:center; justify-content:center;
+    background:rgba(8,12,22,.55); backdrop-filter:blur(6px);
+    opacity:0; transition:opacity .25s ease;
+  }
+  #cfc-overlay.cfc-visible{opacity:1}
+  #cfc-card{
+    width:min(94vw,620px); max-height:min(88vh,760px);
+    display:flex; flex-direction:column;
+    background:#fff; color:#111827;
+    border-radius:16px; overflow:hidden;
+    box-shadow:0 24px 60px rgba(8,12,22,.32);
+    transform:translateY(10px) scale(.985);
+    transition:transform .25s cubic-bezier(.4,0,.2,1);
+    font-family:'DM Sans',system-ui,sans-serif;
+  }
+  #cfc-overlay.cfc-visible #cfc-card{transform:none}
+
+  /* ⚠️ AMBRE, comme le bandeau : c'est la couleur de la gouvernance dans
+     cette application. Prendre le rose de la page Carte rangerait cette
+     fenêtre parmi ses contenus, alors qu'elle parle de qui fait la carte. */
+  .cfc-head{flex:none; padding:19px 22px 16px; color:#fff;
+    background:linear-gradient(135deg,#d97706,#b45309)}
+  .cfc-badge{display:inline-flex; align-items:center; gap:6px;
+    font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+    background:rgba(255,255,255,.18); border-radius:999px; padding:4px 10px}
+  .cfc-title{margin:10px 0 0; font-family:'Fraunces',Georgia,serif;
+    font-size:21px; font-weight:600; line-height:1.25}
+
+  .cfc-body{flex:1; min-height:0; overflow:auto; padding:16px 22px 18px;
+    display:flex; flex-direction:column; gap:16px}
+  .cfc-bloc{display:flex; flex-direction:column; gap:8px}
+  .cfc-lab{display:block; margin:0; font-size:12.5px; font-weight:700;
+    letter-spacing:.03em; text-transform:uppercase; color:#7c2d12}
+
+  .cfc-cherche{
+    width:100%; height:36px; padding:0 12px;
+    border:1px solid #e2e8f0; border-radius:10px;
+    font:inherit; font-size:13.5px; color:#0f172a;
+  }
+  .cfc-cherche:focus{outline:none; border-color:#d97706;
+    box-shadow:0 0 0 3px rgba(217,119,6,.14)}
+
+  .cfc-liste{
+    display:flex; flex-direction:column; gap:6px;
+    max-height:min(34vh,260px); overflow:auto;
+    padding:2px;
+  }
+  .cfc-c{
+    display:flex; align-items:center; gap:11px;
+    padding:9px 12px;
+    border:1px solid #e2e8f0; border-radius:11px;
+    background:#fff; cursor:pointer;
+    transition:border-color .14s ease, background .14s ease;
+  }
+  .cfc-c:hover{border-color:#e3cfb0; background:#fffaf1}
+  .cfc-c.est-pris{border-color:#d97706; background:#fff7ed}
+  /* ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cfc-c` pose un `display`,
+     donc une classe d'auteur l'emporte. Déclaré à la main. */
+  .cfc-c[hidden]{display:none}
+  .cfc-c input{width:17px; height:17px; accent-color:#b45309; flex-shrink:0; margin:0}
+  .cfc-c-n{flex:1 1 auto; min-width:0; display:grid; gap:1px}
+  .cfc-c-n b{font-size:13.5px; font-weight:700; color:#0f172a;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .cfc-c-n span{font-size:12px; color:#64748b;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .cfc-c-st{flex-shrink:0; padding:2px 9px; border-radius:999px;
+    font-size:11.5px; font-weight:700; color:#7c2d12; background:#fef3c7}
+  .cfc-c-deja{flex-shrink:0; padding:2px 9px; border-radius:999px;
+    font-size:11.5px; font-weight:700; color:#166534; background:#dcfce7}
+
+  .cfc-vide{margin:0; padding:14px; border-radius:11px;
+    border:1px dashed #e2e8f0; background:#f8fafc;
+    font-size:13px; line-height:1.5; color:#64748b; text-align:center}
+  .cfc-vide[hidden]{display:none}
+
+  .cfc-mot{
+    width:100%; min-height:88px; resize:vertical;
+    padding:10px 12px;
+    border:1px solid #e2e8f0; border-radius:11px;
+    font:inherit; font-size:13.5px; line-height:1.5; color:#0f172a;
+  }
+  .cfc-mot:focus{outline:none; border-color:#d97706;
+    box-shadow:0 0 0 3px rgba(217,119,6,.14)}
+
+  .cfc-foot{flex:none; display:flex; align-items:center; gap:10px;
+    padding:13px 22px; border-top:1px solid #eef2f7; background:#f8fafc}
+  .cfc-n{flex:1 1 auto; min-width:0; font-size:12.5px; font-weight:600; color:#7c2d12}
+  .cfc-b{display:inline-flex; align-items:center; gap:8px; padding:10px 17px;
+    border:1px solid #d7dde7; border-radius:10px; background:#fff;
+    font:inherit; font-size:13.5px; font-weight:700; color:#334155; cursor:pointer}
+  .cfc-b:hover{background:#f1f5f9}
+  .cfc-b--plein{border-color:transparent; color:#fff;
+    background:linear-gradient(135deg,#d97706,#b45309);
+    box-shadow:0 1px 3px rgba(120,72,12,.3)}
+  .cfc-b--plein:hover{background:linear-gradient(135deg,#e08a16,#c2600b)}
+  /* ⚠️ Éteint, il garde sa FORME et son encre : à `opacity: .5` un bouton se
+     lit comme un décor, et on ne comprend pas qu'il attend quelque chose. */
+  .cfc-b:disabled{cursor:not-allowed; filter:saturate(.35)}
+
+  @media (max-width:620px){
+    .cfc-foot{flex-wrap:wrap}
+    .cfc-n{flex:1 0 100%; order:-1; margin-bottom:2px}
+  }
+</style>
+
+<div id="cfc-overlay" role="dialog" aria-modal="true" aria-labelledby="cfc-title">
+  <div id="cfc-card">
+    <div class="cfc-head">
+      <span class="cfc-badge"><i class="fa-solid fa-user-plus"></i> {{ t('carte.cf_t') }}</span>
+      <h2 class="cfc-title" id="cfc-title"><span id="cfc-carto"></span></h2>
+    </div>
+
+    <div class="cfc-body">
+      <div class="cfc-bloc">
+        <span class="cfc-lab">{{ t('carte.cf_qui') }}</span>
+        <input type="search" class="cfc-cherche" id="cfc-cherche"
+               placeholder="{{ t('carte.cf_cherche') }}"
+               aria-label="{{ t('carte.cf_cherche') }}">
+        <div class="cfc-liste" id="cfc-liste"></div>
+        <p class="cfc-vide" id="cfc-vide" hidden></p>
+      </div>
+
+      <div class="cfc-bloc">
+        <label class="cfc-lab" for="cfc-mot">{{ t('carte.cf_mot') }}</label>
+        <textarea class="cfc-mot" id="cfc-mot" rows="4"
+                  placeholder="{{ t('carte.cf_mot_ph') }}"></textarea>
+      </div>
+    </div>
+
+    <div class="cfc-foot">
+      <span class="cfc-n" id="cfc-n"></span>
+      <button type="button" class="cfc-b" id="cfc-tard">{{ t('carte.cf_plus_tard') }}</button>
+      <button type="button" class="cfc-b" id="cfc-moi"
+              title="{{ t('carte.cf_moi_d') }}">
+        <i class="fa-solid fa-pen-ruler"></i> {{ t('carte.cf_moi') }}
+      </button>
+      <button type="button" class="cfc-b cfc-b--plein" id="cfc-ok" disabled>
+        <i class="fa-solid fa-user-plus"></i> {{ t('carte.cf_b') }}
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* CONFIER la carte. Deux portes, un seul écran : la création d'une entité
+   (activities_map.js) et le bouton du bandeau (carto_validation.js).
+   ⚠️ Un seul endroit qui construit cette fenêtre : deux écrans pour le même
+   geste finiraient par offrir deux listes de comptes différentes. */
+(function () {
+  const L = Object.assign({
+    rien:     {{ t('carte.cf_rien')  | tojson }},
+    vide:     {{ t('carte.cf_vide')  | tojson }},
+    deja:     {{ t('carte.cf_deja')  | tojson }},
+    n1:       {{ t('carte.cf_n_1')   | tojson }},
+    nn:       {{ t('carte.cf_n_n')   | tojson }},
+    err:      {{ t('carte.b_err')    | tojson }}
+  }, {});
+
+  const el = (id) => document.getElementById(id);
+  let eid = null, comptes = [];
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => (
+      { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  /* ⚠️ Sans accents ni casse : « lea » doit trouver « Léa ». */
+  function nu(s) {
+    return String(s || '').toLowerCase()
+      .normalize('NFD').replace(/[̀-ͯ]/g, '');
+  }
+
+  function choisis() {
+    return Array.from(el('cfc-liste').querySelectorAll('input:checked'))
+      .map((i) => parseInt(i.value, 10));
+  }
+
+  function majPied() {
+    const n = choisis().length;
+    el('cfc-n').textContent = n === 0 ? ''
+      : (n === 1 ? L.n1 : L.nn.replace('{n}', n));
+    el('cfc-ok').disabled = n === 0;
+  }
+
+  function rendre() {
+    const liste = el('cfc-liste');
+    liste.innerHTML = comptes.map((c) => `
+      <label class="cfc-c${c.deja ? ' est-pris' : ''}" data-cle="${esc(nu(c.nom + ' ' + c.email))}">
+        <input type="checkbox" value="${c.id}"${c.deja ? ' checked' : ''}>
+        <span class="cfc-c-n"><b>${esc(c.nom)}</b><span>${esc(c.email)}</span></span>
+        ${c.deja ? `<span class="cfc-c-deja">${esc(L.deja)}</span>`
+                 : `<span class="cfc-c-st">${esc(c.statut)}</span>`}
+      </label>`).join('');
+    el('cfc-vide').hidden = comptes.length > 0;
+    el('cfc-vide').textContent = L.vide;
+    majPied();
+  }
+
+  /* ⚠️ Le filtre MASQUE, il ne reconstruit pas : réécrire la liste perdrait
+     les cases déjà cochées ET le curseur du champ qu'on tape.
+     ⚠️ `input`, pas `change` : sur `change` il ne filtrerait rien pendant la
+     frappe, sans la moindre erreur pour le dire. */
+  function filtrer() {
+    const q = nu(el('cfc-cherche').value.trim());
+    let vus = 0;
+    el('cfc-liste').querySelectorAll('.cfc-c').forEach((n) => {
+      const ok = !q || (n.dataset.cle || '').includes(q);
+      n.hidden = !ok;
+      if (ok) vus += 1;
+    });
+    const vide = el('cfc-vide');
+    vide.hidden = comptes.length === 0 ? false : vus > 0;
+    vide.textContent = comptes.length === 0 ? L.vide : L.rien;
+  }
+
+  function fermer() {
+    const ov = el('cfc-overlay');
+    ov.classList.remove('cfc-visible');
+    setTimeout(() => { ov.style.display = 'none'; }, 250);
+  }
+
+  async function ouvrir(entityId, nom) {
+    eid = entityId;
+    el('cfc-carto').textContent = nom || '';
+    el('cfc-cherche').value = '';
+    el('cfc-mot').value = '';
+    comptes = [];
+    rendre();
+    const ov = el('cfc-overlay');
+    ov.style.display = 'flex';
+    requestAnimationFrame(() => ov.classList.add('cfc-visible'));
+    try {
+      const r = await fetch(`/cartography/api/carto/${eid}/confiables`,
+                            { credentials: 'same-origin' });
+      if (!r.ok) { return; }
+      const d = await r.json();
+      comptes = d.comptes || [];
+      if (d.carto) el('cfc-carto').textContent = d.carto;
+      if (d.consigne) el('cfc-mot').value = d.consigne;
+      rendre();
+      filtrer();
+    } catch (_) { /* la liste reste vide, et l'écran le dit */ }
+  }
+
+  async function confier() {
+    const b = el('cfc-ok');
+    const ids = choisis();
+    if (!ids.length) return;
+    b.disabled = true;
+    try {
+      const r = await fetch(`/cartography/api/carto/${eid}/confier`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ user_ids: ids, consigne: el('cfc-mot').value })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        if (window.optiqAlert) window.optiqAlert(d.error || L.err);
+        else alert(d.error || L.err);
+        b.disabled = false;
+        return;
+      }
+      /* ⚠️ On RECHARGE : le bandeau est rendu par le serveur, et son visage
+         vient de changer — « confier » devient « j'attends la carte ». Le
+         redresser en JS en ferait un second verdict. */
+      window.location.reload();
+    } catch (_) {
+      if (window.optiqAlert) window.optiqAlert(L.err); else alert(L.err);
+      b.disabled = false;
+    }
+  }
+
+  el('cfc-liste').addEventListener('change', majPied);
+  el('cfc-cherche').addEventListener('input', filtrer);
+  el('cfc-tard').addEventListener('click', fermer);
+  el('cfc-moi').addEventListener('click', () => {
+    window.location.href = '/cartography/editor';
+  });
+  el('cfc-ok').addEventListener('click', confier);
+  el('cfc-overlay').addEventListener('click', (e) => {
+    if (e.target === el('cfc-overlay')) fermer();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && el('cfc-overlay').style.display === 'flex') fermer();
+  });
+
+  window.cartoConfier = { ouvrir: ouvrir, fermer: fermer };
+})();
+</script>

@@ -4934,9 +4934,15 @@ body.a-carto-scene { margin-bottom: 0; }
   align-items: stretch;
   gap: 10px;
 }
-/* Le repli SANS script : instantané, mais jamais cassé. */
+/* Le repli SANS script : instantané, mais jamais cassé.
+   ⚠️⚠️ `overflow: hidden` AU REPOS coupait les bulles — et dans les DEUX
+   directions. L'air qu'on lui avait donné en bas (`--cs-tt-air`) ne réglait
+   que la verticale : une bulle de 250 px centrée sur une tuile de ~102 en
+   déborde de ~74 de chaque côté, et elle sortait tranchée à gauche comme à
+   droite. La découpe ne sert qu'à DEUX moments — replié (largeur nulle) et
+   pendant le glissement — donc elle ne vaut que là. */
 .cs-pliable {
-  overflow: hidden;
+  overflow: visible;
   /* ⚠️ De l'air SOUS la boîte de découpe, pour que la bulle d'un bouton n'y
      soit pas tranchée. La marge négative rend exactement cet espace à la
      mise en page : la rangée ne grandit pas d'un pixel. */
@@ -5062,6 +5068,12 @@ body.a-carto-scene { margin-bottom: 0; }
   width: var(--cs-pliable-w);
 }
 .cs-actions.a-mesure.is-plie .cs-pliable { display: block; width: 0; opacity: 0; }
+/* ⚠️ LES DEUX seuls moments où la découpe sert : à largeur nulle, et
+   pendant les 420 ms du glissement — sans elle, les tuiles déborderaient de
+   la boîte qui s'élargit. `cs-glisse` est posée par carto_scene.js autour du
+   mouvement, et seulement sur un vrai clic. */
+.cs-actions.is-plie .cs-pliable,
+.cs-actions.cs-glisse .cs-pliable { overflow: hidden; }
 
 .carto-scene .carto-container {
   flex: 1;
@@ -5882,4 +5894,382 @@ body.a-carto-scene { margin-bottom: 0; }
   outline: none;
   border-color: #ec4899;
   box-shadow: 0 0 0 3px rgba(236, 72, 153, .14);
+}
+
+
+/* ═══════════════════════════════════════════════════════════════════════
+   LE BANDEAU DE LA CARTE — où elle en est, et ce qu'on en fait
+
+   ⚠️ AMBRE, et pas l'accent de la page : c'est la couleur de la gouvernance
+   dans cette application (propositions, socle). Prendre le rose de la page
+   Carte rangerait ce bandeau parmi ses contenus, alors qu'il parle de ce
+   qui ARRIVE à la carte.
+   ⚠️ Enfant FLEX de la scène : sans `flex: none` il se laisse écraser quand
+   la place manque, et l'alerte devient illisible au moment où elle compte.
+   C'est le défaut déjà payé par le bandeau d'examen.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.cva {
+  flex: none;
+  margin: 0 0 10px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid #f3cf93;
+  background: linear-gradient(135deg, #fffaf1, #fef5e6);
+  box-shadow: 0 1px 2px rgba(120, 72, 12, .07),
+              0 5px 14px rgba(120, 72, 12, .07);
+  font-family: var(--pg-font, 'DM Sans', sans-serif);
+}
+.cva--file { border-color: #dbe3ef; background: linear-gradient(135deg, #f8fafc, #f1f5f9); }
+
+.cva-h { display: flex; align-items: center; gap: 12px; }
+
+.cva-ic {
+  flex-shrink: 0;
+  width: 34px; height: 34px;
+  border-radius: 11px;
+  display: grid; place-items: center;
+  background: #b45309; color: #fff;
+  font-size: 14px;
+  box-shadow: 0 1px 4px rgba(120, 72, 12, .25);
+}
+.cva--file .cva-ic { background: #475569; box-shadow: none; }
+
+.cva-t { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.cva-t strong {
+  font-size: 14.5px; font-weight: 700;
+  color: #7c2d12;
+}
+.cva--file .cva-t strong { color: #1e293b; }
+.cva-t > span {
+  font-size: 12.5px;
+  color: #92400e;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.cva--file .cva-t > span { color: var(--muted, #64748b); }
+
+.cva-a { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+
+/* Les boutons : le rapport INVERSÉ déjà tranché ailleurs — l'action porte
+   une pastille PASTEL sur un fond vif, le geste secondaire une pastille
+   vive sur un fond clair. */
+.cva-b {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 0 13px 0 5px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #e3cfb0;
+  background: #fff;
+  color: #7c2d12;
+  font-family: inherit;
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  transition: background .14s ease, box-shadow .14s ease;
+}
+.cva-b:hover { background: #fdf6ec; }
+.cva-b-ic {
+  width: 24px; height: 24px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: #b45309; color: #fff;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.cva-b--plein {
+  border-color: transparent;
+  background: linear-gradient(135deg, #d97706, #b45309);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(120, 72, 12, .3);
+}
+.cva-b--plein:hover { background: linear-gradient(135deg, #e08a16, #c2600b); }
+.cva-b--plein .cva-b-ic { background: rgba(255, 255, 255, .24); }
+/* ⚠️ Éteint, il garde sa FORME et son encre : à `opacity: .5` un bouton se
+   lit comme un décor, et on ne comprend pas qu'il attend quelque chose. */
+/* ⚠️⚠️ ÉTEINT = GRIS, pas « un peu moins vif ». `saturate(.35)`
+   laissait le vert de « Soumettre » reconnaissable : on lisait le geste
+   qu'on vient faire, et il ne répondait pas. Le gris dit que le bouton
+   n'est pas à prendre, et la phrase sous le bandeau dit pourquoi.
+   ⚠️ Le survol est neutralisé avec : sans lui, `.cva-b:hover` et
+   `.cva-b--vert:hover` ralèchaient la couleur au passage du pointeur. */
+.cva-b:disabled {
+  cursor: not-allowed;
+  filter: grayscale(1);
+  opacity: .62;
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #64748b;
+  box-shadow: none;
+}
+.cva-b:disabled:hover { background: #f1f5f9; box-shadow: none; }
+.cva-b:disabled .cva-b-ic { background: #94a3b8; color: #fff; }
+.cva-b:disabled::after { display: none; }
+.cva--file .cva-b { border-color: #cbd5e1; color: #1e293b; }
+.cva--file .cva-b-ic { background: #475569; }
+
+/* ⚠️ Les instructions du coordinateur, et c'est la SEULE trace qui reste
+   une fois la fenêtre fermée : sans elle son mot est perdu au premier
+   « Compris ». Ambre soutenu, comme la fenêtre d'où il vient. */
+.cva-consigne {
+  margin: 9px 0 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  background: rgba(255, 255, 255, .86);
+  border: 1px solid #f3cf93;
+  color: #78350f;
+  white-space: pre-line;
+}
+.cva-consigne b { display: block; margin-bottom: 2px; }
+
+/* ═══ Le bouton VERT : « Soumettre la carte » ══════════════════════
+   ⚠ Le SEUL vert de ce bandeau : c'est le geste qu'on vient faire, et
+   l'ambre de la gouvernance ne le distinguait des réglages voisins. */
+.cva-b--vert {
+  border-color: transparent;
+  background: linear-gradient(135deg, #34d399, #15803d);
+  color: #fff;
+  box-shadow: 0 1px 3px rgba(5, 70, 35, .32);
+}
+.cva-b--vert:hover { background: linear-gradient(135deg, #4ade80, #166534); }
+.cva-b--vert .cva-b-ic { background: rgba(255, 255, 255, .26); }
+
+/* ═══ « Une carte vous a été transmise » ═════════════════════════
+   Même famille ambre que le suivi — c'est la même gouvernance — mais une
+   pastille d'icône plus chaude : on reçoit, on ne rend pas de compte. */
+.cva--transmise { border-color: #f0c37e; background: linear-gradient(135deg, #fffbf3, #fdf1dd); }
+.cva--transmise .cva-ic { background: #92400e; }
+
+/* ═══ Le REPLI de la section ══════════════════════════════════
+   « L'affichage du message prend pas mal de place, et si le message est long
+   cela prendrait encore plus d'espace. »
+   ⚠ La flèche est EN BAS : c'est après avoir lu qu'on veut ranger. */
+.cva-replier {
+  display: block;
+  width: 100%;
+  margin: 8px 0 -4px;
+  padding: 2px 0 0;
+  border: 0;
+  background: none;
+  color: #b45309;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: .62;
+  transition: opacity .15s ease, transform .15s ease;
+}
+.cva-replier:hover { opacity: 1; transform: translateY(1px); }
+
+/* La section pendant l'animation : hauteur pilotée par le JS, qui MESURE.
+   ⚠ `height: auto` ne s'anime pas — c'est pour ça qu'on mesure. */
+.cva.est-anime {
+  overflow: hidden;
+  transition: height .34s cubic-bezier(.4, 0, .2, 1),
+              opacity .26s ease,
+              margin-bottom .34s cubic-bezier(.4, 0, .2, 1),
+              padding-top .34s cubic-bezier(.4, 0, .2, 1),
+              padding-bottom .34s cubic-bezier(.4, 0, .2, 1),
+              transform .34s cubic-bezier(.4, 0, .2, 1);
+}
+/* Le point d'arrivée du repli : la section se tasse vers le HAUT DROIT,
+   c'est-à-dire vers le bouton qui va la remplacer. */
+.cva.est-ferme {
+  height: 0;
+  opacity: 0;
+  margin-bottom: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  transform: scale(.94) translate(26px, -14px);
+}
+/* ⚠ `[hidden]` est une règle du NAVIGATEUR : `.cva` pose un `margin`, pas un
+   `display`, mais la section masquée doit vraiment sortir du flux. */
+.cva[hidden] { display: none; }
+
+/* ═══ Le bouton MARRON — la section réduite ═══════════════════════
+   « Même forme que le bouton expand the settings mais marron pas vert, qui
+   vient se placer entre le bouton vert et la section à sa gauche. »
+   ⚠ MÊME géométrie que `.cs-plier` (`--cs-rond`), délibérément : deux
+   disques de tailles différentes côte à côte se liraient comme un défaut.
+   ⚠ `[hidden]` déclaré à la main : la règle pose un `display: grid`. */
+.cva-rond {
+  flex: none;
+  position: relative;
+  align-self: center;
+  margin-right: 10px;
+  width: var(--cs-rond, 52px);
+  height: var(--cs-rond, 52px);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  cursor: pointer;
+  color: #2b1708;
+  font-size: 14px;
+  background: linear-gradient(152deg, #fcd9a4 0%, #d97706 46%, #7c2d12 100%);
+  box-shadow: 0 7px 20px rgba(124, 45, 18, .34),
+              inset 0 1px 0 rgba(255, 255, 255, .7),
+              inset 0 -7px 16px rgba(50, 20, 6, .2);
+  transition: transform .24s cubic-bezier(.22, 1, .36, 1), box-shadow .24s ease;
+}
+.cva-rond[hidden] { display: none; }
+/* Le verre liquide, comme son voisin vert — mais en ambre. */
+.cva-rond::before {
+  content: "";
+  position: absolute;
+  inset: -45%;
+  z-index: 1;
+  background:
+    radial-gradient(36% 36% at 28% 30%, rgba(255, 255, 255, .9), transparent 70%),
+    radial-gradient(34% 34% at 74% 66%, rgba(254, 215, 170, .95), transparent 72%),
+    radial-gradient(30% 30% at 54% 88%, rgba(180, 83, 9, .85), transparent 74%);
+  filter: blur(5px);
+  animation: csLiquide 9s ease-in-out infinite;
+  pointer-events: none;
+}
+.cva-rond::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: 50%;
+  background: linear-gradient(170deg, rgba(255, 255, 255, .55) 0%,
+                              rgba(255, 255, 255, .06) 38%,
+                              transparent 60%);
+  pointer-events: none;
+}
+/* ⚠ Le chevron passe AU-DESSUS des deux pseudo-éléments : ils sont
+   positionnés, donc ils peindraient par-dessus un contenu qui ne l'est pas. */
+.cva-rond > i { position: relative; z-index: 3; }
+.cva-rond:hover { transform: translateY(-1px) scale(1.04); }
+/* Il ARRIVE : la section vient de se tasser vers lui. */
+@keyframes cvaRondEntre {
+  from { transform: scale(.4) translateY(-10px); opacity: 0; }
+  to   { transform: none; opacity: 1; }
+}
+.cva-rond.est-neuf { animation: cvaRondEntre .3s cubic-bezier(.22, 1, .36, 1); }
+
+/* ⚠ Sous `prefers-reduced-motion`, le repli reste — c'est lui qui rend la
+   page lisible ; seul son MOUVEMENT s'arrête. */
+@media (prefers-reduced-motion: reduce) {
+  .cva.est-anime { transition: none; }
+  .cva-rond.est-neuf { animation: none; }
+  .cva-rond::before { animation: none; }
+  /* ⚠ La pastille RESTE — c'est elle qui porte l'information ; seul son
+     battement s'arrête. */
+  .cva-pastille { animation: none; }
+}
+
+/* ═══ CE QUE LA CARTE PORTE ═════════════════════════════════════════
+   « La section est fonctionnelle mais elle fait quand même très vide et pas
+     très belle dans sa disposition. »
+   Quatre chiffres : activités, bandes, connexions, tâches. C'est ce qu'on
+   vient savoir avant de dessiner, de soumettre ou de valider.
+   ℹ️ Cette page n'est PAS zoomée (`zoomBody()` y rend 1) : les tailles
+   écrites ici sont des pixels réels, et le plancher de 11 px vaut tel quel. */
+.cva-stats {
+  display: flex;
+  flex-wrap: wrap;                 /* ⚠ en fenêtre étroite ils s'empilent,
+                                      plutôt que de déborder la section */
+  gap: 8px;
+  margin-top: 10px;
+}
+.cva-st {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(180, 83, 9, .22);
+  background: rgba(255, 255, 255, .72);
+  box-shadow: inset 0 1px 2px rgba(120, 72, 12, .07);
+  color: #92400e;
+  white-space: nowrap;             /* ⚠ le chiffre ne se sépare JAMAIS de son
+                                      libellé : « 42 » seul ne dit rien */
+}
+.cva-st > i { align-self: center; font-size: 11px; color: #b45309; }
+.cva-st b {
+  font-family: var(--pg-font-display, 'Fraunces', serif);
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+  color: #7c2d12;
+}
+.cva-st > span { font-size: 12.5px; }
+
+/* ═══ LA PASTILLE DE NOUVEAUTÉ ══════════════════════════════════════
+   « Lorsque la carto est validée une fois soumise il serait bon d'avoir une
+     pastille rouge sur le bouton marron pour mentionner un changement, car
+     comme par défaut la section est pliée on ne verra pas bien. »
+   ⚠⚠ ELLE EST DEDANS, et c'est une contrainte, pas un choix : `.cva-rond`
+   est en `overflow: hidden` + `border-radius: 50%` — ce que le verre liquide
+   exige (ses pseudo-éléments débordent de 45 %). Une pastille au coin
+   supérieur droit tomberait HORS du disque et serait rognée net. Centrée en
+   haut, elle tient entièrement dedans : à 26 px du bord gauche et 7 px du
+   haut, son coin le plus lointain est à 20 px du centre pour un rayon de 26.
+   ⚠ `z-index: 4` : au-dessus des deux pseudo-éléments (1 et 2) ET du
+   chevron (3) — c'est elle qu'on doit voir. */
+.cva-pastille {
+  position: absolute;
+  z-index: 4;
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #dc2626;
+  border: 1.5px solid #fff5e6;
+  box-shadow: 0 1px 3px rgba(80, 10, 10, .45);
+  animation: cvaPastille 1.8s ease-in-out infinite;
+}
+.cva-pastille[hidden] { display: none; }
+@keyframes cvaPastille {
+  0%, 100% { box-shadow: 0 1px 3px rgba(80, 10, 10, .45),
+                         0 0 0 0 rgba(220, 38, 38, .55); }
+  55%      { box-shadow: 0 1px 3px rgba(80, 10, 10, .45),
+                         0 0 0 5px rgba(220, 38, 38, 0); }
+}
+
+.cva-manque, .cva-retour, .cva-mot {
+  margin: 9px 0 0;
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.cva-manque { background: rgba(180, 83, 9, .09); color: #7c2d12; }
+.cva-retour { background: rgba(190, 24, 93, .08); color: #831843; }
+.cva-mot    { background: rgba(255, 255, 255, .8); color: #78350f; }
+.cva-retour b, .cva-mot b { display: block; margin-bottom: 2px; }
+
+/* ⚠️ `[hidden]` est une règle du NAVIGATEUR : `.cva-saisie` pose un
+   `display`, une classe d'auteur l'emporte. Onzième fois que ce piège se
+   présente dans cette application. */
+.cva-saisie { display: grid; gap: 7px; margin-top: 10px; }
+.cva-saisie[hidden] { display: none; }
+.cva-saisie label {
+  font-size: 11.5px; font-weight: 700;
+  letter-spacing: .03em; text-transform: uppercase;
+  color: #92400e;
+}
+.cva-saisie textarea {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 10px;
+  border: 1px solid #e3cfb0;
+  background: #fff;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: var(--ink, #0f172a);
+  resize: vertical;
+}
+.cva-saisie textarea:focus { outline: 2px solid #d97706; outline-offset: 1px; }
+.cva-saisie textarea.est-vide { border-color: #dc2626; background: #fef2f2; }
+.cva-saisie-a { display: flex; justify-content: flex-end; gap: 8px; }
+
+@media (max-width: 900px) {
+  .cva-h { flex-wrap: wrap; }
+  .cva-a { width: 100%; justify-content: flex-end; }
 }
