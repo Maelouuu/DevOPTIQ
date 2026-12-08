@@ -2575,13 +2575,19 @@ document.addEventListener('visibilitychange', () => {
 canvas.addEventListener('mousedown', onDown);
 canvas.addEventListener('mousemove', onMove);
 canvas.addEventListener('mouseup',   onUp);
-canvas.addEventListener('dblclick',  onDbl);
+// ⚠️ Pas d'écouteur `dblclick` : sur une forme ou une flèche, `onDown`
+// re-rend le SVG et REMPLACE le nœud pressé. Le navigateur, qui ne trouve plus
+// de cible commune entre l'appui et le relâché, n'émet alors ni `click` ni
+// `dblclick` — mesuré dans Chromium : renommer une activité ou étiqueter une
+// flèche au double-clic ne faisait plus rien. Le double appui est lu sur
+// `mousedown` (e.detail = nombre de clics, compté par le système, pas par cible).
 canvas.addEventListener('wheel',     onWheel, { passive: false });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 function onDown(e) {
   e.preventDefault();
   if (labelEditing) commitLabel();
+  if (e.button === 0 && e.detail === 2 && !spaceDown && onDbl(e)) return;
 
   // Middle-button pan or Space+Left
   if (e.button === 1 || (e.button === 0 && spaceDown)) {
@@ -3474,20 +3480,22 @@ function onUp(e) {
   }
 }
 
+// Rend true quand le double appui a été consommé (forme ou flèche visée).
 function onDbl(e) {
-  if (window.OPTIQCARTO_READONLY) return;
+  if (window.OPTIQCARTO_READONLY) return false;
   const st = e.target.closest('[data-type="shape"]');
   if (st) {
     const sid = parseInt(st.getAttribute('data-id'));
     const s = state.shapes.find(s => s.id === sid);
-    if (s) startLabelEdit(s);
-    return;
+    if (!s) return false;
+    startLabelEdit(s);
+    return true;
   }
   const ct = e.target.closest('[data-type="conn"]');
   if (ct) {
     const cid = parseInt(ct.getAttribute('data-id'));
     const c = state.connections.find(c => c.id === cid);
-    if (!c) return;
+    if (!c) return false;
     if (c.userPts) {
       // Double-clic sur connexion avec tracé manuel → réinitialise le tracé
       c.userPts = null;
@@ -3497,7 +3505,9 @@ function onDbl(e) {
       const v = prompt(_L('editor.prompt.conn_label'), c.label || '');
       if (v !== null) { c.label = v.trim(); snapshot(); render(); }
     }
+    return true;
   }
+  return false;
 }
 
 function onWheel(e) {
