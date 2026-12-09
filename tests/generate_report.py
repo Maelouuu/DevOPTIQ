@@ -53,6 +53,7 @@ PAGE_LABELS = {
     "test_166_ecritures_exemptees": "Porte d'écriture — routes exemptées balayées par un compte user (RH, comptes)",
     "test_195_editeur_minicarte_calques_export": "Éditeur OptiqCarto exécuté — Cadrage, mini-carte, export SVG, calques, création plurielle",
     "test_199_editeur_gestes_souris": "Éditeur OptiqCarto exécuté — Gestes souris : molette, panoramique, lasso, poignées, coudes, bandes, double-clic, sauvegarde auto",
+    "test_200_editeur_agencement_et_trace": "Éditeur OptiqCarto exécuté — Agencement auto, polissage des tracés, losanges, mode Connexions, halo",
     "test_172_charge_travail_residuel": "Charge de travail — Branches résiduelles (analyses atypiques, verdict sans objet, gardes RH, lignes sans activité, replis du plan de formation)",
     "test_91_noms_uniques_et_historique": "Cartographie — Noms uniques et historique",
     "test_94_page_carte_scene": "Page Carte — Tuiles, dessin et liste",
