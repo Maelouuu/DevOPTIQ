@@ -21,6 +21,7 @@ finiraient par répondre deux choses de la même carte.
 ils sautent là où Chromium n'est pas installé, l'arbre d'image en particulier.
 """
 import io
+import json
 import os
 import re
 
@@ -36,6 +37,7 @@ HTML_MAP = "Code/routes/templates/activities_map.html"
 HTML_CONFIER = "Code/routes/templates/carto_confier_modal.html"
 HTML_NAV = "Code/routes/templates/header_buttons.html"
 JS_MAP = "static/js/activities_map.js"
+JS_NAV = "static/js/nav_identite.js"
 JS_VALID = "static/js/carto_validation.js"
 JS_EDITEUR = "static/optiqcarto/editor.js"
 CSS_MAP = "static/cartography.css"
@@ -789,6 +791,110 @@ class TestLEtatDansLaListeDesEntites:
             assert TRANSLATIONS["fr"][cle] != TRANSLATIONS["en"][cle], cle
         assert "{qui}" in TRANSLATIONS["fr"]["map.et_cours"]
         assert "{qui}" in TRANSLATIONS["en"]["map.et_cours"]
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  ⑥ bis — l'état DANS LA CELLULE DE NAV, là où l'on change de carto
+# ═══════════════════════════════════════════════════════════════════════════
+
+class TestLEtatDansLaCelluleDeNav:
+    """« Fais en sorte que l'état d'une carto apparaisse dans la liste de nos
+    entités dans notre cellule en haut à gauche de la nav. »
+
+    ⚠️ Rien à servir : ce panneau appelle DÉJÀ `/activities/api/entities`, la
+    même réponse que la liste de la page Carte — avec `carto_etat` et les
+    champions depuis le 09/12. C'est l'affichage qui manquait, et il manquait
+    au moment précis où l'on se demande dans quelle carto aller travailler.
+    """
+
+    def test_le_panneau_lit_bien_la_MEME_reponse(self):
+        """⚠️ S'il appelait un autre endpoint, l'état ne suivrait pas celui de
+        la page Carte au premier changement de l'un des deux."""
+        js = _sans_commentaires_js(_lire(JS_NAV))
+        assert "'/activities/api/entities'" in js, js[:200]
+
+    def test_la_pastille_est_rendue_dans_la_ligne(self):
+        js = _sans_commentaires_js(_lire(JS_NAV))
+        corps = _corps(js, js.index("function ligne"))
+        assert "etatCarto(e)" in corps, corps
+
+    def test_une_carte_VALIDEE_ne_porte_rien_dans_la_nav_NON_PLUS(self):
+        """⚠️ C'est l'état normal de presque toutes les lignes : une pastille
+        sur chacune ne dirait plus rien. Trois états parlent, le quatrième se
+        tait — ici comme sur la page Carte."""
+        js = _sans_commentaires_js(_lire(JS_NAV))
+        corps = _corps(js, js.index("function etatCarto"))
+        assert "'valide'" in corps and "return ''" in corps, corps
+
+    def test_les_trois_etats_qui_PARLENT_sont_rendus(self):
+        js = _sans_commentaires_js(_lire(JS_NAV))
+        corps = _corps(js, js.index("function etatCarto"))
+        for cle in ("et_valider", "et_confier", "et_cours"):
+            assert "T('%s')" % cle in corps, (cle, corps)
+        assert "champions" in corps, corps
+
+    def test_les_libelles_sont_LES_MEMES_que_ceux_de_la_page_Carte(self):
+        """⚠️⚠️ Un seul fait, un seul mot. Deux jeux d'étiquettes pour l'état
+        d'une carte finiraient par en dire deux choses — et c'est le même
+        écran, à deux endroits."""
+        nav = _sans_commentaires_html(_lire(HTML_NAV))
+        carte = _sans_commentaires_html(_lire(HTML_MAP))
+        for cle in ("map.et_confier", "map.et_cours", "map.et_valider"):
+            assert "t('%s')" % cle in nav, (
+                "la nav doit lire la clé de la page Carte, pas une jumelle : "
+                "%s" % cle)
+            assert "t('%s')" % cle in carte, cle
+
+    def test_la_page_SERT_vraiment_les_trois_libelles(self, auth_client):
+        """Le contrôle qui compte : ce que le navigateur reçoit, pas ce que le
+        gabarit écrit."""
+        from Code.translations import TRANSLATIONS
+        html = auth_client.get("/activities/view").get_data(as_text=True)
+        i = html.index("window.NAVID_I18N")
+        # ⚠️ On borne sur `};`, jamais sur la première accolade fermante :
+        # `act_n` vaut « {n} activités » et refermerait le bloc en son milieu.
+        bloc = html[i:html.index("};", i)]
+        for cle in ("map.et_confier", "map.et_cours", "map.et_valider"):
+            # ⚠️ La langue de la session appartient au fichier qui a tourné
+            # avant celui-ci : on vérifie que le serveur a RÉSOLU la clé, dans
+            # l'une ou l'autre langue — jamais qu'il a servi le français.
+            # ⚠️ `| tojson` échappe hors ASCII : « · » part en `·`, et la
+            # chaîne du catalogue ne se retrouve pas telle quelle.
+            valeurs = []
+            for lang in ("fr", "en"):
+                v = TRANSLATIONS[lang][cle]
+                valeurs += [v, json.dumps(v)[1:-1]]
+            assert any(v in bloc for v in valeurs), (cle, valeurs, bloc)
+            assert cle not in bloc, "la clé brute est servie : %s" % cle
+
+    def test_la_pastille_n_est_PAS_GRISEE_par_un_selecteur_de_descendant(self):
+        """⚠️⚠️ `.navmoi-c-id span` vaut (0,1,1) et bat `.navmoi-c-et`
+        (0,1,0) sur la `color` : la pastille serait sortie grise, quelle que
+        soit la sienne — le piège de spécificité que cette feuille a déjà payé
+        trois fois. On vise la LIGNE, pas ses descendants."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        assert ".navmoi-c-id span" not in css, (
+            "ce sélecteur de descendant reprendrait la couleur de la pastille")
+        assert ".navmoi-c-meta" in css
+
+    def test_le_texte_de_la_pastille_a_son_PROPRE_span(self):
+        """⚠️ `text-overflow` ne s'applique pas au texte NU d'un conteneur
+        flex, qui en devient un élément anonyme : sans ce span, un nom de
+        champion long passerait à la ligne au milieu d'une pilule de 320 px."""
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        i = css.index(".navmoi-c-et > span")
+        regle = css[i:css.index("}", i)]
+        assert "text-overflow" in regle and "ellipsis" in regle, regle
+        js = _sans_commentaires_js(_lire(JS_NAV))
+        corps = _corps(js, js.index("function pastille"))
+        assert "'<span>' + esc(texte) +" in corps, corps
+
+    def test_les_trois_classes_d_etat_sont_declarees(self):
+        css = _sans_commentaires_css(_lire(CSS_NAV))
+        for classe in (".navmoi-c-et",
+                       ".navmoi-c-et.est-confier",
+                       ".navmoi-c-et.est-soumis"):
+            assert classe in css, classe
 
 
 # ═══════════════════════════════════════════════════════════════════════════

@@ -17634,6 +17634,67 @@ Confier (la case du forçage, et cocher un second compte décoche le premier), l
 pastille « 1 » sur le bouton de la nav — zéro erreur console, zéro débordement
 horizontal, zéro fuite française sur l'écran anglais.
 
+#### ⑥ bis — l'état dans la CELLULE DE NAV (2026-12-09, même jour)
+
+« Fais en sorte que l'état d'une carto apparaisse dans la liste de nos entités
+dans notre cellule en haut à gauche de la nav. »
+
+⚠️ **Il n'y avait RIEN à servir** : ce panneau appelle déjà
+`/activities/api/entities`, la même réponse que la liste de la page Carte —
+avec `carto_etat` et les champions depuis le matin. C'est l'AFFICHAGE qui
+manquait, et il manquait au moment précis où l'on se demande dans quelle carto
+aller travailler : ce panneau n'est ouvert que pour en CHANGER.
+
+- ⚠️ **Les MÊMES clés que la page Carte** (`map.et_*`), pas des jumelles sous
+  un autre nom : un seul fait, un seul mot. Un cliquet compare les deux
+  injections — si l'une change, l'autre doit suivre.
+- ⚠️⚠️ **Une carte VALIDÉE ne porte RIEN, ici comme là-bas** : c'est l'état
+  normal de presque toutes les lignes, une pastille sur chacune ne dirait plus
+  rien. Trois états parlent, le quatrième se tait.
+- ⚠️ Le nom du champion est DANS la pastille, bornée par une **ellipse** : le
+  panneau fait 320 px et ne grandit pas. Mesuré avec un nom de cinquante
+  signes — panneau 256 px réels **avant comme après**, page sans débordement,
+  texte tronqué, pastille à 19 px du bord du bouton ; seule la ligne passe de
+  38 à 51 px, la pastille prenant sa propre ligne. Le texte reste ENTIER dans
+  le document : un lecteur d'écran l'énonce en entier.
+
+⚠️⚠️ **Le piège de spécificité, pour la quatrième fois dans cette feuille.**
+`.navmoi-c-id span` est un sélecteur de DESCENDANT : il vaut (0,1,1) et bat
+`.navmoi-c-et` (0,1,0) sur la `color` — la pastille serait sortie GRISE, quelle
+que soit la sienne, et seulement elle. On vise désormais la ligne elle-même
+(`.navmoi-c-meta`), et le piège n'existe plus. Un cliquet interdit le retour du
+sélecteur.
+
+⚠️⚠️ **`text-overflow` ne s'applique PAS au texte nu d'un conteneur flex** :
+il en devient un élément anonyme. Sans un `<span>` autour, l'ellipse ne se
+dessine jamais et un nom long passe à la ligne au milieu d'une pilule.
+
+⚠️ **Deux de MES cliquets n'ont pas tenu au premier essai**, et les deux pour
+une raison qui se reproduira. Le bloc servi se borne sur `};`, jamais sur la
+première accolade fermante — `act_n` vaut « {n} activités » et refermait le
+bloc en son milieu. Et `| tojson` **échappe hors ASCII** : « · » part en
+`·`, donc la chaîne du catalogue ne se retrouve pas telle quelle dans le
+HTML ; on compare aussi à sa forme encodée.
+⚠️ Le même cas comparait au FRANÇAIS : la langue de la session appartient au
+fichier qui a tourné avant. On vérifie que le serveur a RÉSOLU la clé, dans
+l'une ou l'autre langue — jamais qu'il a servi le français.
+
+ℹ️ **La cellule repliée, elle, ne porte pas l'état** : elle est déjà si serrée
+que le nom du compte disparaît sous 1180 px réels. C'est la LISTE qui a été
+demandée, et c'est là que l'information décide.
+
+Cliquets : `test_199` passe de 41 à **50 cas** ; **neuf défauts remis un par
+un, neuf cliquets tombés**. Suite : **6 596 passés, 1 sauté** ;
+`tools/repet_image.sh` **6 388 passés, 0 échec**, et les 50 cas de `test_199`
+y tournent **sans un seul saut** — ils ne lisent que des gabarits et du
+statique, que l'arbre d'image garde.
+
+Éprouvé au banc (`tools/devrun_partage.py`, 1600 × 1000) dans les deux
+langues, sur capture : les quatre cas présents en même temps — « En cours ·
+Lou Vasseur », « À valider », « À confier » et trois cartes validées muettes —
+puis « In progress · Lou Vasseur », « To approve », « To entrust ». Zéro
+erreur console, zéro débordement horizontal.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

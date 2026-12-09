@@ -216,6 +216,13 @@
     active:  {{ t('nav.me_active')   | tojson }},
     act_1:   {{ t('nav.me_act_1')    | tojson }},
     act_n:   {{ t('nav.me_act_n')    | tojson }},
+    {#- ⚠️ Les MÊMES clés que la liste des entités de la page Carte, pas des
+        jumelles sous un autre nom : c'est le même fait — l'état de la carte —
+        et deux jeux d'étiquettes finiraient par dire deux choses de la même
+        carto. Un cliquet garde l'égalité des deux injections. -#}
+    et_confier: {{ t('map.et_confier') | tojson }},
+    et_cours:   {{ t('map.et_cours')   | tojson }},
+    et_valider: {{ t('map.et_valider') | tojson }},
   };
 </script>
 <script src="{{ url_for('static', filename='js/nav_identite.js') }}"></script>
