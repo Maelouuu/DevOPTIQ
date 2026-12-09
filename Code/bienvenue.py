@@ -403,6 +403,42 @@ def attentes(user=None, lang=None):
     except Exception:
         pass
 
+    # ── Les cartes que J'AI soumises et qui attendent une décision ─────
+    # ⚠️⚠️ La ligne qui MANQUAIT. « Si je vais sur une autre entité ou que je
+    # quitte, quand je me reconnecte je n'ai plus aucun message : je peux donc
+    # oublier que j'ai une carte en cours et toujours pas validée par le
+    # coordinateur » (09/12). La ligne « confiées à dessiner » ci-dessus
+    # disparaît à la SOUMISSION — c'est précisément le moment où l'attente
+    # commence, et plus rien ne la disait.
+    #
+    # ⚠️ Un COUNT sur deux colonnes, jamais `a_valider()` : celui-là charge
+    # les entités et consulte un droit par carto, et cette fenêtre est rendue
+    # à CHAQUE page.
+    #
+    # ⚠️ `carto_par_id` est celui de la SOUMISSION tant que la carte est
+    # soumise : `valider()` l'écrase ensuite par le validateur. C'est donc
+    # bien « ma » carte, et seulement jusqu'à la décision.
+    try:
+        from Code.carto_validation import ETAT_SOUMIS as _CARTE_SOUMIS
+        from Code.models.models import Entity
+        n = (Entity.query
+             .filter(Entity.carto_etat == _CARTE_SOUMIS,
+                     Entity.carto_par_id == user.id)
+             .count())
+        if n:
+            # ⚠️ Ton NEUTRE, et c'est un choix : « attention » désigne ce qui
+            # attend MON geste (un brouillon à envoyer, une carte à dessiner).
+            # Ici j'attends quelqu'un d'autre — il n'y a rien à faire, juste à
+            # ne pas l'oublier. Et `wp-attente--<ton>` est une CLASSE CSS :
+            # un ton inventé ne peindrait rien.
+            liste.append({"cle": "ma_carte", "n": n, "ton": "neutre",
+                          "libelle": (t('carte.att_soumise_1', lang) if n == 1
+                                      else t('carte.att_soumise_n', lang)
+                                      .replace('{n}', str(n))),
+                          "href": "/activities/map"})
+    except Exception:
+        pass
+
     # ── Les séances d'évaluation que VOUS tenez ────────────────────────
     # ⚠️ Un COUNT indexé (`date_prevue`), pas `_sessions_lisibles` : celui-ci
     # charge TOUTES les sessions pour un statut élevé, ce qui n'est pas une

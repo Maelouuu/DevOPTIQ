@@ -1380,6 +1380,9 @@ def admin_migrate_entities():
                 vsdx_filename   = base_entity.vsdx_filename,
                 optiqcarto_data = base_entity.optiqcarto_data,
                 is_active       = False,
+                # ⚠️ VALIDÉE : la copie arrive avec le diagramme de la
+                # source. Le défaut de la colonne est 'creation' (09/12).
+                carto_etat      = "valide",
                 created_at      = datetime.utcnow(),
                 updated_at      = datetime.utcnow(),
             )

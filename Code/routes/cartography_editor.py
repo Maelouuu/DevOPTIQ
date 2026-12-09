@@ -1030,11 +1030,16 @@ def api_import():
         created = False
     else:
         wanted = (request.form.get("name") or meta.get("name") or "").strip()
+        from Code.carto_validation import ETAT_VALIDE as _CARTO_VALIDE
         entity = Entity(
             name=_unique_entity_name(wanted, user_id),
             description=meta.get("description", ""),
             owner_id=user_id,
             is_active=True,
+            # ⚠️ VALIDÉE d'emblée : un paquet `.optiqcarto` arrive avec son
+            # diagramme. Le défaut de la colonne est 'creation', qui veut dire
+            # « reste à dessiner » (09/12).
+            carto_etat=_CARTO_VALIDE,
         )
         db.session.add(entity)
         created = True

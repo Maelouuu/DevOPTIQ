@@ -17409,6 +17409,231 @@ peser » — doit éteindre ses événements, le prochain air compris.
 une règle en cite la forme), et il ancre en **début de ligne** : `.cs-pliable`
 est la sous-chaîne de `.cs-pliable-in` ET de `.cs-actions.a-mesure .cs-pliable`.
 
+### LE CIRCUIT DE LA CARTE, repris sur huit points (2026-12-09)
+
+Le boss a joué le parcours complet — créer une entité, la confier, la dessiner,
+la soumettre, la valider — et en a rapporté onze points. Chacun a été confronté
+au code AVANT d'être corrigé : **neuf exacts, deux dont la cause n'est pas
+celle supposée, un qui n'en était pas un**.
+
+⚠️⚠️ **TROIS points sont le MÊME trou vu de trois côtés** : la carte n'était
+pas tenue pendant qu'un autre la dessinait. Un seul prédicat les ferme —
+`carto_validation.confiee_a_autrui` — et c'est délibéré : deux prédicats
+finiraient par répondre deux choses de la même carte.
+
+#### ① La création plurielle posait une forme sur TOUTES les bandes
+
+« On met 2 pour projet, on a bien 2 nouvelles activités sur la ligne mais on a
+AUSSI une activité nouvelle qui se positionne sur toutes les bandes. »
+
+⚠️ **La cause tenait à un chiffre.** `vals[state.bands.indexOf(band)] = 1`
+(editor.js) initialisait CHAQUE bande à 1, et le bouton « Créer » garde tout ce
+qui est `> 0` : demander 2 sur une bande en posait 2 là et **une partout
+ailleurs**. Le boss proposait de retirer la fonction — elle marche, elle
+partait du mauvais chiffre. ⚠️ Le zéro s'écrit à DEUX endroits (ce qui décide,
+et le compteur affiché) : l'écran et la décision divergeraient sinon.
+
+#### ② « Valider » tranchait une carte qu'un champion dessinait encore
+
+⚠️ La cause était une décision ÉCRITE : `valider()` accepte depuis `creation`
+pour le coordinateur qui dessine SA carte — « il n'a personne à qui la
+soumettre, et attendre une soumission qui ne viendra jamais le laisserait
+coincé ». Elle valait aussi pour une carte CONFIÉE, et le palier (un diagramme,
+une activité) est atteint bien avant qu'une carte soit finie : le champion
+perdait la main sur son propre travail. L'acceptation reste pour le seul cas
+qui la justifie ; `confiee_a_autrui` la ferme pour les autres (`pas_soumise`),
+et le bouton quitte le visage *attente*.
+
+#### ③ Le champion modifiait encore après avoir soumis — et c'était PIRE
+
+⚠️⚠️ `can_edit` et `/cartography/api/save` étaient bien fermés pendant
+l'examen. Mais **`can_propose` restait VRAI** : l'éditeur s'ouvrait avec tous
+ses outils, son bouton devenait « Proposer la modification », et
+`create_change` n'avait **aucune garde d'examen** — une proposition pouvait se
+déposer sur la carte même qu'on examinait, et son application écrasait le
+diagramme tranché.
+
+`can_propose` ferme donc **l'examen**, et **la carte confiée à quelqu'un
+d'autre** — sans quoi le coordinateur, à qui `can_edit` refuse désormais une
+carte confiée, aurait proposé par-dessus le travail du champion. ⚠️ Comme
+`est_lecture_seule` vaut exactement « ni enregistrer ni proposer », l'éditeur
+s'ouvre alors SANS ses outils — refuser au seul moment d'enregistrer laisserait
+travailler dix minutes avant d'apprendre qu'on n'en avait pas le droit.
+
+⚠️⚠️ **Et surtout PAS « tout ce qui n'est pas validé », qui était la première
+écriture : elle a fait tomber 75 cas.** Une carto commune peut rester en
+`creation` — `set_access` la rend commune sans passer par `valider()`, et le
+défaut de la colonne est `creation` pour toute entité née après la reprise
+(copie déposée, paquet importé, clone du panel). Fermer là-dessus tuait le
+régime des propositions sur des cartos qui l'avaient toujours eu. **On ferme
+les deux cas RÉELS, pas une famille** — et le cliquet le tient en trois
+injections : la garde entière, puis chacune de ses deux moitiés.
+
+#### ④ « Changer » ne changeait pas : il AJOUTAIT
+
+⚠️⚠️ Deux défauts, pas un. `confier()` n'appelait `set_acces_nomme(…, True)`
+que sur les cochés et rien sur les autres : **décocher quelqu'un ne le retirait
+pas**, donc on ne pouvait pas reprendre la carte à un champion. Et rien ne
+bornait le nombre.
+
+La liste envoyée REMPLACE désormais celle en place (la fenêtre pré-coche les
+champions en place, donc ce qu'elle renvoie EST la liste voulue), et **un seul
+champion** sauf forçage explicite — deux dessinateurs sur un même diagramme
+s'écrasent l'un l'autre, chaque enregistrement remplaçant le `optiqcarto_data`
+de l'autre. La fenêtre le dit, la case le force, le serveur refuse
+(`plusieurs_champions`).
+
+⚠️ « À quelqu'un d'autre » veut dire **que je n'en suis pas**, pas « il y en a
+un autre que moi » : avec deux champions, compter le premier comme un tiers
+retirerait au second le crayon qu'on vient de lui donner.
+
+#### ⑤ Le coordinateur éditait pendant que le champion dessinait
+
+`can_edit` rend faux pour qui n'est pas dans la liste des confiés, pendant la
+création.
+
+⚠️ **Le prix est écrit** : cette porte ouvre aussi le RENOMMAGE
+(`/api/entities/<id>` PATCH), l'import Visio et `can_fill`. Le coordinateur ne
+renomme donc plus une carte qu'il a confiée — ce qui se tient : il l'a nommée
+en la créant.
+
+⚠️⚠️ **Et il fallait une porte de sortie, sans quoi la livraison enferme.**
+Depuis qu'il ne dessine ni ne valide une carte confiée, rien ne la lui rendrait
+si le champion s'en désintéresse ou quitte l'entreprise.
+`carto_validation.reprendre` (bouton « Reprendre la carte », visage *attente*)
+retire tous les champions et emporte la consigne — elle s'adressait à quelqu'un
+qui n'a plus la carte. Le droit est celui de CONFIER : reprendre, c'est confier
+à l'envers.
+
+#### ⑥ Le champion oubliait sa carte — le rappel EXISTAIT
+
+⚠️ La fenêtre de bienvenue porte « n cartes vous ont été confiées à dessiner »
+tant que la carte est en création. Mais elle ne se MONTRE que si le changelog a
+bougé (`montrer = signature != deja`) : **lue une fois, elle ne revient plus**.
+Et une carte SOUMISE n'avait aucune ligne du tout.
+
+Deux correctifs. La ligne manquante (`ma_carte`, un COUNT sur deux colonnes —
+jamais `a_valider()`, qui charge les entités, dans une fenêtre rendue à CHAQUE
+page), et **une pastille permanente sur le bouton de réouverture**, dans la
+nav.
+
+⚠️⚠️ **On ne force PAS la fenêtre à revenir** : elle est MODALE, et la
+remontrer à chaque page tant qu'il reste du travail est exactement le défaut
+corrigé le 31/10. La pastille ne bloque rien, et ce bouton vit déjà dans la
+zone qui ne défile pas. ⚠️ Elle est posée au coin, DEHORS : `.nav-bienvenue`
+n'a pas d'`overflow: hidden`, contrairement au disque de verre du bandeau de la
+page Carte où la même pastille aurait été rognée net.
+
+#### ⑦ Ni l'état ni le champion dans la liste des entités
+
+⚠️ L'information EXISTAIT — le bandeau de la carto ACTIVE nomme le champion
+dans le visage *attente* — et nulle part dans la liste, c'est-à-dire là où l'on
+choisit laquelle ouvrir. `/api/entities` porte désormais `carto_etat` et les
+`champions`, en **UNE** requête pour toute la liste (un `IN (…)` est sûr ici :
+une instance porte quelques dizaines d'entités, pas les six cents activités
+d'une carto du pilote).
+
+⚠️⚠️ **Une carte VALIDÉE ne porte RIEN.** C'est l'état normal de presque toutes
+les lignes : une pastille sur chacune ne dirait plus rien, et on cesserait de
+lire celles qui comptent. Trois états parlent, le quatrième se tait.
+
+#### ⑧ L'entité active se perdait à la déconnexion
+
+⚠️⚠️ **La cause n'est PAS celle que le boss supposait** (« comme la nouvelle
+map n'est pas validée, je suppose que cela ne fonctionne pas »). `get_active`
+ne rangeait l'entité active que dans la **session Flask** — « Stocke l'ID dans
+la session (pas en base) », c'était écrit — qui meurt à la déconnexion, et le
+repli est « sa première entité par ordre d'insertion » : un champion ne POSSÈDE
+pas la carto qu'on lui confie, donc il atterrissait ailleurs. **Le défaut valait
+pour tout le monde.**
+
+`users.active_entity_id` (migration à chaud). ⚠️ **AUCUNE clé étrangère**,
+délibérément — comme `usage_events.user_id` : une FK vers `entities`
+obligerait à détacher la colonne dans la cascade de suppression d'une carto, et
+PostgreSQL refuserait la suppression là où SQLite l'accepte, donc le défaut ne
+se verrait qu'en production. Un identifiant caduc est revalidé par `can_read` et
+remplacé.
+
+⚠️⚠️ **L'écriture passe par une connexion DÉDIÉE** (`pulse_track`, la sonde de
+`get_calendar_params`) : `get_active` est appelée depuis des routes qui
+ÉCRIVENT, et un `commit()` sur leur session validerait leur travail à moitié
+écrit — un `rollback` le jetterait.
+ℹ️ Conséquence pour le balayage de `test_166` : activer une carto écrit
+désormais dans `users`. C'est SA ligne et une préférence d'affichage ;
+l'inventaire des écritures permises le dit.
+⚠️ **Mesuré, et la limite est écrite** : sous SQLite le verrou est au FICHIER,
+donc l'UPDATE échoue **en silence** tant qu'une transaction ORM est ouverte (la
+sonde l'a montré, le travail en attente restant intact). D'où les deux
+activations délibérées — `/api/entities/<id>/activate` et `/carto/<id>/
+consulter` — qui appellent `Entity.set_active` **APRÈS** leur commit, et plus
+une affectation nue de `session['active_entity_id']`.
+
+#### ⚠️⚠️ Le piège que ⑤ a ouvert : une carto qui arrive FAITE
+
+Le défaut de `carto_etat` est `creation` — « reste à dessiner ». Or **trois
+chemins créent une entité PORTEUSE d'un diagramme** : le dépôt d'une copie
+(`_deposer_copie`), l'import d'un paquet `.optiqcarto` (`api_import`) et le
+clone du panel. Leur destinataire lisait donc « Cette carte est en création ·
+Soumettre la carte » sur une carto finie — c'était vrai depuis le 05/12 et
+sans grande conséquence. Depuis ⑤ ça mord : qu'on y nomme un compte depuis la
+matrice d'accès, et `confiee_a_autrui` en retire le crayon à son propriétaire.
+
+Les trois naissent désormais `valide`. ⚠️ **Tout chemin qui crée une entité
+porteuse d'un diagramme doit le dire** — le défaut de la colonne ne parle que
+du circuit où quelqu'un dessine.
+
+ℹ️ Le décor de `test_196` tombait pile dedans (une entité créée en base,
+sans propriétaire, avec un `EntityUserAccess`) : il pose maintenant
+`carto_etat="valide"`, exactement comme `test_112` et `test_114` posent
+`socle_etat="valide"` — le sujet de ce fichier est la cascade de suppression,
+pas le régime de la carte.
+
+#### Ce qui N'EST PAS un défaut, et qu'il ne faut pas « corriger »
+
+Rien ici : les onze points étaient tous recevables. Mais deux ont été renversés
+dans leur CAUSE (⑥ et ⑧), et un dans sa SOLUTION (① : un chiffre, pas une
+fonction à retirer).
+
+ℹ️ **La question de l'import multi-onglets, elle, n'appelle aucun code.** La
+lecture du boss est juste : `injecter_groupes` crée les rôles (garant,
+réalisateur, approbateur) ET les outils par get-or-create depuis le SEUL onglet
+des tâches — les onglets rôles et outils n'ajoutent donc rien pour ce qu'une
+tâche cite. Ce n'est pas un double traitement destructeur (c'est idempotent),
+c'est inutile. Leur seul usage réel : un rôle ou un outil que **personne ne
+cite**, le catalogue qu'on pré-charge. Et sa sous-question a une réponse
+fraîche : les outils sont **redevenus spécifiques à l'entité le 08/12**.
+
+#### Mesures
+
+Cliquets : `tests/test_199_retours_du_09_12.py` (**41 cas** ; **20 défauts
+remis un par un, 20 cliquets tombés** — la garde de ③ comptant pour trois,
+entière puis chacune de ses deux moitiés). Suite : **6 587 passés, 1 sauté** ;
+`tools/repet_image.sh` **6 288 passés, 0 échec** (et aucun des six fichiers
+touchés n'y saute : 280 passés, 0 sauté).
+
+**Deux cas RÉÉCRITS, jamais supprimés** — un cas qui affirme une règle
+remplacée ne garde plus rien, et le supprimer ne garde rien non plus :
+`test_192`, dont le témoin « le propriétaire renomme avant la soumission »
+affirmait exactement ce que ⑤ retire (il le prend désormais avant le confiage,
+et le SUJET — le gel de l'examen tient le renommage — ne bouge pas) ; et
+`test_195`, dont le geste de la création plurielle cliquait une fois en moins
+et une fois en trop, parce que les compteurs partaient de 1.
+
+⚠️⚠️ **Un cliquet est resté VERT au premier essai, et c'est le piège
+habituel** : « une session neuve revient sur la carto travaillée » passait
+parce que le champion n'avait qu'UNE entité accessible — le repli y retombait
+par chance. Le décor lui donne maintenant sa PROPRE carto, où le repli
+l'enverrait, et le cas prouve enfin quelque chose.
+
+Éprouvé au banc (`tools/devrun_partage.py`, 1600 × 1000) dans les DEUX langues,
+**sur capture** : le bandeau du coordinateur (« Vous attendez la carte · Confiée
+à Lou Vasseur », **Changer** et **Reprendre la carte**, plus aucun « Valider »),
+celui du champion (**Soumettre la carte**), la liste des entités (deux pastilles
+« En cours · Lou Vasseur », rien sur les quatre cartes validées), la fenêtre
+Confier (la case du forçage, et cocher un second compte décoche le premier), la
+pastille « 1 » sur le bouton de la nav — zéro erreur console, zéro débordement
+horizontal, zéro fuite française sur l'écran anglais.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

@@ -328,6 +328,42 @@
   background: rgba(255, 255, 255, 0.10);
   border-color: rgba(255, 255, 255, 0.55);
 }
+
+/* ⚠️⚠️ LA PASTILLE DE CE QUI ATTEND (09/12). Le rappel vivait dans la fenêtre
+   de bienvenue, qui ne se montre que si le changelog a bougé : lue une fois,
+   plus rien ne disait qu'une carte restait en cours. On ne force pas la
+   fenêtre à revenir — elle est modale, et la remontrer à chaque page est le
+   défaut corrigé le 31/10 ; c'est le BOUTON qui le porte, en permanence et
+   sans rien bloquer.
+
+   ⚠️ Elle est posée au coin, DEHORS : `.nav-bienvenue` n'a pas d'`overflow:
+   hidden` (contrairement au disque de verre du bandeau de la page Carte, où
+   la même pastille aurait été rognée net). Le `position: relative` est ici,
+   pas sur un parent.
+
+   ⚠️ AMBRE, la couleur de la gouvernance — et un anneau sombre pour qu'elle
+   se détache du verre de la nav, qui est clair par transparence. */
+.nav-bienvenue { position: relative; }
+.nav-bienvenue.a-du-neuf { border-color: rgba(245, 158, 11, 0.75); }
+.nav-bienvenue-n {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #3f2504;
+  border: 2px solid rgba(40, 40, 40, 0.65);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
 .logout-btn i { font-size: 12px; }
 .logout-btn span {
   opacity: 1; max-width: none; overflow: visible;

@@ -166,9 +166,29 @@
          déconnexion vivent déjà dans cette zone qui ne défile pas : c'est la
          place des commandes qui ne mènent nulle part. -->
     {% if bienvenue and bienvenue.portes %}
-    <button type="button" class="nav-bienvenue" id="nav-bienvenue"
-            title="{{ t('welcome.reopen') }}" aria-label="{{ t('welcome.reopen') }}">
+    {# ⚠️⚠️ LA PASTILLE DE CE QUI ATTEND. « Quand je me reconnecte je n'ai plus
+       aucun message, donc je peux oublier que j'ai une carte en cours »
+       (09/12) : le rappel EXISTAIT — la fenêtre de bienvenue porte « n cartes
+       vous ont été confiées à dessiner » tant que la carte est en création —
+       mais elle ne se MONTRE que si le changelog a bougé depuis la dernière
+       lecture. Lue une fois, elle ne revient plus.
+
+       ⚠️ On ne force PAS la fenêtre à se rouvrir : elle est MODALE, et la
+       remontrer à chaque page tant qu'il reste du travail est exactement le
+       défaut corrigé le 31/10 (« la fenêtre revenait à chaque page »). La
+       pastille, elle, est permanente et ne bloque rien — et ce bouton vit
+       déjà dans la zone qui ne défile pas, à côté de la déconnexion.
+
+       ⚠️ Le compte est celui des LIGNES d'attente, pas la somme de leurs
+       nombres : c'est « ce qui vous attend » en nature, et la fenêtre les
+       détaille. #}
+    {% set n_att = (bienvenue.attentes or []) | length %}
+    <button type="button" class="nav-bienvenue{% if n_att %} a-du-neuf{% endif %}"
+            id="nav-bienvenue"
+            title="{{ (t('welcome.attend_1') if n_att == 1 else t('welcome.attend_n')|replace('{n}', n_att)) if n_att else t('welcome.reopen') }}"
+            aria-label="{{ (t('welcome.attend_1') if n_att == 1 else t('welcome.attend_n')|replace('{n}', n_att)) if n_att else t('welcome.reopen') }}">
       <i class="fa-solid fa-hand-sparkles" aria-hidden="true"></i>
+      {% if n_att %}<span class="nav-bienvenue-n" aria-hidden="true">{{ n_att }}</span>{% endif %}
     </button>
     {% endif %}
 

@@ -420,16 +420,24 @@ class TestLeChampionDessineEtSoumet:
         ⚠️ Les deux autres cliquets de ce bloc ne gardaient PAS cette garde —
         chacun s'arrête à une barrière posée plus tôt. Mesuré : le gel de
         `can_edit` retiré, ils restaient verts tous les deux.
+
+        ⚠️⚠️ Le témoin « il renomme avant » est pris AVANT de confier, et plus
+        entre le confiage et la soumission. C'est le correctif du 09/12 : le
+        propriétaire ne dessine plus une carte confiée à quelqu'un d'autre, et
+        `can_edit` ouvre aussi le renommage — il ne la renomme donc plus sous
+        les pieds de celui qui la dessine. Le SUJET du cas ne bouge pas (le
+        gel de l'examen tient le renommage), c'est sa prémisse qui a changé de
+        règle : la garder affirmerait ce qu'on vient de retirer.
         """
         from Code.models.models import Entity
-        _confier(app, scene["entite"], scene["champ"])
-        c = _cli(app, scene["champ"])
-        _dessiner(c, scene["entite"])
         co = _cli(app, scene["coord"])
-        # Avant la soumission, le propriétaire renomme.
+        # Personne ne la dessine encore : le propriétaire renomme.
         assert co.patch("/activities/api/entities/%d" % scene["entite"],
                         json={"name": "Carte renommée %s" % scene["marque"]}
                         ).status_code == 200
+        _confier(app, scene["entite"], scene["champ"])
+        c = _cli(app, scene["champ"])
+        _dessiner(c, scene["entite"])
         c.post("/cartography/api/carto/%d/soumettre" % scene["entite"], json={})
         r = co.patch("/activities/api/entities/%d" % scene["entite"],
                      json={"name": "Pendant %s" % scene["marque"]})

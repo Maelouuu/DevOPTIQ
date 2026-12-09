@@ -117,6 +117,21 @@
      lit comme un décor, et on ne comprend pas qu'il attend quelque chose. */
   .cfc-b:disabled{cursor:not-allowed; filter:saturate(.35)}
 
+  /* ⚠️ UN SEUL CHAMPION par défaut, et le forçage se dit. « Quelle
+     conséquence en terme de flux de contrôle si j'affecte la carte à deux
+     champions ? » (09/12) : deux dessinateurs sur un même diagramme
+     s'écrasent l'un l'autre, chaque enregistrement remplaçant le
+     `optiqcarto_data` de l'autre. Le serveur refuse de son côté
+     (`plusieurs_champions`) — cette case n'est pas une sécurité, c'est la
+     façon de le DIRE. */
+  .cfc-plus{display:flex; align-items:flex-start; gap:9px; margin-top:4px;
+    padding:9px 11px; border-radius:10px; cursor:pointer;
+    background:#fffbeb; border:1px solid #fde68a}
+  .cfc-plus input{margin:2px 0 0; flex-shrink:0; width:14px; height:14px;
+    accent-color:#d97706}
+  .cfc-plus span{min-width:0; font-size:12px; color:#92400e; line-height:1.45}
+  .cfc-plus b{display:block; font-size:13px; font-weight:600; color:#7c2d12}
+
   @media (max-width:620px){
     .cfc-foot{flex-wrap:wrap}
     .cfc-n{flex:1 0 100%; order:-1; margin-bottom:2px}
@@ -138,6 +153,10 @@
                aria-label="{{ t('carte.cf_cherche') }}">
         <div class="cfc-liste" id="cfc-liste"></div>
         <p class="cfc-vide" id="cfc-vide" hidden></p>
+        <label class="cfc-plus" for="cfc-plusieurs">
+          <input type="checkbox" id="cfc-plusieurs">
+          <span><b>{{ t('carte.cf_plusieurs') }}</b>{{ t('carte.cf_plusieurs_d') }}</span>
+        </label>
       </div>
 
       <div class="cfc-bloc">
@@ -202,6 +221,17 @@
     el('cfc-ok').disabled = n === 0;
   }
 
+  /* ⚠️⚠️ UN SEUL CHAMPION tant que le forçage n'est pas coché : la case
+     qu'on vient de cocher décoche les autres. Des cases à cocher, pas des
+     boutons radio — c'est la case « plusieurs » qui change le régime, et des
+     radios ne sauraient pas revenir en arrière. */
+  function uneSeule(clique) {
+    if (el('cfc-plusieurs').checked) return;
+    el('cfc-liste').querySelectorAll('input[type="checkbox"]').forEach((i) => {
+      if (i !== clique) i.checked = false;
+    });
+  }
+
   function rendre() {
     const liste = el('cfc-liste');
     liste.innerHTML = comptes.map((c) => `
@@ -244,6 +274,7 @@
     el('cfc-carto').textContent = nom || '';
     el('cfc-cherche').value = '';
     el('cfc-mot').value = '';
+    el('cfc-plusieurs').checked = false;
     comptes = [];
     rendre();
     const ov = el('cfc-overlay');
@@ -255,6 +286,12 @@
       if (!r.ok) { return; }
       const d = await r.json();
       comptes = d.comptes || [];
+      /* ⚠️ Si DEUX champions sont déjà en place — une carte d'avant cette
+         règle, ou un forçage assumé — la case se coche d'elle-même : la
+         fenêtre dit l'état réel, et le bouton n'est pas refusé par le
+         serveur pour un état qu'elle affiche sans le reconnaître. */
+      el('cfc-plusieurs').checked =
+        comptes.filter((c) => c.deja).length > 1;
       if (d.carto) el('cfc-carto').textContent = d.carto;
       if (d.consigne) el('cfc-mot').value = d.consigne;
       rendre();
@@ -272,7 +309,9 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ user_ids: ids, consigne: el('cfc-mot').value })
+        body: JSON.stringify({ user_ids: ids,
+                               consigne: el('cfc-mot').value,
+                               plusieurs: el('cfc-plusieurs').checked })
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
@@ -291,7 +330,11 @@
     }
   }
 
-  el('cfc-liste').addEventListener('change', majPied);
+  el('cfc-liste').addEventListener('change', (e) => {
+    if (e.target && e.target.checked) uneSeule(e.target);
+    majPied();
+  });
+  el('cfc-plusieurs').addEventListener('change', majPied);
   el('cfc-cherche').addEventListener('input', filtrer);
   el('cfc-tard').addEventListener('click', fermer);
   el('cfc-moi').addEventListener('click', () => {

@@ -663,6 +663,13 @@ def create_app(test_config=None):
         # Révocation des sessions au changement de mot de passe. La table
         # `password_resets`, elle, vient de create_all (c'est un modèle).
         _safe_add_column("users", "password_changed_at", "TIMESTAMP")
+        # La dernière carto ouverte, retenue sur le COMPTE : la session Flask
+        # meurt à la déconnexion, et sans elle on revenait sur « sa première
+        # entité » au lieu de la carto qu'on travaillait.
+        # ⚠️ INTEGER sans clé étrangère, délibérément (voir le modèle) : une FK
+        # vers `entities` ferait refuser la suppression d'une carto en
+        # PostgreSQL là où SQLite l'accepte. Nullable, donc rien à reprendre.
+        _safe_add_column("users", "active_entity_id", "INTEGER")
         # Table creee par create_all, mais une colonne ajoutee apres coup
         # ne l est pas : les instances deja deployees ont besoin de l ALTER.
         _safe_add_column("entity_share_offers", "deposit_kind", "VARCHAR(20)")
