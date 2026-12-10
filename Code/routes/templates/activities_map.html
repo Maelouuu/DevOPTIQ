@@ -82,7 +82,10 @@
     sc_actions_plier:   {{ t('map.sc_actions_plier')|tojson }},
     sc_actions_deplier: {{ t('map.sc_actions_deplier')|tojson }},
     sc_panneau_fermer: {{ t('map.sc_panneau_fermer')|tojson }},
-    sc_panneau_ouvrir: {{ t('map.sc_panneau_ouvrir')|tojson }}
+    sc_panneau_ouvrir: {{ t('map.sc_panneau_ouvrir')|tojson }},
+    et_confier:      {{ t('map.et_confier')|tojson }},
+    et_cours:        {{ t('map.et_cours')|tojson }},
+    et_valider:      {{ t('map.et_valider')|tojson }}
   };
 </script>
 
@@ -529,11 +532,27 @@
             </button>
             {# ⚠️ « Valider » ne paraît QUE si la carte existe : un bouton éteint
                qui dit « il faut une carte » à celui qui ne la dessine pas est
-               exactement ce qu'on vient de corriger. #}
-            {% if etat_carte.je_valide and etat_carte.palier and etat_carte.palier.complet %}
+               exactement ce qu'on vient de corriger.
+               ⚠️⚠️ Et SEULEMENT dans le visage *confier* — personne ne la
+               dessine, donc elle est à moi. Offert dans *attente* il laissait
+               approuver une carte que le champion dessine encore : « le bouton
+               Approve est fonctionnel alors que le champion n'a pas demandé la
+               validation » (09/12). Le serveur refuse de son côté
+               (`pas_soumise`) : le masquage n'est pas une sécurité. #}
+            {% if vis == 'confier' and etat_carte.je_valide and etat_carte.palier and etat_carte.palier.complet %}
             <button type="button" class="cva-b" id="cva-valider">
               <span class="cva-b-ic"><i class="fa-solid fa-check"></i></span>
               <span>{{ t('carte.b_valider') }}</span>
+            </button>
+            {% endif %}
+            {# ⚠️⚠️ LA PORTE DE SORTIE. Depuis que le propriétaire ne dessine ni
+               ne valide une carte confiée, rien ne la lui rendrait si le
+               champion s'en désintéresse ou quitte l'entreprise. Reprendre,
+               c'est confier à l'envers — même droit, même écran. #}
+            {% if vis == 'attente' and etat_carte.je_confie %}
+            <button type="button" class="cva-b" id="cva-reprendre">
+              <span class="cva-b-ic"><i class="fa-solid fa-hand"></i></span>
+              <span>{{ t('carte.b_reprendre') }}</span>
             </button>
             {% endif %}
             {% elif vis == 'dessine' and etat_carte.je_valide %}
@@ -994,6 +1013,8 @@
     err:           {{ t('carte.b_err')           | tojson }},
     deplier:       {{ t('carte.b_deplier')       | tojson }},
     neuf:          {{ t('carte.b_neuf')          | tojson }},
+    b_reprendre:   {{ t('carte.b_reprendre')     | tojson }},
+    b_reprendre_c: {{ t('carte.b_reprendre_c')   | tojson }},
   };
 </script>
 <script src="{{ url_for('static', filename='js/carto_validation.js') }}"></script>

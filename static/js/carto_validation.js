@@ -112,14 +112,24 @@
 
   function ouvrirSaisie(quoi) {
     enCours = quoi;
-    etiquette.textContent = T(quoi === 'renvoyer' ? 'mot_renvoyer'
+    /* ⚠️⚠️ « Reprendre » n'a pas de mot à écrire, mais il a quelque chose à
+       DIRE : le champion perd la carte et les instructions partent avec. On
+       réemploie donc la bande du bandeau comme CONFIRMATION — le champ s'en
+       va, l'étiquette porte l'avertissement, et le bouton nomme le geste.
+       Une fenêtre par-dessus cacherait la carte sur laquelle on décide, qui
+       est la règle de ce fichier. */
+    var muet = (quoi === 'reprendre');
+    etiquette.textContent = T(muet ? 'b_reprendre_c'
+                            : quoi === 'renvoyer' ? 'mot_renvoyer'
                             : quoi === 'valider' ? 'mot_valider'
                             : 'mot_soumettre');
-    bOk.textContent = T(quoi === 'renvoyer' ? 'renvoyer'
+    bOk.textContent = T(muet ? 'b_reprendre'
+                      : quoi === 'renvoyer' ? 'renvoyer'
                       : quoi === 'valider' ? 'valider' : 'envoyer');
     champ.value = '';
+    champ.hidden = muet;
     saisie.hidden = false;
-    champ.focus();
+    if (muet) { bOk.focus(); } else { champ.focus(); }
   }
 
   function fermerSaisie() {
@@ -138,7 +148,9 @@
       return;
     }
     champ.classList.remove('est-vide');
-    var corps = enCours === 'soumettre' ? { message: mot } : { retour: mot };
+    var corps = enCours === 'reprendre' ? {}
+              : enCours === 'soumettre' ? { message: mot }
+              : { retour: mot };
     bOk.disabled = true;
     fetch('/cartography/api/carto/' + encodeURIComponent(entite()) + '/'
           + enCours,
@@ -307,9 +319,15 @@
     var s = document.getElementById('cva-soumettre');
     var v = document.getElementById('cva-valider');
     var r = document.getElementById('cva-renvoyer');
+    var rp = document.getElementById('cva-reprendre');
     if (s) s.addEventListener('click', function () { ouvrirSaisie('soumettre'); });
     if (v) v.addEventListener('click', function () { ouvrirSaisie('valider'); });
     if (r) r.addEventListener('click', function () { ouvrirSaisie('renvoyer'); });
+    /* ⚠️⚠️ « Reprendre la carte » : la porte de sortie du gel du 09/12.
+       Depuis que le propriétaire ne dessine ni ne valide une carte confiée à
+       quelqu'un d'autre, rien ne la lui rendrait si le champion s'en
+       désintéresse ou quitte l'entreprise. */
+    if (rp) rp.addEventListener('click', function () { ouvrirSaisie('reprendre'); });
     /* ⚠️⚠️ « Confier » / « Changer » : le geste qui MANQUAIT. Sans lui, le
        propriétaire d'une entité neuve ne lisait que « Valider » éteint plus
        « il faut une carte » — autrement dit « dessine-la toi-même », quand

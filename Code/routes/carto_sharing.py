@@ -899,7 +899,36 @@ def post_carto_confier(entity_id):
         return jsonify({"error": _t('carte.err_pas_confieur'),
                         "code": "pas_confieur"}), 403
     ok, code = confier(entity, user, corps.get("user_ids"),
-                       corps.get("consigne"))
+                       corps.get("consigne"),
+                       plusieurs=bool(corps.get("plusieurs")))
+    if not ok:
+        return jsonify({"error": _t('carte.err_' + code), "code": code}), 409
+    return jsonify({"status": "ok"})
+
+
+@carto_sharing_bp.route("/api/carto/<int:entity_id>/reprendre",
+                        methods=["POST"])
+def post_carto_reprendre(entity_id):
+    """Le coordinateur reprend la carte : plus aucun champion dessus.
+
+    ⚠️⚠️ C'est la porte de sortie du gel du 09/12 : depuis que le
+    propriétaire ne dessine ni ne valide une carte confiée à quelqu'un
+    d'autre, rien ne la lui rendait si le champion s'en désintéresse ou
+    quitte l'entreprise.
+
+    ⚠️ Le droit est celui de CONFIER (`peut_confier`) : reprendre, c'est
+    confier à l'envers — un second droit pour le même geste finirait par
+    dire autre chose.
+    """
+    from Code.carto_validation import peut_confier, reprendre
+
+    user, entity, _corps, refus = _carte_et_corps(entity_id)
+    if refus:
+        return refus
+    if not peut_confier(entity, user):
+        return jsonify({"error": _t('carte.err_pas_confieur'),
+                        "code": "pas_confieur"}), 403
+    ok, code = reprendre(entity, user)
     if not ok:
         return jsonify({"error": _t('carte.err_' + code), "code": code}), 409
     return jsonify({"status": "ok"})
@@ -944,9 +973,13 @@ def post_carto_consulter(entity_id):
     if not entity or not can_read(entity, user):
         return jsonify({"error": "Entité introuvable"}), 404
 
-    session["active_entity_id"] = entity.id
     if not (getattr(entity, "carto_consigne", None) or "").strip():
         marquer_consigne_vue(entity, user)
+    # ⚠️⚠️ `set_active` et plus une affectation NUE, et APRÈS le commit de
+    # `marquer_consigne_vue` : elle retient la carto sur le COMPTE, et
+    # `_memoriser_active` écrit sur une connexion dédiée — sous SQLite une
+    # transaction ORM encore ouverte la ferait échouer en silence (mesuré).
+    Entity.set_active(entity.id, user.id)
     return jsonify({"status": "ok", "entity_id": entity.id})
 
 

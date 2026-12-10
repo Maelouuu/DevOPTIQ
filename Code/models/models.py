@@ -197,12 +197,46 @@ class Entity(db.Model):
         user = db.session.get(User, user_id)
         return cls._access().readable_entities(user) if user else []
 
+    @staticmethod
+    def _memoriser_active(user_id, entity_id):
+        """Retient sur le COMPTE la dernière carto ouverte. Ne lève jamais.
+
+        ⚠️⚠️ Sur une connexion DÉDIÉE, jamais la session ORM. `get_active` est
+        appelée depuis des routes qui ÉCRIVENT : un `commit()` sur leur session
+        validerait leur travail à moitié écrit, et un `rollback` le jetterait.
+        C'est le motif déjà employé par `pulse_track` et par la sonde de
+        `get_calendar_params` — rien à réparer, rien à perdre.
+
+        ⚠️ Toute erreur est avalée : ne pas se souvenir de la carto ouverte est
+        un confort, et ça ne doit jamais casser une page.
+        """
+        if not user_id or not entity_id:
+            return
+        try:
+            from sqlalchemy import text
+            with db.engine.connect() as cx:
+                cx.execute(text("UPDATE users SET active_entity_id = :e "
+                                "WHERE id = :u AND "
+                                "(active_entity_id IS NULL "
+                                " OR active_entity_id <> :e)"),
+                           {"e": int(entity_id), "u": int(user_id)})
+                cx.commit()
+        except Exception:
+            pass
+
     @classmethod
     def get_active(cls, user_id=None):
         """
         Retourne l'entité active pour l'utilisateur courant.
-        L'ID de l'entité active est stocké dans session['active_entity_id'].
         Périmètre : ses propres entités + les cartos communes qui lui sont ouvertes.
+
+        ⚠️⚠️ L'id vit dans `session['active_entity_id']` POUR LA REQUÊTE, et
+        sur `users.active_entity_id` D'UNE SESSION À L'AUTRE. La session Flask
+        meurt à la déconnexion : sans la colonne, on retombait sur « sa
+        première entité par ordre d'insertion », et un champion — qui ne
+        POSSÈDE pas la carto qu'on lui a confiée — atterrissait ailleurs. C'est
+        le « je reviens sur le dernier affichage de la dernière entité
+        validée » du 09/12, et le défaut valait pour tout le monde.
         """
         if user_id is None:
             user_id = session.get('user_id')
@@ -211,11 +245,29 @@ class Entity(db.Model):
             return None  # Pas connecté = pas d'entité
 
         active_entity_id = session.get('active_entity_id')
+        user = None
 
         if active_entity_id:
             user = db.session.get(User, user_id)
             entity = db.session.get(cls, active_entity_id)
             if entity is not None and user is not None and cls._access().can_read(entity, user):
+                # ⚠️ On retient, et seulement si ça a changé (l'UPDATE porte sa
+                # propre condition) : la session a pu être posée par un des
+                # nombreux `session['active_entity_id'] = …` de l'application,
+                # qui ne passent pas par `set_active`.
+                cls._memoriser_active(user_id, entity.id)
+                return entity
+
+        # ⚠️ AVANT le repli : la carto retenue sur le compte. Elle est revalidée
+        # par `can_read` — un identifiant devenu caduc (carto supprimée, accès
+        # retiré) ne fait que retomber sur le repli.
+        if user is None:
+            user = db.session.get(User, user_id)
+        retenue = getattr(user, "active_entity_id", None) if user else None
+        if retenue and retenue != active_entity_id:
+            entity = db.session.get(cls, retenue)
+            if entity is not None and cls._access().can_read(entity, user):
+                session['active_entity_id'] = entity.id
                 return entity
 
         # Repli : sa première entité — ordre d'insertion, comme avant l'ouverture
@@ -229,6 +281,7 @@ class Entity(db.Model):
 
         if first_entity:
             session['active_entity_id'] = first_entity.id
+            cls._memoriser_active(user_id, first_entity.id)
             return first_entity
 
         return None
@@ -243,20 +296,24 @@ class Entity(db.Model):
     def set_active(cls, entity_id, user_id=None):
         """
         Définit une entité comme active pour l'utilisateur courant.
-        Stocke l'ID dans la session (pas en base).
+        Stocke l'ID dans la session POUR LA REQUÊTE, et sur le compte pour les
+        suivantes (`users.active_entity_id`) : la session Flask meurt à la
+        déconnexion, et sans la colonne on revenait sur « sa première entité »
+        au lieu de la carto qu'on travaillait.
         STRICT: Ne permet d'activer que les entités appartenant à l'utilisateur.
         """
         if user_id is None:
             user_id = session.get('user_id')
-        
+
         if not user_id:
             return None  # Pas connecté
-        
+
         user = db.session.get(User, user_id)
         entity = db.session.get(cls, entity_id)
 
         if entity is not None and user is not None and cls._access().can_read(entity, user):
             session['active_entity_id'] = entity.id
+            cls._memoriser_active(user_id, entity.id)
             return entity
 
         return None
@@ -608,6 +665,22 @@ class User(db.Model):
     # qu'une réinitialisation reprend le contrôle du compte au lieu de se
     # contenter d'en changer la clé. NULL = jamais changé depuis la livraison.
     password_changed_at = db.Column(db.DateTime, nullable=True)
+    # ⚠️⚠️ LA DERNIÈRE CARTO OUVERTE, et c'est sur le COMPTE qu'elle vit.
+    # « Si je commence à créer ma nouvelle map, que je me déconnecte, quand je
+    # me reconnecte je reviens sur le dernier affichage de la dernière entité
+    # validée » (09/12). La cause n'était pas la validation : `get_active` ne
+    # rangeait l'entité active que dans la SESSION Flask, qui meurt à la
+    # déconnexion — et le repli est « sa première entité par ordre
+    # d'insertion », or un champion ne POSSÈDE pas la carto qu'on lui confie.
+    # Le défaut valait donc pour tout le monde.
+    #
+    # ⚠️ AUCUNE clé étrangère, délibérément — comme `usage_events.user_id` et
+    # `password_resets.user_id`. Une FK vers `entities` obligerait à détacher
+    # cette colonne dans la cascade de suppression d'une carto, et
+    # PostgreSQL refuserait la suppression là où SQLite l'accepte : le défaut
+    # ne se verrait qu'en production. Un identifiant devenu caduc est de toute
+    # façon revalidé par `can_read` à chaque lecture, puis remplacé.
+    active_entity_id = db.Column(db.Integer, nullable=True)
 
     subordinates = db.relationship('User', backref=db.backref('manager', remote_side=[id]))
     evaluations = db.relationship('CompetencyEvaluation', back_populates='user',

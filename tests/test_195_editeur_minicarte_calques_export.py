@@ -962,12 +962,18 @@ class TestModaleCreationPlurielle:
         assert vals == ["0", "30"]
 
     def test_valider_cree_selon_les_compteurs_et_le_nom(self, editeur):
+        """⚠️ Le geste a changé le 09/12, pas le SUJET : les compteurs partent
+        désormais de ZÉRO. Ils partaient de 1, et « Créer » garde tout ce qui
+        est `> 0` — demander 2 sur une bande en posait 2 là **et une sur
+        chacune des autres**. Le cas cliquait donc une fois en moins et une
+        fois en trop ; garder sa prémisse, ce serait affirmer ce qu'on vient
+        de retirer. Deux formes dans « Bas », et rien ailleurs."""
         _poser(editeur, [])
         _modale(editeur)
         editeur.evaluate("""() => {
           const m = document.getElementById('_bulk-modal');
-          m.querySelector('._bs-dec[data-bi="0"]').click();
-          m.querySelector('._bs-inc[data-bi="1"]').click();
+          const inc = m.querySelector('._bs-inc[data-bi="1"]');
+          inc.click(); inc.click();
           m.querySelector('#_bulk-name-input').value = '  Étape ';
           m.querySelector('#_bulk-autonumber').checked = true;
           m.querySelector('#_bulk-ok').click();

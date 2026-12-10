@@ -423,6 +423,42 @@ function resetWizard() {
   goToScreen("entities");
 }
 
+/* ═══ L'ÉTAT DE LA CARTE, dans la liste ════════════════════════════════════
+
+   « Côté coordinateur il n'y a pas de monitoring sur ce qui est en cours ; ce
+   serait bien au moins dans le management des entités de pouvoir avoir une
+   information claire — une autre couleur pour indiquer un statut. Donc il
+   faudrait que je sache le statut et quel champion s'en occupe » (09/12).
+   C'est aussi le « repère visuel » qui manquait au champion : il voyait la
+   carte confiée une fois, et plus rien ensuite.
+
+   ⚠️⚠️ Une carte VALIDÉE ne porte RIEN. C'est l'état normal de presque
+   toutes les lignes : une pastille sur chacune ne dirait plus rien, et on
+   cesserait de lire celles qui comptent. Trois états parlent, le quatrième se
+   tait.
+
+   ⚠️ L'état vient du SERVEUR (`carto_etat`), jamais d'un verdict reconstruit
+   ici : le bandeau de la page Carte lit le même champ, et deux jeux de
+   conditions finiraient par dire deux choses de la même carte. */
+function pastilleEtat(e) {
+  const etat = e.carto_etat;
+  if (!etat || etat === 'valide') return '';
+  if (etat === 'soumis') {
+    return `<span class="entity-etat-badge est-soumis"
+      ><i class="fa-solid fa-hourglass-half"></i>${escHtml(ML('et_valider'))}</span>`;
+  }
+  const qui = (e.champions || []).join(', ');
+  if (!qui) {
+    return `<span class="entity-etat-badge est-confier"
+      ><i class="fa-solid fa-user-plus"></i>${escHtml(ML('et_confier'))}</span>`;
+  }
+  /* ⚠️ Le nom du champion est DANS la pastille, pas en info-bulle : « je ne
+     peux plus savoir auquel c'était » est exactement la question posée, et
+     une bulle ne répond qu'à qui pense à survoler. */
+  return `<span class="entity-etat-badge est-cours"
+    ><i class="fa-solid fa-pen-ruler"></i>${escHtml(MF('et_cours', { qui: qui }))}</span>`;
+}
+
 /* Entités */
 async function loadEntitiesList() {
   const list = $("#wizard-entities-list");
@@ -449,6 +485,7 @@ async function loadEntitiesList() {
           <span class="entity-grid-name">${escHtml(e.name)}</span>
           <span class="entity-grid-stats">
             ${escHtml(nbActivites(e.activities_count || 0))}
+            ${pastilleEtat(e)}
             ${e.is_shared ? `<span class="entity-shared-badge"><i class="fa-solid fa-users"></i>${
               escHtml(LA.badgeShared || "Commune")}</span>` : ''}
           </span>

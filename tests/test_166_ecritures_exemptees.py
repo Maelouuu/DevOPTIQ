@@ -287,7 +287,12 @@ ECRITURES_PERMISES = {
     # Sa PROPRE carto privée : il en est propriétaire, donc il y fait ce qu'il
     # veut (`carto_access.can_edit`). Créer, puis activer, désactive les autres.
     ("POST", "/activities/api/entities"): {"entities"},
-    ("POST", "/activities/api/entities/<int:entity_id>/activate"): {"entities"},
+    # ⚠️ `users` AUSSI depuis le 09/12 : activer une carto la retient sur le
+    # COMPTE (`users.active_entity_id`), parce que la session Flask meurt à la
+    # déconnexion — on revenait alors sur « sa première entité » au lieu de
+    # celle qu'on travaillait. C'est SA ligne, et une préférence d'affichage.
+    ("POST", "/activities/api/entities/<int:entity_id>/activate"):
+        {"entities", "users"},
 }
 
 # Hors balayage, et pourquoi :

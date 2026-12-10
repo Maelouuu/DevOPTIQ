@@ -146,6 +146,47 @@
          + '<div class="navmoi-pop-b" data-etat="' + etat + '">' + html + '</div>';
   }
 
+  /* ⚠️⚠️ L'ÉTAT DE LA CARTE, ici aussi. Il est né dans la liste des entités
+     de la page Carte (09/12), et c'est ce panneau-ci qu'on ouvre pour CHANGER
+     de carto — c'est-à-dire au moment précis où l'on se demande laquelle est
+     en cours, et laquelle attend quelqu'un. L'information manquait là où elle
+     décide.
+
+     ⚠️ Les trois libellés sont ceux de la page Carte, aux MÊMES clés
+     (`map.et_*`) : un seul fait, un seul mot. Deux jeux d'étiquettes
+     finiraient par dire deux choses de la même carte.
+
+     ⚠️⚠️ Une carte VALIDÉE ne porte RIEN, comme là-bas : c'est l'état normal
+     de presque toutes les lignes, et une pastille sur chacune ne dirait plus
+     rien. Trois états parlent, le quatrième se tait.
+
+     ⚠️ L'état vient du SERVEUR (`carto_etat`), jamais d'un verdict
+     reconstruit ici : c'est la MÊME réponse que celle de la page Carte, et
+     deux jeux de conditions finiraient par diverger. */
+  function etatCarto(e) {
+    var etat = e.carto_etat;
+    if (!etat || etat === 'valide') return '';
+    if (etat === 'soumis') {
+      return pastille('est-soumis', 'fa-hourglass-half', T('et_valider'));
+    }
+    var qui = (e.champions || []).join(', ');
+    if (!qui) {
+      return pastille('est-confier', 'fa-user-plus', T('et_confier'));
+    }
+    return pastille('est-cours', 'fa-pen-ruler',
+                    T('et_cours').replace('{qui}', qui));
+  }
+
+  /* ⚠️ Le texte vit dans son PROPRE `<span>` : `text-overflow` ne s'applique
+     pas au texte nu d'un conteneur flex, qui en fait un élément anonyme. Et
+     il reste entier dans le document — seule l'ellipse est visuelle, donc un
+     lecteur d'écran énonce le nom du champion en entier. */
+  function pastille(classe, icone, texte) {
+    return '<span class="navmoi-c-et ' + classe + '">'
+      + '<i class="fa-solid ' + icone + '" aria-hidden="true"></i>'
+      + '<span>' + esc(texte) + '</span></span>';
+  }
+
   function ligne(e) {
     var n = e.activities_count || 0;
     var meta = (n === 1 ? T('act_1') : T('act_n')).replace('{n}', n);
@@ -154,7 +195,8 @@
       + (e.is_active ? ' aria-current="true"' : '') + '>'
       + '<span class="navmoi-c-pt' + (e.is_shared ? ' est-commune' : '') + '"></span>'
       + '<span class="navmoi-c-id"><b>' + esc(e.name) + '</b>'
-      + '<span>' + esc(meta) + '</span></span>'
+      + '<span class="navmoi-c-meta"><span>' + esc(meta) + '</span>'
+      + etatCarto(e) + '</span></span>'
       + (e.is_active ? '<span class="navmoi-c-on">' + esc(T('active')) + '</span>'
                      : '<i class="fa-solid fa-chevron-right"></i>')
       + '</button>';
