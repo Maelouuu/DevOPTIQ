@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "09/12/2026",
+    "updated_at": "10/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 6546 réussis, 1 sauté, 0 échec (playwright 1.63.0 : les tests navigateur tournent)."
+        "note": "Suite complète verte : 6596 réussis, 1 sauté, 0 échec au 10/12 (+71 avec test_201). playwright 1.63.0 requis pour les tests navigateur."
       },
       {
         "id": "isolation",
@@ -43,12 +43,31 @@
         "id": "optiqcarto",
         "title": "Couverture de l'éditeur OptiqCarto (JS)",
         "status": "in_progress",
-        "progress": 84,
-        "note": "Couverture CDP de Chromium sur editor.js : 18 fonctions nommées encore jamais exécutées (45 le 09/12 avant test_200, 80 le 08/12). Faits : bandes, contrôle de carto, alignement, suppression, groupes/piles, renvois, coudes, cadrage, mini-carte, export SVG, calques, création plurielle, gestes souris, sauvegarde auto, agencement auto, polissage des tracés, losanges, mode Connexions, halo. Reste : import VSDX, placement des losanges, export PDF/paquet, bindProps."
+        "progress": 88,
+        "note": "test_201 (10/12) exécute 9 des 18 fonctions restantes : importVSDX, reroutePostProcess, _alignImportedShapes, openVSDXDialog, _startDiamondPlacement, exportPDF, exportCartoPackage, bindBandProps, initFolder. Couverture CDP non remesurée ce lancement. Restent : bindProps, _applyLoadedState, initDock…"
       }
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-10T03:18:48",
+      "date": "10/12/2026 · 03:18",
+      "author": "routine",
+      "title": "Éditeur carto exécuté : import Visio réel, losanges, export PDF — 71 tests, 0 patch",
+      "summary": "Suite complète verte au départ (6596 réussis, 1 sauté, 0 échec) : aucun correctif nécessaire, les 30 % de correction sont réinvestis en couverture. Nouveau test_201 : premier passage RÉEL de importVSDX (vrai JSZip + vrai vsdx_importer.js sur example.vsdx et hard.vsdx), branches d échec, fenêtre des orphelins, rejet des détours, fenêtre de placement des losanges, export PDF, propriétés de bande et menu Fichier.",
+      "new_tests": 71,
+      "tests_fixed": 0,
+      "patches": 0,
+      "page": "Éditeur OptiqCarto",
+      "highlights": [
+        "importVSDX exécuté de bout en bout sur example.vsdx (24 activités, 31 flèches, 20 bandes) et hard.vsdx (19 losanges → fenêtre de placement)",
+        "Rejet des détours Visio vérifié au moment où il tombe (hors bandes, hors boîte des extrémités, cible = groupe)",
+        "_startDiamondPlacement : progression, précédent/suivant, garder tout, glisser borné, branchement sur la flèche, flèche associée soulignée",
+        "exportPDF, exportCartoPackage (sauvegarde ratée), bindBandProps, initFolder, openVSDXDialog, _alignImportedShapes",
+        "Code mort ET inerte : reroutePostProcess n a aucun appelant et ne retient que des tracés de 6 points, or orthogonalPts n en rend jamais plus de 5"
+      ],
+      "next": "Remesurer la couverture CDP d editor.js après test_201. Restent notamment bindProps (panneau de propriétés d une forme), _applyLoadedState (imbriquée dans init : passer par OPTIQCARTO_HAS_CARTO + fetch routé), initDock (vide). Décider du sort de reroutePostProcess (supprimer ou rebrancher en le réparant)."
+    },
     {
       "at": "2026-12-09T03:24:46",
       "date": "09/12/2026 · 03:24",
