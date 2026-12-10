@@ -389,6 +389,32 @@ def confiee_a(entity):
                   key=lambda d: d["nom"].lower())
 
 
+def confiee_a_autrui(entity, user):
+    """La carte est-elle confiée à quelqu'un d'AUTRE que ce compte ?
+
+    ⚠️⚠️ **Un seul prédicat pour deux refus**, et c'est voulu. « Le bouton
+    Approve du coordinateur est fonctionnel alors que le champion n'a pas
+    demandé la validation » et « le coordinateur peut aussi éditer la carte
+    pendant que le champion la dessine » (09/12) sont la même question : la
+    carte est-elle dans les mains de quelqu'un d'autre ? Deux prédicats
+    finiraient par répondre deux choses de la même carte.
+
+    ⚠️ « À quelqu'un d'autre » veut dire **que je n'en suis pas** — pas
+    « il y en a un autre que moi ». Avec deux champions (le forçage de
+    `confier`), le second dessine aussi : lui compter le premier comme un
+    tiers lui retirerait le crayon qu'on vient de lui donner.
+
+    ⚠️ Vrai pour un compte NUL : on ne sait pas qui regarde, et la carte est
+    bien confiée.
+    """
+    if entity is None or not en_creation(entity):
+        return False
+    nommes = entity_confiee_ids(entity.id)
+    if not nommes:
+        return False
+    return getattr(user, "id", None) not in nommes
+
+
 def peut_confier(entity, user=None):
     """Le compte confie-t-il CETTE carte ?
 
@@ -407,12 +433,26 @@ def peut_confier(entity, user=None):
     return bool(can_manage_access(entity, user))
 
 
-def confier(entity, user, user_ids, consigne=None):
+def confier(entity, user, user_ids, consigne=None, plusieurs=False):
     """Confie la carte à des champions, avec le mot du coordinateur.
 
     Rend (ok, code). UNE transaction : les accès, la consigne et la remise à
     zéro des « vue » partent ensemble — sinon un refus au milieu laisserait
     une carte confiée sans son mot, ou l'inverse.
+
+    ⚠️⚠️ La liste envoyée REMPLACE celle en place. Elle n'ajoutait qu'à elle
+    (`set_acces_nomme(..., True)` sur les cochés, et rien sur les autres) :
+    le bouton s'appelle « Changer » et ne savait que donner la carte à un
+    second — **décocher quelqu'un ne le retirait pas**, donc on ne pouvait
+    pas reprendre la carte à un champion. La fenêtre pré-coche les champions
+    en place, donc ce qu'elle renvoie EST la liste voulue.
+
+    ⚠️ Et **un seul champion par carte**, sauf forçage explicite
+    (`plusieurs`) : « quelle conséquence en terme de flux de contrôle si
+    j'affecte la carte à deux champions ? » (09/12) — deux dessinateurs sur
+    un même diagramme s'écrasent l'un l'autre, chaque enregistrement
+    remplaçant le `optiqcarto_data` de l'autre. On refuse par défaut plutôt
+    que de laisser fabriquer ce cas sans le dire.
     """
     from Code.carto_access import set_acces_nomme
     from Code.models.models import EntityUserAccess, User
@@ -436,10 +476,15 @@ def confier(entity, user, user_ids, consigne=None):
         # coordinateur attendrait une carto que l'autre ne peut pas faire.
         if not can_propose_carto(cible):
             return False, "pas_dessinateur"
-        voulus.append(uid)
+        if uid not in voulus:
+            voulus.append(uid)
     if not voulus:
         return False, "sans_personne"
+    if len(voulus) > 1 and not plusieurs:
+        return False, "plusieurs_champions"
 
+    for uid in set(entity_confiee_ids(entity.id)) - set(voulus):
+        set_acces_nomme(entity, uid, False)
     for uid in voulus:
         set_acces_nomme(entity, uid, True)
     db.session.flush()
@@ -455,6 +500,36 @@ def confier(entity, user, user_ids, consigne=None):
     (EntityUserAccess.query
      .filter_by(entity_id=entity.id)
      .update({"consigne_vue_le": None}, synchronize_session=False))
+    db.session.commit()
+    return True, None
+
+
+def reprendre(entity, user):
+    """Le coordinateur reprend la carte : plus aucun champion dessus.
+
+    Rend (ok, code).
+
+    ⚠️⚠️ **C'est la porte de sortie de `can_edit`**, et sans elle le
+    coordinateur serait coincé. Depuis le 09/12 il ne dessine plus une carte
+    confiée à quelqu'un d'autre (voir `confiee_a_autrui`) et il ne la valide
+    plus avant soumission : si le champion quitte l'entreprise, change de
+    poste ou ne s'y met jamais, rien ne rendrait la carte à son propriétaire.
+    Elle n'ajoute aucun droit — c'est celui de confier, à l'envers.
+
+    ⚠️ La consigne part avec : elle s'adressait à quelqu'un qui n'a plus la
+    carte, et la laisser la ferait relire au prochain champion comme si elle
+    était pour lui.
+    """
+    from Code.carto_access import set_acces_nomme
+    if entity is None:
+        return False, "pas_de_carto"
+    if not en_creation(entity):
+        return False, "pas_en_creation"
+    for uid in entity_confiee_ids(entity.id):
+        set_acces_nomme(entity, uid, False)
+    entity.carto_consigne = None
+    entity.carto_consigne_par_id = None
+    entity.carto_consigne_le = None
     db.session.commit()
     return True, None
 
@@ -593,12 +668,24 @@ def valider(entity, user, retour=None):
     dessine sa propre carte n'a personne à qui la soumettre, et attendre une
     soumission qui ne viendra jamais le laisserait coincé. Le palier reste
     exigé — ce qui devient commun doit être une vraie carte.
+
+    ⚠️⚠️ **Mais pas une carte qu'un AUTRE dessine encore.** « Le bouton
+    Approve du coordinateur est fonctionnel alors que le champion n'a pas
+    demandé la validation, ce qui n'est pas normal » (09/12) : c'était exact,
+    et l'acceptation ci-dessus en était la cause — écrite pour le seul cas
+    qu'elle justifie, elle valait aussi pour une carte confiée. Le champion
+    perdait la main sur son propre travail, et le palier — un diagramme et
+    une activité — est atteint bien avant qu'une carte soit finie. Pour
+    reprendre la carte avant soumission il faut la REPRENDRE (`reprendre`),
+    c'est-à-dire le dire.
     """
     from Code.carto_access import entity_user_ids
     if entity is None:
         return False, "pas_de_carto"
     if etat_brut(entity) == ETAT_VALIDE:
         return False, "deja_valide"
+    if confiee_a_autrui(entity, user):
+        return False, "pas_soumise"
     if not palier(entity)["complet"]:
         return False, "palier"
     if not entity_user_ids(entity.id) and entity.owner_id:

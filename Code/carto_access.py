@@ -222,13 +222,30 @@ def can_edit(entity, user=None):
     user = user if user is not None else current_user()
     if user is None:
         return False
-    from Code.carto_validation import en_creation, en_examen
+    from Code.carto_validation import (confiee_a_autrui, en_creation,
+                                       en_examen)
     # ⚠️⚠️ Pendant l'EXAMEN de la carte, PERSONNE n'écrit — pas même son
     # propriétaire. Ce qui est soumis est ce qui est examiné : laisser le
     # dessin bouger sous les yeux de qui le regarde, c'est lui faire valider
     # autre chose que ce qu'il a vu. Pour corriger, on valide puis on
     # modifie, ou on renvoie la carte à son auteur.
     if en_examen(entity):
+        return False
+    # ⚠️⚠️ **Et pendant la CRÉATION, celui qui l'a confiée ne la dessine pas
+    # non plus.** « Le coordinateur peut suivre l'avancement de la map du
+    # champion MAIS il peut aussi l'éditer ; on devrait bloquer l'édition
+    # jusqu'à la réception de la demande de validation » (09/12). Deux mains
+    # sur un même diagramme s'écrasent l'une l'autre — chaque enregistrement
+    # remplace le `optiqcarto_data` de l'autre, sans un mot.
+    #
+    # ⚠️ Le prix est écrit : cette porte ouvre aussi le RENOMMAGE
+    # (`/api/entities/<id>` PATCH), l'import Visio et `can_fill`. Le
+    # coordinateur ne renomme donc plus une carte qu'il a confiée — ce qui se
+    # tient : il l'a nommée en la créant, et la renommer sous les pieds de
+    # celui qui la dessine n'est pas plus souhaitable que la redessiner.
+    # La porte de sortie est `carto_validation.reprendre` : il la REPREND, et
+    # il retrouve tout.
+    if confiee_a_autrui(entity, user):
         return False
     if not entity.is_shared:
         if entity.owner_id in (None, user.id):
@@ -289,8 +306,36 @@ def can_propose(entity, user=None):
 
     ⚠️ Lire ne donne plus le droit de proposer : c'est précisément ce qui
     sépare `user` de `champion`. Un `user` consulte la carto et rien d'autre.
+
+    ⚠️⚠️ **Une carte À L'EXAMEN, ou confiée à quelqu'un d'autre, ne prend
+    AUCUNE proposition** — c'est le correctif du 09/12 : « anomalie, après
+    demande d'approbation le champion peut continuer à modifier la map ».
+    `can_edit` et `/cartography/api/save` étaient bien fermés pendant
+    l'examen — mais `can_propose` restait VRAI, donc l'éditeur s'ouvrait avec
+    tous ses outils, son bouton devenait « Proposer la modification », et
+    `create_change` n'avait aucune garde d'examen : une proposition pouvait se
+    déposer sur la carte même qu'on examinait, et son application écrasait le
+    diagramme tranché.
+
+    ⚠️ La seconde moitié ferme la création : le coordinateur, à qui `can_edit`
+    refuse désormais une carte confiée, aurait sinon pu PROPOSER par-dessus le
+    travail du champion. Et comme `est_lecture_seule` est exactement « ni
+    enregistrer ni proposer », l'éditeur s'ouvre alors SANS ses outils —
+    refuser au seul moment d'enregistrer laisserait travailler dix minutes
+    avant d'apprendre qu'on n'en avait pas le droit.
+
+    ⚠️⚠️ **Et surtout PAS « tout ce qui n'est pas validé ».** Première
+    écriture de ce correctif, et elle a fait tomber 75 cas : une carto commune
+    peut rester en `creation` — `set_access` la rend commune sans passer par
+    `valider()`, et le défaut de la colonne est `creation` pour toute entité
+    née après la reprise (copie déposée, paquet importé, clone du panel).
+    Fermer là-dessus tuait le régime des propositions sur des cartos qui
+    l'avaient toujours eu. On ferme les deux cas RÉELS, pas une famille.
     """
     if not can_read(entity, user):
+        return False
+    from Code.carto_validation import confiee_a_autrui, en_examen
+    if en_examen(entity) or confiee_a_autrui(entity, user):
         return False
     if can_edit(entity, user):
         return False          # il enregistre directement, il n'a rien à proposer

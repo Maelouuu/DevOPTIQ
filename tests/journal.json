@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "08/12/2026",
+    "updated_at": "09/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 6444 réussis, 1 sauté, 0 échec (playwright 1.63.0 installé : les tests navigateur tournent)."
+        "note": "Suite complète verte : 6546 réussis, 1 sauté, 0 échec (playwright 1.63.0 : les tests navigateur tournent)."
       },
       {
         "id": "isolation",
@@ -43,12 +43,31 @@
         "id": "optiqcarto",
         "title": "Couverture de l'éditeur OptiqCarto (JS)",
         "status": "in_progress",
-        "progress": 76,
-        "note": "Couverture CDP de Chromium sur editor.js : 51 fonctions nommées sur 246 encore jamais exécutées (80 avant le 08/12). Faits : bandes, contrôle de carto, alignement, suppression, groupes/piles, renvois, coudes, cadrage, mini-carte, export SVG, calques, création plurielle, gestes souris (molette, panoramique, lasso, poignées, extrémités, labels, double-clic), sauvegarde auto, nouvelle carto."
+        "progress": 84,
+        "note": "Couverture CDP de Chromium sur editor.js : 18 fonctions nommées encore jamais exécutées (45 le 09/12 avant test_200, 80 le 08/12). Faits : bandes, contrôle de carto, alignement, suppression, groupes/piles, renvois, coudes, cadrage, mini-carte, export SVG, calques, création plurielle, gestes souris, sauvegarde auto, agencement auto, polissage des tracés, losanges, mode Connexions, halo. Reste : import VSDX, placement des losanges, export PDF/paquet, bindProps."
       }
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-09T03:24:46",
+      "date": "09/12/2026 · 03:24",
+      "author": "routine",
+      "title": "Éditeur carto exécuté : agencement auto, tracés, losanges — 91 tests, 0 patch",
+      "summary": "Suite verte au départ (6455 réussis, 1 sauté, 0 échec) : aucun correctif à faire, toute la capacité va à la couverture. Nouveau test_200 : la chaîne du bouton « Agencement auto » et du polissage d import, les losanges, le mode Connexions et le zoom avec halo, jusqu ici jamais exécutés. Fonctions d editor.js jamais exécutées : 45 → 18 (mesure CDP sur les 7 fichiers navigateur).",
+      "new_tests": 91,
+      "tests_fixed": 0,
+      "patches": 0,
+      "page": "editeur_agencement_et_trace",
+      "highlights": [
+        "Agencement auto (_computeAutoArrange) : sans OptiqArrange, carto vide, flux gauche→droite, formes gardées dans leur bande, ports droite/gauche, flèches retour dans un canal au-dessus (deux canaux si recouvrement), tracés manuels jetés, annulation d un coup, bouton du panneau de contrôle",
+        "Polissage : _orthogonalizeStaircase, _straightenAlignedConnectors (vertical/horizontal, seuils, forme tierce, voies parallèles), _separateLanes (troncs de fourche préservés), _realignBundles, _reconstructClassicPolish",
+        "Losanges : recentrage dans le flux, décoratifs reposés (rattachement de l import prioritaire, tracé Visio d origine), losange posé sur une flèche qui la coupe en deux, seuil de 14 px",
+        "Mode Connexions par postMessage (bleu/vert/éteint, restauration exacte, hachure forte d une ExtCo), zoom-to-activity avec halo et cadrage, verrouillage du panneau en consultation, panneaux latéraux, animateLayout, curseur des labels",
+        "Suite complète : 6546 réussis, 1 sauté, 0 échec"
+      ],
+      "next": "Continuer editor.js (18 fonctions) : importVSDX/reroutePostProcess/_alignImportedShapes/openVSDXDialog (un .vsdx de Code/ dans le harnais), _startDiamondPlacement (fenêtre de placement), exportPDF/exportCartoPackage, bindProps/bindBandProps, _applyLoadedState, initFolder/initDock. Code mort repéré : _chooseDetourDir et _labelOnSeg n ont aucun appelant (testées en direct). Rappel : le venv de test doit avoir playwright==1.63.0 (aligné sur le Chromium préinstallé), sinon les tests navigateur sautent en silence."
+    },
     {
       "at": "2026-12-08T03:36:18",
       "date": "08/12/2026 · 03:36",

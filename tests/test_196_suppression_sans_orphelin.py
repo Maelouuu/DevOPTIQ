@@ -99,7 +99,15 @@ def scene(app):
     from Code.security import hash_password
 
     with app.app_context():
-        ent = Entity(name="%s carto" % MARQUE)
+        # ⚠️⚠️ `carto_etat` DIT ce que ce décor veut dire : une carto normale,
+        # en service. Le défaut de la colonne est 'creation' — « reste à
+        # dessiner » — et cette entité porte un `EntityUserAccess` : depuis le
+        # 09/12, « en création + un compte nommé » veut dire « confiée à
+        # quelqu'un », et `can_edit` retire alors le crayon à tous les autres,
+        # la porte d'écriture comprise. Le sujet de ce fichier est la cascade
+        # de SUPPRESSION, pas le régime de la carte : son décor doit le dire.
+        # Même précédent que `socle_etat="valide"` dans test_112 et test_114.
+        ent = Entity(name="%s carto" % MARQUE, carto_etat="valide")
         db.session.add(ent)
         db.session.flush()
 

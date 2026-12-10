@@ -328,6 +328,42 @@
   background: rgba(255, 255, 255, 0.10);
   border-color: rgba(255, 255, 255, 0.55);
 }
+
+/* ⚠️⚠️ LA PASTILLE DE CE QUI ATTEND (09/12). Le rappel vivait dans la fenêtre
+   de bienvenue, qui ne se montre que si le changelog a bougé : lue une fois,
+   plus rien ne disait qu'une carte restait en cours. On ne force pas la
+   fenêtre à revenir — elle est modale, et la remontrer à chaque page est le
+   défaut corrigé le 31/10 ; c'est le BOUTON qui le porte, en permanence et
+   sans rien bloquer.
+
+   ⚠️ Elle est posée au coin, DEHORS : `.nav-bienvenue` n'a pas d'`overflow:
+   hidden` (contrairement au disque de verre du bandeau de la page Carte, où
+   la même pastille aurait été rognée net). Le `position: relative` est ici,
+   pas sur un parent.
+
+   ⚠️ AMBRE, la couleur de la gouvernance — et un anneau sombre pour qu'elle
+   se détache du verre de la nav, qui est clair par transparence. */
+.nav-bienvenue { position: relative; }
+.nav-bienvenue.a-du-neuf { border-color: rgba(245, 158, 11, 0.75); }
+.nav-bienvenue-n {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #3f2504;
+  border: 2px solid rgba(40, 40, 40, 0.65);
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1;
+  pointer-events: none;
+}
 .logout-btn i { font-size: 12px; }
 .logout-btn span {
   opacity: 1; max-width: none; overflow: visible;
@@ -674,10 +710,40 @@
   color: var(--ink, #0f172a);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.navmoi-c-id span {
+/* ⚠️⚠️ `.navmoi-c-meta`, et non plus `.navmoi-c-id span` : ce sélecteur de
+   DESCENDANT vaut (0,1,1) et battait `.navmoi-c-et` (0,1,0) sur la `color` —
+   la pastille d'état serait sortie grise, quelle que soit la sienne. On vise
+   la ligne elle-même, et le piège n'existe plus. */
+.navmoi-c-meta {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 3px 6px;
+  min-width: 0;
   font-size: 11.5px;
   color: var(--muted, #64748b);
 }
+
+/* ⚠️ L'état de la carte, aux couleurs de la liste des entités de la page
+   Carte : l'AMBRE de la gouvernance, et le gris pour ce qui n'est confié à
+   personne. Trois états parlent, « validée » se tait.
+   ⚠️ `min-width: 0` sur la pastille ET sur son texte : sans le premier, un
+   élément flex refuse de rétrécir sous son contenu et un nom de champion long
+   élargirait la ligne au lieu d'être coupé. */
+.navmoi-c-et {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-width: 0; max-width: 100%;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px; font-weight: 800;
+  letter-spacing: 0.03em; text-transform: uppercase;
+  background: #fef3c7; color: #92400e;
+}
+.navmoi-c-et i { font-size: 9px; flex-shrink: 0; }
+.navmoi-c-et > span {
+  min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.navmoi-c-et.est-confier { background: #e2e8f0; color: #475569; }
+.navmoi-c-et.est-soumis  { background: #fde68a; color: #7c2d12; }
 .navmoi-c-on {
   flex-shrink: 0;
   padding: 2px 7px;

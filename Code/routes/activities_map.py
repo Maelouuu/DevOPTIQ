@@ -27,6 +27,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm.attributes import flag_modified
 
 from Code.extensions import db
+from Code.carto_validation import ETAT_VALIDE as CARTO_VALIDE
 from Code.translations import t as _t
 from Code.prompts import get_prompt, prompts_available
 from Code.models.models import Activities, Entity, Link, Data, Task, Role, User, CrossCartoLiaison, activity_roles, task_roles, task_tools
@@ -583,6 +584,31 @@ def list_entities():
     
     entities = Entity.accessible(user_id)
 
+    # ⚠️⚠️ L'ÉTAT de la carte et QUI la dessine. « Côté coordinateur il n'y a
+    # pas de monitoring sur ce qui est en cours ; ce serait bien au moins dans
+    # le management des entités de pouvoir avoir une information claire : le
+    # statut, et quel champion s'en occupe » (09/12). Cette réponse ne portait
+    # que le nom, le compte d'activités et deux badges — l'information
+    # existait, dans le bandeau de la carto ACTIVE, et nulle part dans la
+    # liste. C'est aussi le « repère visuel » qui manquait au champion.
+    #
+    # ⚠️ UNE requête pour toute la liste, jamais une par entité : c'est la
+    # forme qui a mis le tableau des compétences à deux minutes et demie.
+    # ⚠️ Un `IN (…)` est sûr ICI — une instance porte quelques dizaines
+    # d'entités (voir `readable_entities`), pas les six cents activités d'une
+    # carto du pilote, où le nombre de paramètres liés plafonne.
+    from Code.carto_validation import etat_brut as _carto_etat
+    from Code.models.models import EntityUserAccess
+    champions = {}
+    ids = [e.id for e in entities]
+    if ids:
+        for eid, u in (db.session.query(EntityUserAccess.entity_id, User)
+                       .join(User, User.id == EntityUserAccess.user_id)
+                       .filter(EntityUserAccess.entity_id.in_(ids))
+                       .all()):
+            plein = ("%s %s" % (u.first_name or "", u.last_name or "")).strip()
+            champions.setdefault(eid, []).append(plein or (u.email or ""))
+
     result = []
     for e in entities:
         result.append({
@@ -594,8 +620,10 @@ def list_entities():
             "optiqcarto_exists": bool(e.optiqcarto_data),
             "is_shared": bool(e.is_shared),
             "is_owner": (e.owner_id in (None, user_id)),
+            "carto_etat": _carto_etat(e),
+            "champions": sorted(champions.get(e.id, []), key=lambda s: s.lower()),
         })
-    
+
     return jsonify(result)
 
 
@@ -730,8 +758,14 @@ def activate_entity(entity_id):
         entity.is_active = True
     db.session.commit()
 
-    # Mettre aussi à jour la session (double garantie)
-    session['active_entity_id'] = entity.id
+    # ⚠️⚠️ `set_active` et plus une affectation NUE : elle retient aussi la
+    # carto sur le COMPTE (`users.active_entity_id`), et sans ça la session
+    # Flask meurt à la déconnexion — on revenait alors sur « sa première
+    # entité », pas sur celle qu'on travaillait (09/12).
+    # ⚠️ APRÈS le `commit()` ci-dessus : `_memoriser_active` écrit sur une
+    # connexion dédiée, et sous SQLite une transaction ORM encore ouverte la
+    # ferait échouer en silence (mesuré).
+    Entity.set_active(entity.id, user_id)
     print(f"[CARTO] Entité activée: {entity.id} ({entity.name})")
 
     return jsonify({
@@ -1017,6 +1051,14 @@ def _deposer_copie(source, target_id, nom=None):
         svg_content=source.svg_content,
         optiqcarto_data=source.optiqcarto_data,
         is_active=False,
+        # ⚠️⚠️ VALIDÉE d'emblée : cette carto arrive FAITE. Le défaut de la
+        # colonne est 'creation', qui veut dire « reste à dessiner » — le
+        # destinataire aurait lu « Cette carte est en création · Soumettre la
+        # carte » sur une copie finie, et le jour où quelqu'un y nomme un
+        # compte depuis la matrice d'accès, `confiee_a_autrui` en retirerait
+        # le crayon à son propriétaire. Tout chemin qui crée une entité
+        # PORTEUSE d'un diagramme doit le dire (09/12).
+        carto_etat=CARTO_VALIDE,
     )
     db.session.add(copie)
     db.session.commit()

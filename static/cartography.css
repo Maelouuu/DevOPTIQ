@@ -4845,6 +4845,34 @@ body.connexion-mode-active .activity-item:not(.connexion-match):not(.connexion-o
 }
 .entity-shared-badge i { font-size: 0.6rem; }
 
+/* ⚠️⚠️ L'ÉTAT de la carte, dans la liste des entités (09/12). Trois états
+   parlent — à confier, en cours chez quelqu'un, à valider — et le quatrième,
+   « validée », ne porte RIEN : c'est l'état normal de presque toutes les
+   lignes, et une pastille sur chacune ne dirait plus rien.
+
+   ⚠️ AMBRE, comme le bandeau et la fenêtre « Confier » : c'est la couleur de
+   la gouvernance dans cette application, et la prendre ici fait lire les
+   trois écrans comme une famille. Le violet d'à côté dit « commune », qui est
+   une autre information — la pastille d'état se pose AVANT lui, parce qu'elle
+   change, tandis que « commune » ne bouge plus.
+
+   ⚠️ Le nom du champion est DANS la pastille : elle peut donc être longue, et
+   c'est le nom de l'entité qui cède (il a son `text-overflow`), jamais le
+   chiffre des activités. */
+.entity-etat-badge {
+  display: inline-flex; align-items: center; gap: 4px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.63rem; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.03em;
+  vertical-align: middle;
+  background: #fef3c7; color: #92400e;
+}
+.entity-etat-badge i { font-size: 0.6rem; }
+.entity-etat-badge.est-confier { background: #e2e8f0; color: #475569; }
+.entity-etat-badge.est-soumis  { background: #fde68a; color: #7c2d12; }
+
 /* ════════════════════════════════════════════════════════════════════
    LA PAGE CARTE — une rangée de tuiles, le dessin, la liste (2026-10-10)
    ════════════════════════════════════════════════════════════════════
