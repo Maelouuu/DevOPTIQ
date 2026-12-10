@@ -8010,7 +8010,7 @@ function _openBulkModal(shapeType, shapeSubtype, shapeName, previewClass) {
       <span style="flex:1;font-size:12px;color:#D6EDD9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${_esc(band.label || '')}">${band.label ? _esc(band.label) : '(sans nom)'}</span>
       <div style="display:flex;align-items:center;gap:0;border:1px solid rgba(77,184,104,0.22);border-radius:8px;overflow:hidden;background:rgba(77,184,104,0.06);flex-shrink:0">
         <button class="_bs-btn _bs-dec" data-bi="${realIdx}">−</button>
-        <span class="_bulk-val" data-bi="${realIdx}" style="min-width:26px;text-align:center;font-size:13px;color:#D6EDD9;font-weight:600;user-select:none;padding:0 2px">1</span>
+        <span class="_bulk-val" data-bi="${realIdx}" style="min-width:26px;text-align:center;font-size:13px;color:#D6EDD9;font-weight:600;user-select:none;padding:0 2px">0</span>
         <button class="_bs-btn _bs-inc" data-bi="${realIdx}">+</button>
       </div>
     </div>`;
@@ -8058,7 +8058,12 @@ function _openBulkModal(shapeType, shapeSubtype, shapeName, previewClass) {
 
   // Stepper +/- logic
   const vals = {}; // bandIdx → current value
-  activeBands.forEach(band => { vals[state.bands.indexOf(band)] = 1; });
+  // ⚠️⚠️ ZÉRO, pas un. Chaque bande partait à 1, et le bouton « Créer » garde
+  // tout ce qui est `> 0` : demander 2 formes sur une bande en posait donc 2
+  // là ET UNE SUR CHACUNE DES AUTRES. C'est le « on a aussi une activité
+  // nouvelle qui se positionne sur toutes les bandes » du 09/12 — un chiffre,
+  // pas une fonction à retirer. Rien là où on n'a rien demandé.
+  activeBands.forEach(band => { vals[state.bands.indexOf(band)] = 0; });
 
   overlay.querySelectorAll('._bs-dec').forEach(btn => {
     btn.addEventListener('click', () => {
