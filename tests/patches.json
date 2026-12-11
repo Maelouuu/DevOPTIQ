@@ -1063,5 +1063,23 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-08T03:29:51"
+  },
+  {
+    "patch_uid": "2026-12-11-editeur-zordre-fleche-sans-selection",
+    "title": "Éditeur carto : « avancer la flèche » sans flèche choisie corrompait la liste des flèches",
+    "node_ids": [
+      "tests/test_202_editeur_vraie_page_proprietes.py::TestProprietesDeFleche::test_avancer_sans_fleche_choisie_ne_corrompt_pas_la_liste"
+    ],
+    "page_slug": "editeur_vraie_page_proprietes",
+    "failure_reason": "Bouton btn-conn-forward cliqué sans flèche sélectionnée : state.connections[0] devenait undefined, une clé « -1 » apparaissait sur le tableau, puis render() levait « Cannot read properties of undefined (reading fromId) ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Dans bindProps, findIndex rend -1 quand selectedConn ne désigne aucune flèche ; le garde « idx < length - 1 » laissait passer -1 et l échange par déstructuration écrivait connections[-1] et connections[0]. Le bouton « reculer » était protégé (idx > 0), pas « avancer ». Atteignable seulement si le bouton est actionné alors qu aucune flèche n est choisie (panneau resté ouvert, sélection périmée) : peu fréquent, mais la carto en mémoire est alors abîmée.",
+    "fix_description": "Garde idx >= 0 ajouté avant l échange dans le gestionnaire de btn-conn-forward (static/optiqcarto/editor.js). Le cas qui le constate échoue sans le correctif et passe avec.",
+    "files_changed": [
+      "static/optiqcarto/editor.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-11T03:27:29"
   }
 ]

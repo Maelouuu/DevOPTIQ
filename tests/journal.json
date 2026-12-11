@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "10/12/2026",
+    "updated_at": "11/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 6596 réussis, 1 sauté, 0 échec au 10/12 (+71 avec test_201). playwright 1.63.0 requis pour les tests navigateur."
+        "note": "Suite complète verte : 6667 réussis, 1 sauté, 0 échec au 11/12 avant test_202 (+84). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
       },
       {
         "id": "isolation",
@@ -43,12 +43,32 @@
         "id": "optiqcarto",
         "title": "Couverture de l'éditeur OptiqCarto (JS)",
         "status": "in_progress",
-        "progress": 88,
-        "note": "test_201 (10/12) exécute 9 des 18 fonctions restantes : importVSDX, reroutePostProcess, _alignImportedShapes, openVSDXDialog, _startDiamondPlacement, exportPDF, exportCartoPackage, bindBandProps, initFolder. Couverture CDP non remesurée ce lancement. Restent : bindProps, _applyLoadedState, initDock…"
+        "progress": 90,
+        "note": "test_202 (11/12) : premier harnais sur la VRAIE page (gabarit rendu par Flask) — init() complet, _applyLoadedState, bindProps et visualiseur exécutés. Couverture CDP non remesurée. Restent : écouteurs de barre d outils et fenêtres posés par init(), reroutePostProcess (mort)."
       }
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-11T03:27:43",
+      "date": "11/12/2026 · 03:27",
+      "author": "routine",
+      "title": "Éditeur carto sur la VRAIE page : init() complet, chargement, panneau de propriétés — 84 tests, 1 patch",
+      "summary": "Suite verte au départ (6667 réussis, 1 sauté, 0 échec — playwright 1.63.0 réinstallé dans le venv). Nouveau test_202 : le gabarit cartography_editor.html est rendu par Flask et servi à Chromium, si bien que init() tourne enfin jusqu au bout. Couvre _applyLoadedState (base, calque actif, replis), bindProps (forme, pastille, sous-type, variante, liaison, flèche, angle, groupe) et le visualiseur. Un vrai bug trouvé et corrigé : « avancer la flèche » sans flèche choisie corrompait state.connections.",
+      "new_tests": 84,
+      "tests_fixed": 1,
+      "patches": 1,
+      "page": "Éditeur OptiqCarto",
+      "highlights": [
+        "Premier harnais sur la VRAIE page de l éditeur (gabarit rendu par Flask, client dédié) : aucune requête n atteint la base, toute écriture est notée puis répondue {}",
+        "_applyLoadedState exécutée : bandes toutes supprimées restaurées, flèches orphelines écartées (ids comparés en texte, groupes admis), largeur par défaut 3200, piles repliées, historique remis à zéro, message carto-state-ready",
+        "Calque actif : chargé à la place de la base, badge nommé ou « Calque », repli sur la base si le calque est introuvable ou injoignable",
+        "bindProps : bornes largeur/hauteur/police, contour réservé aux activités, Entrée bloquée à 4 lignes, PATCH de liaison anti-rebond (un seul envoi, vide → null), miroir de flèche, mode « ajouter un angle »",
+        "PATCH app_bug : btn-conn-forward avec idx = -1 écrivait connections[0] = undefined et une clé « -1 » — garde idx >= 0 ajouté",
+        "Constats : subtype-btn-external et les radios conn-routing n existent que dans le gabarit du visualiseur ; dans l éditeur ces branches ne sont pas branchées"
+      ],
+      "next": "Remesurer la couverture CDP d editor.js avec le harnais vraie page (test_202) ; étendre ce harnais aux autres écouteurs posés par init() (barre d outils, fenêtres nouvelle carto / chargement, retour avec modifications non enregistrées). Synchroniser le correctif editor.js vers le dépôt OptiqCarto (hors de portée de la routine)."
+    },
     {
       "at": "2026-12-10T03:18:48",
       "date": "10/12/2026 · 03:18",

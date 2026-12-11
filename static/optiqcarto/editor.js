@@ -3997,7 +3997,9 @@ function bindProps() {
   // Z-order
   document.getElementById('btn-conn-forward')?.addEventListener('click', () => {
     const idx = state.connections.findIndex(c => c.id === selectedConn);
-    if (idx < state.connections.length - 1) {
+    // ⚠️ idx = -1 (aucune flèche choisie) passait le test ci-dessous : l'échange
+    // écrivait connections[0] = undefined et une clé « -1 », et render() cassait.
+    if (idx >= 0 && idx < state.connections.length - 1) {
       [state.connections[idx], state.connections[idx+1]] = [state.connections[idx+1], state.connections[idx]];
       snapshot(); render();
     }

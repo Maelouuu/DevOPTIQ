@@ -55,6 +55,7 @@ PAGE_LABELS = {
     "test_199_editeur_gestes_souris": "Éditeur OptiqCarto exécuté — Gestes souris : molette, panoramique, lasso, poignées, coudes, bandes, double-clic, sauvegarde auto",
     "test_200_editeur_agencement_et_trace": "Éditeur OptiqCarto exécuté — Agencement auto, polissage des tracés, losanges, mode Connexions, halo",
     "test_201_editeur_import_vsdx": "Éditeur OptiqCarto exécuté — Import Visio réel (example/hard.vsdx), orphelins, rejet des détours, placement des losanges, export PDF, propriétés de bande, menu Fichier",
+    "test_202_editeur_vraie_page_proprietes": "Éditeur carto — vraie page, chargement et panneau de propriétés",
     "test_172_charge_travail_residuel": "Charge de travail — Branches résiduelles (analyses atypiques, verdict sans objet, gardes RH, lignes sans activité, replis du plan de formation)",
     "test_91_noms_uniques_et_historique": "Cartographie — Noms uniques et historique",
     "test_94_page_carte_scene": "Page Carte — Tuiles, dessin et liste",
