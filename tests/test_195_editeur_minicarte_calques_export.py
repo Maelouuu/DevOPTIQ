@@ -269,24 +269,47 @@ class TestMiniCarte:
         assert centre[0] == pytest.approx(centre[2], abs=0.5)
         assert centre[1] == pytest.approx(centre[3], abs=0.5)
 
-    def test_glisser_le_cadre_deplace_le_regard(self, editeur):
+    def test_glisser_ENCADRE_la_zone_a_voir(self, editeur):
+        """⚠️ RÉÉCRIT le 11/12/2026. Ce cas affirmait « glisser le cadre déplace
+        le regard » — un recentrage continu, remplacé par la boîte de cadrage
+        (on tire la zone qu'on veut voir). Un cas qui affirme une règle
+        remplacée ne garde plus rien ; le supprimer ne garde rien non plus.
+        Reste vrai, et c'est ce qu'il garde ici : un glisser dans la mini map
+        RECADRE, et le geste se nettoie derrière lui. Le détail du geste vit
+        dans `test_203_minimap_page_carto.py`."""
         _poser(editeur, [_p(1, 0, -150), _p(2, 1800, 50)])
-        avant = editeur.evaluate("""() => {
+        editeur.evaluate("() => { fitView(); renderMinimap(); }")
+        avant = editeur.evaluate("() => vpScale")
+        editeur.evaluate("""() => {
+          const svg = document.querySelector('#carto-minimap svg');
+          const r = svg.getBoundingClientRect();
+          svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true,
+            clientX: r.left + 40, clientY: r.top + 30 }));
+          window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + 110,
+            clientY: r.top + 85 }));
+          window.dispatchEvent(new MouseEvent('mouseup'));
+        }""")
+        assert editeur.evaluate("() => vpScale") > avant   # on s'est rapproché
+        assert not editeur.evaluate("() => _mini.wrap.classList.contains('dragging')")
+        assert editeur.evaluate("() => _mini.boite === null")
+
+    def test_une_boite_PLATE_ne_recadre_rien(self, editeur):
+        """Un glisser strictement horizontal donne une boîte de hauteur nulle :
+        elle n'encadre aucune zone. On ne cadre pas plutôt que de poser un
+        cadrage que personne n'a demandé."""
+        _poser(editeur, [_p(1, 0, -150), _p(2, 1800, 50)])
+        editeur.evaluate("() => { fitView(); renderMinimap(); }")
+        avant = editeur.evaluate("() => cartoViewport.get()")
+        editeur.evaluate("""() => {
           const svg = document.querySelector('#carto-minimap svg');
           const r = svg.getBoundingClientRect();
           svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true,
             clientX: r.left + 40, clientY: r.top + 70 }));
-          return vpX;
-        }""")
-        apres = editeur.evaluate("""() => {
-          const r = document.querySelector('#carto-minimap svg').getBoundingClientRect();
           window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + 160,
             clientY: r.top + 70 }));
           window.dispatchEvent(new MouseEvent('mouseup'));
-          return vpX;
         }""")
-        assert apres < avant   # le regard part à droite : la carto glisse à gauche
-        assert not editeur.evaluate("() => _mini.wrap.classList.contains('dragging')")
+        assert editeur.evaluate("() => cartoViewport.get()") == avant
 
     def test_tirer_une_poignee_change_le_zoom_autour_du_centre(self, editeur):
         _poser(editeur, [_p(1, 0, -150), _p(2, 1800, 50)])

@@ -4364,6 +4364,9 @@ dans le code plutôt que supposé : `renderMinimap()` sort immédiatement
 (`OPTIQCARTO_READONLY && !CONSULTATION`), et `#zoom-pill` n'est pas dans
 `cartography_viewer.html`. Ces deux pièces appartiennent à l'ÉDITEUR. Le coin
 est libre, le panneau peut s'y poser — et c'est ce qui rend ces 89 % possibles.
+ℹ️ **Plus vrai depuis le 11/12/2026** : la mini map est revenue dans la page
+Carte, au coin bas-GAUCHE (voir « LA MINI MAP DANS LA PAGE CARTO »). La
+pastille de zoom, elle, reste à l'éditeur.
 ⚠️ Conséquence : **on ne recadre plus après un repli**. La zone d'affichage ne
 change pas de taille quand le panneau s'efface ; recadrer ferait sauter le
 dessin pour rien. L'autre moitié de la note de la veille tombe avec.
@@ -17694,6 +17697,146 @@ langues, sur capture : les quatre cas présents en même temps — « En cours �
 Lou Vasseur », « À valider », « À confier » et trois cartes validées muettes —
 puis « In progress · Lou Vasseur », « To approve », « To entrust ». Zéro
 erreur console, zéro débordement horizontal.
+
+### LA MINI MAP DANS LA PAGE CARTO, et la boîte de cadrage (2026-12-11)
+
+Deux demandes : une mini map dans la page qui n'affiche que le visuel de la
+carto, et un glisser dans la mini map qui **recrée le cadrage de la fenêtre**
+au lieu de promener le regard.
+
+#### ① Un refus ÉCRIT dont la raison avait expiré
+
+`renderMinimap` sortait sur une ligne, avec son motif juste au-dessus : « elle
+reste absente du viewer, qui est une vignette posée dans la page Carte et n'a
+pas à porter son propre plan ». C'était vrai quand le viewer faisait **34 %**
+de la fenêtre ; depuis la refonte de la page Carte il en occupe **66 %**, et
+79 % liste repliée — ce n'est plus une vignette, c'est la vue principale de
+l'écran.
+
+⚠️ **C'est le COMMENTAIRE qu'il fallait corriger autant que le code** : laissé
+tel quel, le prochain lecteur réapplique un raisonnement périmé et referme la
+porte.
+
+⚠️⚠️ **Mais le même gabarit sert TROIS choses**, et deux sont de vraies
+vignettes : la vue principale de la page Carte, la pop-up de prévisualisation
+d'une autre carto (`/cartography/viewer?entity_id=`), et l'aperçu avant/après
+d'une proposition. C'est la **ROUTE** qui tranche (`OPTIQCARTO_MINIMAP`), et le
+défaut du gabarit est **FAUX** : un quatrième appelant devra choisir. Sans ce
+défaut, l'aperçu — qui ne passe rien — porterait un plan au milieu d'une
+comparaison.
+
+⚠️⚠️ **Où elle se pose : au coin bas-GAUCHE, et c'est une contrainte.** La
+page Carte pose SES deux boutons (aide, recadrer) à `right: 14px; bottom:
+14px` — **hors de l'iframe**. Une iframe ne s'empile pas au-dessus de ce que
+sa page parente lui pose dessus : au coin bas-droit, la mini map serait
+recouverte, quel que soit son `z-index`. Mesuré après : mini map à (29, 812)
+200 × 167, boutons à (1158, 930) 96 × 50, **zéro chevauchement**.
+⚠️ Et la règle partagée l'y posait à 2 px près par HASARD : son
+`bottom: corner-gap + zoom-pill-h + 10` réserve la place d'une pastille de
+zoom **qui n'existe pas dans le viewer**. Deux pixels de dégagement ne sont
+pas une disposition.
+
+⚠️ **L'override vit dans le `<style>` EN LIGNE du viewer**, pas dans
+`optiqcarto/style.css` : cette feuille est partagée avec l'ÉDITEUR et recopiée
+dans le dépôt OptiqCarto. Et **pas de `!important`** : elle est lue APRÈS
+style.css, donc à spécificité égale l'ordre suffit.
+⚠️ L'en-tête de la mini map est le chrome de l'ÉDITEUR — sombre, encre rose.
+Posé sur la feuille presque blanche de la page Carte, c'est un objet étranger :
+on raccorde la pièce à la page, on ne la redessine pas. Le cadre, lui, était
+déjà dans le fuchsia de cette page.
+
+#### ② Le glisser ENCADRE — clic = recentrer, glisser = cadrer
+
+- ⚠️ **Le prix est écrit** : on ne promène plus le regard bouton enfoncé. Avec
+  la boîte ce geste n'a plus d'objet — on tire le cadre voulu et on y est. Le
+  modificateur a été écarté : il n'existe pas pour qui n'ouvre pas l'aide.
+- ⚠️ **Le recentrage se joue à la RELÂCHE**, plus au clic : on ne sait qu'à la
+  fin si le geste était un clic. Recentrer d'abord ferait sauter la carto sous
+  le pointeur avant chaque encadrement.
+- ⚠️ **Un SEUIL** (6 px de mini map) : sans lui, le moindre tremblement de
+  souris fait une boîte de trois pixels, donc un zoom absurde là où l'on
+  voulait recentrer.
+- ⚠️⚠️ **Le cadrage passe par `fitView`** : c'est LUI qui sait cadrer sur des
+  bornes, et il porte **quatre garde-fous payés un par un** — plancher de
+  zoom, plafond à 2, canevas pas encore posé, bornes non finies. Les refaire
+  ici, ce serait les refaire tous et en oublier un. Le cliquet vérifie donc
+  l'**ÉGALITÉ** : le geste et `fitView` sur les mêmes bornes rendent le même
+  cadrage au centième.
+  ⓘ Son `pad = 60` (unités monde) élargit un peu ce qu'on encadre. Mesuré sur
+  la carto du banc (bornes ~8787 × 6221, soit 1 px de mini map ≈ 48 unités) :
+  **6 %** sur un glisser courant de 40 px, ~40 % sur le plus petit possible.
+  C'est une marge de lecture, pas une distorsion.
+- ⚠️ **La boîte est BORNÉE à la mini map** : le glisser se poursuit sur la
+  FENÊTRE, et sans borne on ne voit plus ce qu'on encadre.
+- ⚠️ Les bornes sont **ORDONNÉES** : on tire dans le sens qu'on veut.
+- ⚠️ La boîte ne prend **aucun clic** (`pointer-events: none`) : elle montre le
+  geste en cours, elle ne doit pas voler celui qui suit.
+- Les **poignées de coin** gardent leur geste — zoomer autour du centre de la
+  vue — qui est une autre intention que la boîte.
+- `_miniVersMonde` remplace les deux conversions recopiées : UNE conversion
+  mini map → monde, lue par les trois gestes.
+
+#### ⚠️⚠️ Un cliquet qui ne gardait rien : DEUX verrous, chacun suffisant
+
+« une poignée de coin dessine une boîte » est resté **VERT deux fois**. La
+sortie anticipée du corps sur `.mini-handle` et le `stopPropagation` de la
+poignée protègent **chacun seul** : retirer l'un laisse l'autre répondre. Il
+faut retirer les DEUX pour que le cliquet morde. *Un cliquet qui garde une
+propriété tenue par plusieurs verrous se vérifie en les retirant tous* — la
+règle était déjà écrite pour le socle, elle vaut ici.
+
+#### ⚠️ L'info-bulle était un ATTRIBUT sur un `<svg>`
+
+SVG porte la sienne par un élément **`<title>` ENFANT**, pas par un attribut
+comme un élément HTML — c'est aussi ce qui nomme la mini map pour un lecteur
+d'écran. Et son libellé annonçait le geste RETIRÉ (« glissez le cadre pour
+vous déplacer ») : un libellé qui décrit un geste qui n'existe plus envoie
+chercher ce qui n'est plus là. `editor.minimap_nav` est réécrit dans les deux
+langues.
+
+#### ⚠️⚠️ LES DEUX DÉPÔTS ONT DIVERGÉ — la resynchronisation n'est plus une copie
+
+`editor.js` et `style.css` sont recopiés dans `AFDEC/DEV/OptiqCarto` après
+chaque retouche, et ce fichier le redit à chaque passe. Mesuré le 11/12, avant
+même ma retouche : **8 784 lignes d'écart sur `editor.js`**, et le dépôt porte
+des modifications **NON COMMITTÉES** (style.css +5 927 lignes, editor.js
++1 203). Recopier par-dessus détruirait du travail que je n'ai pas fait et que
+je ne peux pas évaluer. **Le report n'a PAS été joué** : ce n'est plus une
+copie, c'est une fusion à trancher — et elle appartient à qui a écrit ces
+lignes.
+
+#### ⚠️ Un décor de test : chaque forme doit tomber DANS une bande
+
+Sans bande, pas de couleur, et `renderShapes` tombe sur
+`darkenColor(undefined)` — seize cas en erreur d'un coup, dans un fichier qui
+ne parle pas de couleur. Les bandes partent de **y = −200**.
+
+#### ⚠️ Et un cas de `test_195` affirmait le geste RETIRÉ
+
+`test_glisser_le_cadre_deplace_le_regard` — c'est la suite complète qui l'a
+dit, pas la relecture. **Réécrit, jamais supprimé** : un cas qui affirme une
+règle remplacée ne garde plus rien, et le supprimer ne garde rien non plus. Il
+garde désormais ce qui reste vrai côté éditeur — un glisser RECADRE, et le
+geste se nettoie derrière lui — le détail vivant dans `test_203`.
+ⓘ Son ancien glisser était strictement HORIZONTAL : il exerçait donc, sans le
+savoir, la boîte de hauteur nulle. Ce cas-là existe maintenant pour lui-même
+(`test_une_boite_PLATE_ne_recadre_rien`) : on ne cadre pas plutôt que de poser
+un cadrage que personne n'a demandé.
+
+Cliquets : `tests/test_203_minimap_page_carto.py` (**28 cas**, NEUF) plus deux
+cas de `test_195` ; **18 défauts remis un par un, 18 cliquets tombés**. Les cas
+de GESTE exécutent le vrai `editor.js` dans Chromium — le symptôme ne se voit
+qu'en cliquant — et sautent là où il n'est pas installé ; les cas qui lisent le
+gabarit, la feuille et le catalogue tournent partout.
+ⓘ Le `if (!depart) return;` du gestionnaire n'a PAS de cliquet : l'état qu'il
+garde est inatteignable (`mode` et `depart` sont posés ensemble, par un seul
+gestionnaire). Il est là parce qu'un TypeError dans ce fichier interrompt tout
+ce qui suit, chargement de la carto compris.
+Éprouvé au banc (`tools/devrun_import.py`, 1600 × 1000) dans les deux langues
+et **sur capture**, page Carte ET éditeur : le vrai glisser à la souris
+(zoom ×1,63 dans la page, ×1,70 dans l'éditeur), le clic qui recentre sans
+toucher au zoom, la boîte en pointillé, l'info-bulle anglaise, zéro
+chevauchement avec les boutons de la page, zéro erreur console.
 
 ## Notes importantes (suite)
 

@@ -18,6 +18,13 @@
     {% if carto_load_url %}window.OPTIQCARTO_LOAD_URL = {{ carto_load_url | tojson }};{% endif %}
     window.OPTIQCARTO_ACTIVE_CALQUE = {{ (active_calque_id or 'null')|safe }};
     window.OPTIQCARTO_VIEWER_ENTITY_ID = {{ (entity_id or 'null')|safe }};
+    /* Ce gabarit sert TROIS choses : la vue principale de la page Carte, la
+       pop-up de prévisualisation d'une autre carto, et l'aperçu avant/après
+       d'une proposition. Seule la première est assez grande pour qu'un plan
+       de la carto ait quelque chose à piloter — c'est la ROUTE qui tranche, et
+       le défaut est « pas de mini map » : un quatrième appelant devra choisir.
+       Lu par renderMinimap() dans editor.js. */
+    window.OPTIQCARTO_MINIMAP       = {{ minimap|default(false)|tojson }};
     /* Le viewer charge editor.js : sans ce catalogue, chaque _L() y
        afficherait la clé brute au lieu du libellé traduit. */
     window.OPTIQ_I18N = {{ i18n_data | tojson | safe }};
@@ -56,6 +63,34 @@
         radial-gradient(circle, rgba(27, 29, 41, .045) 1px, transparent 1px) !important;
       background-size: 100% 100%, 100% 100%, 26px 26px !important;
       background-attachment: fixed, fixed, scroll !important;
+    }
+
+    /* ── Mini map ──────────────────────────────────────────────────────────
+       ⚠️ La règle partagée la pose en bas à DROITE, juste au-dessus de la
+       pastille de zoom. Ici il n'y a pas de pastille — et surtout la page
+       Carte pose SES deux boutons (aide, recadrer) à right/bottom 14 px, HORS
+       de cette iframe : une iframe ne s'empile pas au-dessus de ce que sa page
+       parente lui pose dessus, donc la mini map s'y retrouverait recouverte.
+       Elle va au coin bas-GAUCHE, qui est libre, et reste déplaçable par son
+       en-tête.
+       ⚠️ Pas de !important : cette feuille est lue APRÈS style.css, donc à
+       spécificité égale c'est elle qui gagne. */
+    #carto-minimap {
+      left: var(--corner-gap);
+      right: auto;
+      bottom: var(--corner-gap);
+    }
+    /* L'en-tête de la mini map est le chrome de l'ÉDITEUR : sombre, encre
+       rose. Posé sur la feuille presque blanche de la page Carte, c'est un
+       objet étranger — on raccorde la pièce à la page, on ne la redessine
+       pas. Le cadre, lui, est déjà dans le fuchsia de cette page. */
+    #carto-minimap .mini-header {
+      background: #f8fafc;
+      border-bottom: 1px solid #e2e8f0;
+      color: #64748b;
+    }
+    #carto-minimap .mini-grip {
+      background-image: radial-gradient(#94a3b8 1px, transparent 1px);
     }
 
     /* Placeholder si pas de carto chargée */

@@ -128,6 +128,11 @@ def viewer():
         active_calque_id=active_calque_id,
         active_calque_name=active_calque_name,
         i18n_data=TRANSLATIONS.get(lang, TRANSLATIONS['fr']),
+        # La mini map n'a de sens que là où ce viewer EST la vue principale de
+        # l'écran : l'iframe de la page Carte, qui en occupe les deux tiers.
+        # Avec `entity_id`, c'est la pop-up de prévisualisation d'une autre
+        # carto — une vignette, où un plan n'aurait rien à piloter.
+        minimap=not preview_entity_id,
     )
 
 
