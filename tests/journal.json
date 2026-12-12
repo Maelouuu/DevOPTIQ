@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "11/12/2026",
+    "updated_at": "12/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 6667 réussis, 1 sauté, 0 échec au 11/12 avant test_202 (+84). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
+        "note": "Suite complète verte : 6780 réussis, 1 sauté, 0 échec au 12/12 avant test_204 (+112 → 6892). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
       },
       {
         "id": "isolation",
@@ -43,12 +43,33 @@
         "id": "optiqcarto",
         "title": "Couverture de l'éditeur OptiqCarto (JS)",
         "status": "in_progress",
-        "progress": 90,
-        "note": "test_202 (11/12) : premier harnais sur la VRAIE page (gabarit rendu par Flask) — init() complet, _applyLoadedState, bindProps et visualiseur exécutés. Couverture CDP non remesurée. Restent : écouteurs de barre d outils et fenêtres posés par init(), reroutePostProcess (mort)."
+        "progress": 92,
+        "note": "test_204 (12/12) : écouteurs d init() sur la vraie page — barre d outils, dépôt de formes, menu Activité, fenêtres Nouvelle carto / Charger / Visio, zoom, retour non enregistré. Couverture CDP non remesurée. Restent : branche morte connect-tool-wrap, reroutePostProcess (mort)."
       }
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-12T03:35:35",
+      "date": "12/12/2026 · 03:35",
+      "author": "routine",
+      "title": "Éditeur carto sur la vraie page : barre d outils, dépôt de formes, fenêtres et retour non enregistré — 112 tests, 0 patch",
+      "summary": "Suite verte au départ (6780 réussis, 1 sauté, 0 échec — playwright 1.63.0 réinstallé dans le venv) : aucun correctif nécessaire, les 30 % de correction sont réinvestis en couverture. Nouveau test_204 : sur le harnais vraie page de test_202, tous les écouteurs que init() pose sur la barre d outils, le canevas, les fenêtres et le bouton de retour reçoivent enfin un clic.",
+      "new_tests": 112,
+      "tests_fixed": 0,
+      "patches": 0,
+      "page": "Éditeur OptiqCarto",
+      "highlights": [
+        "Dépôt HTML5 sur le canevas : activité normale / externe / entreprise externe, défaut du type, type inconnu ou texte étranger ignoré, point non fini refusé, lecture seule inerte",
+        "Menu Activité au survol (fermeture à 180 ms, retour qui annule) et panneau Création plurielle (1 s, remplacement, maintien quand on glisse vers lui, ouverture de la fenêtre)",
+        "Fenêtres Nouvelle carto (vide → direct, confirmer, enregistrer puis effacer, fond/croix) et Charger (liste vide, nom échappé, migration polices/couleurs, orphelines, erreur, suppression confirmée/refusée)",
+        "Retour avec modifications : annuler, Échap, fond, abandonner, enregistrer (bouton et Ctrl+S), enregistrement refusé qui retient, beforeunload",
+        "Zoom (bornes 3–30, arrondi, mémorisation reprise au redémarrage), dossier Fichier, liste des bandes, fenêtre Visio, panneaux, lasso, alignement, pile, curseur d étiquettes",
+        "Constats : le menu de routage « Connecter » (connect-tool-wrap) n existe plus dans le gabarit → branche morte d init() ; une forme SANS couleur dans une carto chargée fait planter render() (darkenColor sur undefined) — le chargement migre les polices mais pas les couleurs",
+        "Piège de test noté : un DragEvent construit tronque clientX/clientY à l entier"
+      ],
+      "next": "Remesurer la couverture CDP d editor.js (test_173 → test_204) ; décider avec l équipe si une carto ancienne sans couleur de forme doit être migrée au chargement (constat test_204). Synchroniser editor.js vers le dépôt OptiqCarto (hors de portée de la routine)."
+    },
     {
       "at": "2026-12-11T03:27:43",
       "date": "11/12/2026 · 03:27",
