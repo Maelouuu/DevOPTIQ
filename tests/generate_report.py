@@ -58,6 +58,7 @@ PAGE_LABELS = {
     "test_202_editeur_vraie_page_proprietes": "Éditeur carto — vraie page, chargement et panneau de propriétés",
     "test_203_minimap_page_carto": "Page Carte — Mini map dans le visualiseur et boîte de cadrage",
     "test_204_editeur_barre_et_fenetres": "Éditeur carto — vraie page, barre d'outils, dépôt de formes, fenêtres et retour non enregistré",
+    "test_205_fiche_activite_executee": "Fiche activité exécutée — savoirs, savoir-faire, aptitudes, contraintes, HSC, rafraîchissement et liste",
     "test_172_charge_travail_residuel": "Charge de travail — Branches résiduelles (analyses atypiques, verdict sans objet, gardes RH, lignes sans activité, replis du plan de formation)",
     "test_91_noms_uniques_et_historique": "Cartographie — Noms uniques et historique",
     "test_94_page_carte_scene": "Page Carte — Tuiles, dessin et liste",

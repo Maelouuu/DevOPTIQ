@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "12/12/2026",
+    "updated_at": "13/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 6780 réussis, 1 sauté, 0 échec au 12/12 avant test_204 (+112 → 6892). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
+        "note": "Suite complète verte : 6971 réussis, 1 sauté, 0 échec au 13/12 (test_205 inclus). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
       },
       {
         "id": "isolation",
@@ -49,6 +49,24 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-13T03:34:02",
+      "date": "13/12/2026 · 03:34",
+      "author": "routine",
+      "title": "Fiche activité exécutée : savoirs, savoir-faire, aptitudes, contraintes, HSC et liste — 79 tests, 1 patch",
+      "summary": "Suite verte au départ (6892 réussis, 1 sauté, 0 échec ; playwright 1.63.0 réinstallé dans le venv) : les 30 % de correction sont passés en couverture. Nouveau test_205 : la page /activities/view chargée dans Chromium, chaque requête servie par Flask. Pour la première fois, savoirs.js, savoir_faires.js, aptitudes.js, constraints.js, softskills.js, activity_items_refresh.js et le script inline de display_list.html sont exécutés. Il a trouvé un vrai défaut dans le rafraîchissement partiel, corrigé et tracé.",
+      "new_tests": 79,
+      "tests_fixed": 0,
+      "patches": 1,
+      "page": "Fiche activité",
+      "highlights": [
+        "Savoirs / savoir-faire / aptitudes / contraintes / HSC : ajout, saisie vide refusée, annulation, édition (crayon, pré-remplissage), suppression confirmée ou refusée, erreurs serveur et réseau. Effet vérifié en base ET à l écran",
+        "Les définitions qui gagnent au chargement : competences_crud.js est relu avant script_loader, donc ce sont savoirs.js / savoir_faires.js / activity_items_refresh.js qui répondent aux clics",
+        "Patch app_bug : refreshActivityItems écrasait #sf-sv-body et injectait un instant le gabarit hérité à une colonne ; les partials aptitudes s imbriquaient dans leur propre conteneur (ids et fenêtre de proposition en double). Corrigé dans activity_items_refresh.js et aptitudes.js",
+        "Liste : pagination par 20 et Charger plus, recherche serveur (pluriel/singulier, panne), Tout ouvrir / Tout fermer limité aux cartes affichées, activité épinglée (section spéciale, sans doublon à la pagination, fermeture, id inconnu)"
+      ],
+      "next": "Continuer l exécution navigateur des scripts jamais lancés : propose_savoirs*.js / propose_softskills.js / translate_softskills.js (IA mockée), task_link_dnd.js, activities_tabs.js (onglets glissables), highlight-extco-map.js. Remesurer la couverture CDP d editor.js reste à faire. Les fenêtres aptitudes_modal.html / savoirs_modal.html semblent mortes (aucun script ne les ouvre) : à confirmer avec l équipe avant suppression."
+    },
     {
       "at": "2026-12-12T03:35:35",
       "date": "12/12/2026 · 03:35",

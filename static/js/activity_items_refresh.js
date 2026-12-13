@@ -6,6 +6,16 @@
 // - aptitudes
 // Peu importe quel bloc est présent sur la page, on met à jour ce qui existe.
 
+// Certains partials (aptitudes, savoirs) renvoient leur propre conteneur
+// #<domId> : l'injecter tel quel l'imbriquait dans lui-même, et dupliquait ses
+// ids (et la fenêtre de proposition incluse à côté) à chaque rafraîchissement.
+function innerOfSameId(html, domId) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html;
+  const same = tpl.content.getElementById(domId);
+  return same ? same.innerHTML : html;
+}
+
 async function refreshActivityItems(activityId) {
   // petit helper pour essayer de fetch un partial et l'injecter si le conteneur est là
   async function fetchAndInject(url, possibleIds) {
@@ -20,7 +30,7 @@ async function refreshActivityItems(activityId) {
       for (const domId of possibleIds) {
         const el = document.getElementById(domId);
         if (el) {
-          el.innerHTML = html;
+          el.innerHTML = innerOfSameId(html, domId);
           break; // on arrête dès qu'on a trouvé un conteneur
         }
       }
@@ -34,8 +44,9 @@ async function refreshActivityItems(activityId) {
     `/savoirs/${activityId}/render`,
     [
       `savoirs-container-${activityId}`,
-      `savoirs-list-${activityId}`,      // ancien id
-      `sf-sv-body-${activityId}`         // dans le bloc fusion
+      `savoirs-list-${activityId}`       // ancien id
+      // Pas `sf-sv-body` : dans le bloc fusion, c'est le partial savoir-faire
+      // (sf_sv_body.html) qui redessine les DEUX colonnes.
     ]
   );
 
@@ -43,9 +54,9 @@ async function refreshActivityItems(activityId) {
   await fetchAndInject(
     `/savoir_faires/${activityId}/render`,
     [
+      `sf-sv-body-${activityId}`,
       `savoirs-faires-container-${activityId}`,
-      `savoir-faires-list-${activityId}`,
-      `sf-sv-body-${activityId}`
+      `savoir-faires-list-${activityId}`
     ]
   );
 
@@ -70,3 +81,4 @@ async function refreshActivityItems(activityId) {
 
 // on l'expose en global
 window.refreshActivityItems = refreshActivityItems;
+window.innerOfSameId = innerOfSameId;

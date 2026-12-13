@@ -1081,5 +1081,32 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-11T03:27:29"
+  },
+  {
+    "patch_uid": "2026-12-13-rafraichissement-partiel-imbrique-conteneurs",
+    "title": "Fiche activité : le rafraîchissement partiel écrasait le bloc Savoirs/Savoir-faire et imbriquait le bloc Aptitudes dans lui-même",
+    "node_ids": [
+      "tests/test_205_fiche_activite_executee.py::TestSavoirs::test_modifier_un_savoir_l_ecrit_en_base",
+      "tests/test_205_fiche_activite_executee.py::TestSavoirs::test_supprimer_demande_confirmation_puis_efface",
+      "tests/test_205_fiche_activite_executee.py::TestSavoirFaire::test_modifier_un_savoir_faire_l_ecrit_en_base",
+      "tests/test_205_fiche_activite_executee.py::TestRafraichissementPartiel::test_apres_un_ajout_le_bloc_savoirs_garde_son_conteneur",
+      "tests/test_205_fiche_activite_executee.py::TestRafraichissementPartiel::test_apres_un_ajout_aucun_id_en_double",
+      "tests/test_205_fiche_activite_executee.py::TestRafraichissementPartiel::test_deux_rafraichissements_complets_ne_dupliquent_rien",
+      "tests/test_205_fiche_activite_executee.py::TestRafraichissementPartiel::test_le_partial_savoirs_n_est_jamais_injecte_dans_le_bloc_fusion",
+      "tests/test_205_fiche_activite_executee.py::TestRafraichissementPartiel::test_un_fragment_sans_conteneur_homonyme_est_injecte_tel_quel",
+      "tests/test_205_fiche_activite_executee.py::TestAptitudes::test_apres_ajout_le_conteneur_n_est_pas_imbrique_dans_lui_meme"
+    ],
+    "page_slug": "fiche_activite_executee",
+    "failure_reason": "Dans Chromium, après un ajout/modification/suppression de savoir ou de savoir-faire, le conteneur #sf-sv-body-<id> disparaissait et le gabarit hérité activity_savoirs.html (une colonne, autres ids) remplaçait un instant les deux colonnes ; après un ajout d aptitude, #aptitudes-container-<id> et la fenêtre de proposition (AptitudeModalOverlay, boutons…) apparaissaient en double dans le DOM.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "activity_items_refresh.js injectait le partial /savoirs/<id>/render dans #sf-sv-body (bloc fusion), puis le partial savoir-faire dans #savoirs-faires-container, qui passait AVANT #sf-sv-body dans la liste des cibles : le wrapper sf-sv-body était écrasé. Les partials aptitudes (et savoirs) renvoient leur propre conteneur #<id> : injecté en innerHTML du conteneur existant, il s y imbriquait, avec la fenêtre aptitudes_modal.html incluse à côté (ids dupliqués). Même défaut dans updateAptitudes (aptitudes.js). Effet visible : flash du mauvais gabarit, sélecteurs #sf-sv-body morts après le premier rafraîchissement, DOM qui grossit d ids en double.",
+    "fix_description": "activity_items_refresh.js : nouvelle fonction innerOfSameId — si le fragment contient un élément portant l id de la cible, on n injecte que son contenu ; le partial savoirs ne vise plus #sf-sv-body, le partial savoir-faire (sf_sv_body.html, deux colonnes) vise #sf-sv-body en premier. aptitudes.js (updateAptitudes) : même déballage du conteneur homonyme. Les 9 cas échouent sans le correctif et passent avec.",
+    "files_changed": [
+      "static/js/activity_items_refresh.js",
+      "static/js/aptitudes.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-13T03:25:53"
   }
 ]
