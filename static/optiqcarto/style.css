@@ -2842,6 +2842,18 @@ html, body {
   stroke-width: 1.6;
   pointer-events: none;
 }
+/* Boîte de cadrage — tirée sur le corps de la mini map : « montre-moi cette
+   zone ». En pointillé, parce qu'elle n'est pas encore le cadre : elle le
+   devient à la relâche.
+   ⚠️ Elle ne prend AUCUN clic : elle montre le geste en cours, elle ne doit
+   pas voler celui qui suit. */
+#carto-minimap .mini-boite {
+  fill: rgba(236, 72, 153, 0.10);
+  stroke: #ec4899;
+  stroke-width: 1.4;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
 #carto-minimap .mini-handle {
   fill: #ec4899;
   stroke: #fff;

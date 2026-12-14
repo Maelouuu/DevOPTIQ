@@ -87,7 +87,12 @@ function updateAptitudesList(activityId) {
       })
       .then(html => {
         const parentDiv = document.querySelector(`#aptitudes-container-${activityId}`);
-        parentDiv.innerHTML = html;
+        // Le partial porte lui-même #aptitudes-container-<id> : n'en garder
+        // que le contenu, sinon il s'imbrique dans le conteneur existant.
+        const tpl = document.createElement("template");
+        tpl.innerHTML = html;
+        const same = tpl.content.getElementById(`aptitudes-container-${activityId}`);
+        parentDiv.innerHTML = same ? same.innerHTML : html;
       })
       .catch(err => {
         console.error("Erreur updateAptitudes :", err);

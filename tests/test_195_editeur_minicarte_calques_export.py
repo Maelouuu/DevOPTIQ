@@ -206,6 +206,26 @@ def _frame(page):
                          " return ['x','y','width','height'].map(a => +f.getAttribute(a)); }")
 
 
+def _hors_du_cadre(editeur):
+    """Un point du SVG de la mini map SÛREMENT hors du cadre.
+
+    ⚠️ Il ÉCHOUE plutôt que de rendre un point douteux. Les deux cas de geste
+    ci-dessous visaient (40, 30) et (40, 70) : après `fitView()` ces points
+    tombent DANS le cadre, donc ils DÉPLACENT le regard depuis le partage des
+    gestes du 14/12 — et un cas qui encadre en croyant encadrer, mais qui
+    déplace, ne garde plus rien."""
+    x, y, w, h = _frame(editeur)
+    z = editeur.evaluate("() => { const r = _mini.svg.getBoundingClientRect();"
+                         " return [r.width, r.height]; }")
+    for px, py in ((4, 4), (z[0] - 4, 4), (4, z[1] - 4), (z[0] - 4, z[1] - 4),
+                   (z[0] / 2, 4), (4, z[1] / 2)):
+        if not (x - 6 <= px <= x + w + 6 and y - 6 <= py <= y + h + 6):
+            return px, py
+    raise AssertionError(
+        "décor : le cadre couvre tout le plan, aucun point n'est dehors "
+        "(cadre %s, svg %s)" % ((x, y, w, h), z))
+
+
 class TestMiniCarte:
     def test_une_carto_vide_masque_la_mini_carte(self, editeur):
         _poser(editeur, [])
@@ -269,24 +289,78 @@ class TestMiniCarte:
         assert centre[0] == pytest.approx(centre[2], abs=0.5)
         assert centre[1] == pytest.approx(centre[3], abs=0.5)
 
-    def test_glisser_le_cadre_deplace_le_regard(self, editeur):
+    def test_glisser_A_COTE_du_cadre_ENCADRE_la_zone_a_voir(self, editeur):
+        """⚠️ RÉÉCRIT DEUX FOIS — c'est la troisième version de ce cas.
+
+        11/12 : il affirmait « glisser le cadre déplace le regard » (un
+        recentrage continu), remplacé par la boîte de cadrage.
+        14/12 : les deux gestes se PARTAGENT — dans le cadre on déplace, à côté
+        on encadre — et son point de départ (40, 30) tombe dans le cadre après
+        `fitView()`. Il partait donc encadrer et déplaçait.
+
+        Ce qu'il garde ici : un glisser À CÔTÉ du cadre recadre, et le geste se
+        nettoie derrière lui. Le détail vit dans `test_203_minimap_page_carto`."""
         _poser(editeur, [_p(1, 0, -150), _p(2, 1800, 50)])
-        avant = editeur.evaluate("""() => {
+        editeur.evaluate("() => { fitView(); renderMinimap(); }")
+        px, py = _hors_du_cadre(editeur)
+        avant = editeur.evaluate("() => vpScale")
+        editeur.evaluate("""([px, py]) => {
           const svg = document.querySelector('#carto-minimap svg');
           const r = svg.getBoundingClientRect();
           svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true,
-            clientX: r.left + 40, clientY: r.top + 70 }));
-          return vpX;
-        }""")
-        apres = editeur.evaluate("""() => {
-          const r = document.querySelector('#carto-minimap svg').getBoundingClientRect();
-          window.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + 160,
-            clientY: r.top + 70 }));
+            clientX: r.left + px, clientY: r.top + py }));
+          window.dispatchEvent(new MouseEvent('mousemove',
+            { clientX: r.left + px + 70, clientY: r.top + py + 55 }));
           window.dispatchEvent(new MouseEvent('mouseup'));
-          return vpX;
-        }""")
-        assert apres < avant   # le regard part à droite : la carto glisse à gauche
+        }""", [px, py])
+        assert editeur.evaluate("() => vpScale") > avant   # on s'est rapproché
         assert not editeur.evaluate("() => _mini.wrap.classList.contains('dragging')")
+        assert editeur.evaluate("() => _mini.boite === null")
+
+    def test_une_boite_PLATE_ne_recadre_rien(self, editeur):
+        """Un glisser strictement horizontal donne une boîte de hauteur nulle :
+        elle n'encadre aucune zone. On ne cadre pas plutôt que de poser un
+        cadrage que personne n'a demandé.
+
+        ⚠️ Il part lui aussi À CÔTÉ du cadre : parti de dedans, le geste serait
+        un déplacement et la vue aurait bougé — pour une raison qui n'a rien à
+        voir avec la platitude de la boîte."""
+        _poser(editeur, [_p(1, 0, -150), _p(2, 1800, 50)])
+        editeur.evaluate("() => { fitView(); renderMinimap(); }")
+        px, py = _hors_du_cadre(editeur)
+        avant = editeur.evaluate("() => cartoViewport.get()")
+        editeur.evaluate("""([px, py]) => {
+          const svg = document.querySelector('#carto-minimap svg');
+          const r = svg.getBoundingClientRect();
+          svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true,
+            clientX: r.left + px, clientY: r.top + py }));
+          window.dispatchEvent(new MouseEvent('mousemove',
+            { clientX: r.left + px + 120, clientY: r.top + py }));
+          window.dispatchEvent(new MouseEvent('mouseup'));
+        }""", [px, py])
+        assert editeur.evaluate("() => cartoViewport.get()") == avant
+
+    def test_glisser_DANS_le_cadre_deplace_le_regard(self, editeur):
+        """Le pendant du cas ci-dessus, dans ce fichier : le geste n'est plus
+        uniforme, et c'est d'où l'on PART qui le décide. Le détail (l'écart au
+        pixel, la borne, le curseur) vit dans `test_203_minimap_page_carto`."""
+        _poser(editeur, [_p(1, 0, -150), _p(2, 1800, 50)])
+        editeur.evaluate("() => { fitView(); renderMinimap(); }")
+        x, y, w, h = _frame(editeur)
+        avant = editeur.evaluate("() => cartoViewport.get()")
+        editeur.evaluate("""([px, py]) => {
+          const svg = document.querySelector('#carto-minimap svg');
+          const r = svg.getBoundingClientRect();
+          svg.dispatchEvent(new MouseEvent('mousedown', { bubbles: true,
+            clientX: r.left + px, clientY: r.top + py }));
+          window.dispatchEvent(new MouseEvent('mousemove',
+            { clientX: r.left + px + 25, clientY: r.top + py + 16 }));
+          window.dispatchEvent(new MouseEvent('mouseup'));
+        }""", [x + w / 2, y + h / 2])
+        apres = editeur.evaluate("() => cartoViewport.get()")
+        assert (apres["x"], apres["y"]) != (avant["x"], avant["y"]), "la vue n'a pas suivi"
+        assert apres["scale"] == avant["scale"], "un déplacement a changé le zoom"
+        assert editeur.evaluate("() => _mini.boite === null"), "une boîte a été dessinée"
 
     def test_tirer_une_poignee_change_le_zoom_autour_du_centre(self, editeur):
         _poser(editeur, [_p(1, 0, -150), _p(2, 1800, 50)])

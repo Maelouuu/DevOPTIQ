@@ -3997,7 +3997,9 @@ function bindProps() {
   // Z-order
   document.getElementById('btn-conn-forward')?.addEventListener('click', () => {
     const idx = state.connections.findIndex(c => c.id === selectedConn);
-    if (idx < state.connections.length - 1) {
+    // ⚠️ idx = -1 (aucune flèche choisie) passait le test ci-dessous : l'échange
+    // écrivait connections[0] = undefined et une clé « -1 », et render() cassait.
+    if (idx >= 0 && idx < state.connections.length - 1) {
       [state.connections[idx], state.connections[idx+1]] = [state.connections[idx+1], state.connections[idx]];
       snapshot(); render();
     }
@@ -4143,11 +4145,16 @@ function _buildMinimap() {
      <div class="mini-header" title="${_L('editor.minimap_move')}">
        <span class="mini-grip"></span><span class="mini-title">${_L('editor.minimap')}</span>
      </div>
-     <svg width="${MINI_W}" height="${MINI_H}" viewBox="0 0 ${MINI_W} ${MINI_H}"
-          title="${_L('editor.minimap_nav')}">
+     <svg width="${MINI_W}" height="${MINI_H}" viewBox="0 0 ${MINI_W} ${MINI_H}">
+       <!-- ⚠️ SVG porte son info-bulle par un élément <title> ENFANT, pas par
+            un attribut comme un élément HTML. C'est aussi ce qui nomme la
+            mini map pour un lecteur d'écran. -->
+       <title>${_L('editor.minimap_nav')}</title>
        <rect class="mini-bg" x="0" y="0" width="${MINI_W}" height="${MINI_H}" rx="9"/>
        <g id="mini-content"></g>
        <rect id="mini-frame" class="mini-frame" x="0" y="0" width="10" height="10" rx="2"/>
+       <rect id="mini-boite" class="mini-boite" x="0" y="0" width="0" height="0" rx="2"
+             style="display:none"/>
        <circle class="mini-handle" data-c="nw" r="5"/>
        <circle class="mini-handle" data-c="ne" r="5"/>
        <circle class="mini-handle" data-c="sw" r="5"/>
@@ -4158,6 +4165,8 @@ function _buildMinimap() {
     wrap, svg: wrap.querySelector('svg'),
     content: wrap.querySelector('#mini-content'),
     frame: wrap.querySelector('#mini-frame'),
+    boiteEl: wrap.querySelector('#mini-boite'),
+    boite: null,
     handles: Array.from(wrap.querySelectorAll('.mini-handle')),
     header: wrap.querySelector('.mini-header'),
     resizer: wrap.querySelector('.mini-resize'),
@@ -4168,6 +4177,19 @@ function _buildMinimap() {
   _attachMinimapResize(_mini.resizer);
   if (_miniScale !== 1) _applyMiniSize();
   window.addEventListener('resize', () => { if (_mini && _mini.bbox) _updateMinimapFrame(); });
+  // ⚠️ Le cadre dépend de la LARGEUR DU CANEVAS (`worldW = r.width / vpScale`),
+  // et un changement de mise en page — un panneau qui se replie, la liste des
+  // activités, le canevas qui se pose au chargement — n'émet aucun `resize` de
+  // fenêtre. Mesuré à l'ouverture de l'éditeur : le cadre portait une largeur
+  // calculée sur un canevas de 1086 px alors qu'il en faisait 1590, soit 78 px
+  // de trop peu sur 200 — et depuis qu'on SAISIT le cadre pour se déplacer,
+  // c'est sa zone sensible qui mentait, pas seulement un repère.
+  if (typeof ResizeObserver === 'function' && canvas) {
+    try {
+      new ResizeObserver(() => { if (_mini && _mini.bbox) _updateMinimapFrame(); })
+        .observe(canvas);
+    } catch (e) { /* le repère reste celui du `resize` de fenêtre */ }
+  }
 }
 
 // Redimensionnement de la mini-carte via la poignée du coin supérieur gauche.
@@ -4245,9 +4267,17 @@ function _updateMinimapFrame() {
 
 function renderMinimap() {
   // La mini map déplace le REGARD, pas la carto : elle a toute sa place chez
-  // qui vient consulter. Elle reste absente du viewer, qui est une vignette
-  // posée dans la page Carte et n'a pas à porter son propre plan.
-  if (window.OPTIQCARTO_READONLY && !window.OPTIQCARTO_CONSULTATION) return;
+  // qui vient consulter.
+  // ⚠️ Elle était refusée au viewer « qui est une vignette posée dans la page
+  // Carte et n'a pas à porter son propre plan ». C'était vrai quand le viewer
+  // faisait 34 % de la fenêtre ; depuis la refonte de la page Carte il en
+  // occupe 66 %, et 79 % liste repliée — ce n'est plus une vignette, c'est la
+  // vue principale de l'écran. La raison de ce refus a donc expiré.
+  // ⚠️ Mais le viewer sert AUSSI à de vraies vignettes — l'aperçu avant/après
+  // d'une proposition, la pop-up de prévisualisation d'une autre carto : c'est
+  // la PAGE qui dit si elle veut un plan, par OPTIQCARTO_MINIMAP.
+  if (window.OPTIQCARTO_READONLY && !window.OPTIQCARTO_CONSULTATION
+      && !window.OPTIQCARTO_MINIMAP) return;
   if (!_mini) _buildMinimap();
   const b = _miniBounds();
   if (!b) { _mini.wrap.style.display = 'none'; _miniSig = ''; return; }
@@ -4258,27 +4288,128 @@ function renderMinimap() {
   _updateMinimapFrame();
 }
 
+// Un point de la mini map → le monde. UNE conversion, lue par les trois
+// gestes : recentrer, redimensionner le cadre, cadrer sur la boîte tirée.
+function _miniVersMonde(mx, my) {
+  const { minX, minY } = _mini.bbox;
+  return { wx: (mx - _mini.offX) / _mini.ms + minX,
+           wy: (my - _mini.offY) / _mini.ms + minY };
+}
+
 function _centerCanvasOnMini(mx, my) {
   if (!_mini || !_mini.bbox) return;
-  const { minX, minY } = _mini.bbox, ms = _mini.ms, offX = _mini.offX, offY = _mini.offY;
-  const wx = (mx - offX) / ms + minX, wy = (my - offY) / ms + minY;
+  const { wx, wy } = _miniVersMonde(mx, my);
   const r = canvas.getBoundingClientRect();
   vpX = r.width / 2 - wx * vpScale;
   vpY = r.height / 2 - wy * vpScale;
   applyViewport();
 }
 
+/* ── Tirer une boîte : « montre-moi cette zone » ─────────────────────────
+   ⚠️ Un glisser sur le corps de la mini map PROMENAIT le regard (recentrage
+   continu). Il ENCADRE désormais : on tire la zone qu'on veut voir, et la vue
+   s'y recadre d'un seul geste. Le CLIC seul recentre toujours — c'est ce qui
+   permet de garder les deux sans modificateur, qui n'existe pas pour qui
+   n'ouvre pas l'aide.
+   ⚠️ Le prix est écrit : on ne promène plus le regard en gardant le bouton
+   enfoncé. Avec la boîte le geste n'a plus d'objet — on tire le cadre voulu
+   et on y est. */
+const SEUIL_BOITE = 6;   // px de mini map ; en dessous, c'est un clic
+
+function _poserBoite(a, b) {
+  if (!_mini || !_mini.boiteEl) return;
+  // ⚠️ Le glisser se poursuit sur la FENÊTRE : sans borne, la boîte sort de la
+  // mini map et on ne voit plus ce qu'on encadre.
+  const MW = MINI_W * _miniScale, MH = MINI_H * _miniScale;
+  const bx = (v, max) => Math.max(0, Math.min(max, v));
+  const x1 = bx(a.mx, MW), y1 = bx(a.my, MH);
+  const x2 = bx(b.mx, MW), y2 = bx(b.my, MH);
+  const r = { x: Math.min(x1, x2), y: Math.min(y1, y2),
+              w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+  _mini.boite = r;
+  _mini.boiteEl.setAttribute('x', r.x.toFixed(1));
+  _mini.boiteEl.setAttribute('y', r.y.toFixed(1));
+  _mini.boiteEl.setAttribute('width',  r.w.toFixed(1));
+  _mini.boiteEl.setAttribute('height', r.h.toFixed(1));
+  _mini.boiteEl.style.display = '';
+}
+
+function _retirerBoite() {
+  if (!_mini) return;
+  _mini.boite = null;
+  if (_mini.boiteEl) _mini.boiteEl.style.display = 'none';
+}
+
+// ⚠️ On passe par fitView : c'est LUI qui sait cadrer sur des bornes, et il
+// porte quatre garde-fous payés un par un — plancher de zoom, plafond à 2,
+// canevas pas encore posé, bornes non finies. Les refaire ici, ce serait les
+// refaire tous, et en oublier un.
+function _cadrerSurBoite() {
+  if (!_mini || !_mini.boite || !_mini.bbox) return;
+  const { x, y, w, h } = _mini.boite;
+  if (!(w > 0) || !(h > 0)) return;
+  const a = _miniVersMonde(x, y), b = _miniVersMonde(x + w, y + h);
+  fitView({ minX: Math.min(a.wx, b.wx), minY: Math.min(a.wy, b.wy),
+            maxX: Math.max(a.wx, b.wx), maxY: Math.max(a.wy, b.wy) });
+}
+
+/* ── Le cadre est-il sous ce point ? ──────────────────────────────────────
+   ⚠️ Il porte `pointer-events: none` (comme la boîte) : on ne peut donc pas
+   le lire dans `e.target` — et c'est tant mieux. Le GESTE se décide sur la
+   POSITION, la même source que tout le reste de ce bloc ; la cible pour le mode
+   et la position pour le calcul, ce seraient deux sources qui divergent. */
+function _cadreMini() {
+  if (!_mini || !_mini.frame) return null;
+  const n = (a) => parseFloat(_mini.frame.getAttribute(a)) || 0;
+  return { x: n('x'), y: n('y'), w: n('width'), h: n('height') };
+}
+
+function _dansLeCadre(mx, my) {
+  const c = _cadreMini();
+  if (!c) return false;
+  return mx >= c.x && mx <= c.x + c.w && my >= c.y && my <= c.y + c.h;
+}
+
+/* ── Déplacer le cadre : « promène mon regard » ───────────────────────────
+   Dedans on déplace, dehors on encadre : la mini map porte les deux gestes
+   sans modificateur, et c'est la position du pointeur qui tranche.
+   ⚠️ On ne déplace PAS le rectangle : on déplace la VUE, et le cadre est son
+   reflet (`applyViewport` → `renderMinimap` → `_updateMinimapFrame`). Bouger
+   les deux séparément, ce serait deux sources de vérité qui dérivent.
+   ⚠️ Et le delta se compte depuis la position d'ORIGINE du cadre, jamais
+   depuis sa position courante : celle-là a déjà bougé sous l'effet du mouvement
+   précédent, et le geste s'emballerait. C'est aussi ce qui garde l'écart entre
+   le point saisi et le cadre — un recentrage ferait SAUTER le cadre sous le
+   pointeur dès qu'on le saisit ailleurs qu'en son centre. */
+function _deplacerCadre(depart, cadre0, mx, my) {
+  if (!_mini || !_mini.bbox || !cadre0) return;
+  const MW = MINI_W * _miniScale, MH = MINI_H * _miniScale;
+  let fx = cadre0.x + (mx - depart.mx);
+  let fy = cadre0.y + (my - depart.my);
+  // ⚠️ Le glisser se poursuit sur la FENÊTRE, et `applyViewport` ne borne pas
+  // la translation : sans borne on tire la carto entièrement hors du champ, et
+  // seul « Centrer » la ramène. La mini map EST le plan complet — on garde donc
+  // le CENTRE du cadre dessus, ce qui vaut aussi quand le cadre déborde (vue
+  // dézoomée), où borner le cadre lui-même serait impossible.
+  const cx = Math.max(0, Math.min(MW, fx + cadre0.w / 2));
+  const cy = Math.max(0, Math.min(MH, fy + cadre0.h / 2));
+  fx = cx - cadre0.w / 2;
+  fy = cy - cadre0.h / 2;
+  const { wx, wy } = _miniVersMonde(fx, fy);
+  vpX = -wx * vpScale;
+  vpY = -wy * vpScale;
+  applyViewport();
+}
+
 function _attachMinimapDrag() {
-  let mode = null;        // 'move' | 'resize'
+  let mode = null;        // 'attente' | 'boite' | 'deplacer' | 'resize'
   let centerW = null;     // centre du cadre figé pendant un resize (coords monde)
+  let depart = null;      // point de départ d'un geste sur le corps
+  let cadre0 = null;      // le cadre au départ — non nul si l'on est parti DEDANS
   const toLocal = (e) => {
     const rect = _mini.svg.getBoundingClientRect();
     return { mx: e.clientX - rect.left, my: e.clientY - rect.top };
   };
-  const miniToWorld = (mx, my) => ({
-    wx: (mx - _mini.offX) / _mini.ms + _mini.bbox.minX,
-    wy: (my - _mini.offY) / _mini.ms + _mini.bbox.minY,
-  });
 
   // Poignées de coin → redimensionnement (zoom) autour du centre du cadre
   for (const h of _mini.handles) {
@@ -4295,25 +4426,53 @@ function _attachMinimapDrag() {
     });
   }
 
-  // Corps de la mini-carte → déplacement (pan)
+  // Corps de la mini-carte → clic = recentrer ; glisser DEPUIS LE CADRE = le
+  // déplacer, glisser à côté = encadrer la zone.
   _mini.svg.addEventListener('mousedown', (e) => {
     if (e.target.classList && e.target.classList.contains('mini-handle')) return;
-    mode = 'move';
+    mode = 'attente';
+    depart = toLocal(e);
+    // ⚠️ Figé AU DÉPART : le cadre bouge pendant un déplacement, donc le tester
+    // après coup testerait un cadre déjà déplacé.
+    cadre0 = _dansLeCadre(depart.mx, depart.my) ? _cadreMini() : null;
+    _mini.svg.style.cursor = cadre0 ? 'move' : 'crosshair';
     _mini.wrap.classList.add('dragging');
-    const { mx, my } = toLocal(e);
-    _centerCanvasOnMini(mx, my);
     e.preventDefault(); e.stopPropagation();
+  });
+
+  // ⚠️ Le curseur dit où l'on est AVANT de cliquer : sans lui, la différence
+  // entre « déplacer le cadre » et « encadrer une zone » ne se devine pas. Le
+  // cadre porte `pointer-events: none`, donc aucun `:hover` CSS ne peut le
+  // faire — c'est la position qui le dit.
+  // ⚠️ Et pas pendant un geste : le curseur clignoterait entre les deux au gré
+  // de la position, alors que le geste, lui, est déjà choisi.
+  _mini.svg.addEventListener('mousemove', (e) => {
+    if (mode || !_mini.bbox) return;
+    const { mx, my } = toLocal(e);
+    _mini.svg.style.cursor = _dansLeCadre(mx, my) ? 'move' : 'crosshair';
   });
 
   window.addEventListener('mousemove', (e) => {
     if (!mode || !_mini.bbox) return;
     const { mx, my } = toLocal(e);
-    if (mode === 'move') { _centerCanvasOnMini(mx, my); return; }
+    if (mode === 'attente' || mode === 'boite' || mode === 'deplacer') {
+      // ⚠️ On ne dessine rien plutôt que de lire un point absent : un
+      // TypeError ici interromprait tout le reste du gestionnaire.
+      if (!depart) return;
+      if (mode === 'attente') {
+        if (Math.max(Math.abs(mx - depart.mx), Math.abs(my - depart.my)) < SEUIL_BOITE) return;
+        // D'où l'on est parti décide du geste — pas où l'on en est.
+        mode = cadre0 ? 'deplacer' : 'boite';
+      }
+      if (mode === 'deplacer') _deplacerCadre(depart, cadre0, mx, my);
+      else _poserBoite(depart, { mx, my });
+      return;
+    }
     // resize : la distance coin↔centre fixe la taille du cadre → donc le zoom
     if (!centerW) return;
     const r = canvas.getBoundingClientRect();
     const aspect = r.width / r.height;
-    const { wx, wy } = miniToWorld(mx, my);
+    const { wx, wy } = _miniVersMonde(mx, my);
     const ax = Math.abs(wx - centerW.x), ay = Math.abs(wy - centerW.y);
     const halfW = Math.max(40, ax, ay * aspect);   // demi-largeur visible (monde)
     let newScale = r.width / (2 * halfW);
@@ -4324,8 +4483,23 @@ function _attachMinimapDrag() {
     applyViewport();
   });
 
-  window.addEventListener('mouseup', () => {
-    if (mode) { mode = null; centerW = null; _mini.wrap.classList.remove('dragging'); }
+  window.addEventListener('mouseup', (e) => {
+    if (!mode) return;
+    // ⚠️ Le recentrage se joue à la RELÂCHE, plus au clic : on ne sait qu'à la
+    // fin si le geste était un clic ou un glisser. Recentrer d'abord ferait
+    // sauter la carto sous le pointeur avant chaque encadrement.
+    // Un déplacement, lui, n'a rien à faire ici : la vue est posée à chaque
+    // mouvement, il n'y a rien à conclure.
+    if (mode === 'attente' && depart) _centerCanvasOnMini(depart.mx, depart.my);
+    else if (mode === 'boite') _cadrerSurBoite();
+    _retirerBoite();
+    mode = null; centerW = null; depart = null; cadre0 = null;
+    _mini.wrap.classList.remove('dragging');
+    // Le cadre vient de bouger : le curseur mentirait jusqu'au prochain geste.
+    if (_mini.bbox && e) {
+      const p = toLocal(e);
+      _mini.svg.style.cursor = _dansLeCadre(p.mx, p.my) ? 'move' : 'crosshair';
+    }
   });
 }
 
