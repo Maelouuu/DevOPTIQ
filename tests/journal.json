@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 6971 réussis, 1 sauté, 0 échec au 13/12 (test_205 inclus). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
+        "note": "Suite complète verte : 7079 réussis, 1 sauté, 0 échec au 14/12 (test_206-208 inclus). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
       },
       {
         "id": "isolation",
