@@ -17999,6 +17999,80 @@ par-dessus detruirait du travail qu'on ne peut pas evaluer — ce n'est plus une
 copie, c'est une fusion a trancher, et elle appartient a qui a ecrit ces lignes.
 
 
+### Report sur les TROIS autres branches, et la recette devenue triviale (2026-12-14)
+
+`demo-optiq`, `kunz` et `optiqfluent-staging` recoivent l'arbre de `staging`
+a l'identique. Elles avaient **6 commits de retard** : la mini map du 11/12, les
+quatre passes de la routine de tests, et le partage des gestes du jour.
+
+⚠⚠ **Mon commit ne pouvait PAS partir seul** : il modifie `test_203`, que le
+commit de la mini map du 11/12 cree. Un cherry-pick n'aurait pas pu s'appliquer
+— et c'est la raison de fond pour laquelle on reporte un ARBRE, pas des commits.
+
+#### La recette ne demande plus rien a preserver
+
+Le 01/12, Kunz portait `deploy-kunz.yml` en propre, d'ou un MERGE plutot qu'un
+push. Verifie le 14/12 : **aucune des trois branches ne porte un fichier que
+`staging` n'a pas** (`git diff --name-only --diff-filter=A` vide pour les trois)
+— staging porte desormais les dix workflows, `deploy-kunz.yml` et
+`deploy-beta.yml` compris. C'est exactement ce que la note du 01/12 annoncait.
+
+Technique, qui ne touche pas l'arbre de travail de la session :
+
+    git commit-tree "origin/staging^{tree}" -p origin/<branche> -p origin/staging
+
+⚠ **Les DEUX invariants, verifies avant CHAQUE push** : l'arbre du commit est
+le **meme objet git** que celui de staging (`ca5c77fd` ce jour-la, pour les
+trois), et `git diff --name-status origin/staging <commit>` ne rend **RIEN**.
+Une egalite de SHA d'arbre ne se discute pas ; une liste de fichiers, si.
+
+#### ⚠ Un controle qui compare deux sorties doit verifier qu'elles ont REUSSI
+
+En inventoriant les neuf fichiers de durcissement du pilote, trois sont sortis
+« DIFFERENT » — alors que le `git diff` complet ne les listait pas. Cause : Git
+Bash convertit le `:` d'une revision en `;` et les `/` en `\`, donc
+`git rev-parse "origin/staging:.dockerignore"` **echouait des deux cotes**, et je
+comparais **deux messages d'erreur**, qui different par le nom de la branche. Le
+`git diff` restreint a ces chemins rend vide : ils sont bien identiques.
+
+#### Ce que les trois instances recoivent, et ce qui a ete verifie EN LIGNE
+
+Hors `tests/` et `CLAUDE.md`, le report change **7 fichiers** : `editor.js`
+(+216), `cartography_viewer.html` (+46), `style.css` (+12),
+`cartography_editor.py` (+5), `translations.py`, plus deux correctifs
+d'affichage de la routine de tests (`activity_items_refresh.js`, `aptitudes.js`
+— un partial qui s'imbriquait dans lui-meme et dupliquait ses ids a chaque
+rafraichissement).
+
+Les trois deploiements verts, puis les instances **sondees pour de vrai** :
+
+| | /health | editor.js | `_deplacerCadre` | `ResizeObserver` | style.css |
+|---|---|---|---|---|---|
+| DEMO OPTIQ | 200 | 406 889 o | oui | oui | 89 663 o |
+| Kunz | 200 | 406 889 o | oui | oui | 89 663 o |
+| Pilote | 200 | 406 889 o | oui | oui | 89 663 o |
+| Staging | 200 | 406 889 o | oui | oui | 89 663 o |
+
+⚠ **L'en-tete fuchsia n'est PAS sondable sans compte** : elle vit dans le
+`<style>` en ligne de `cartography_viewer.html`, et `/cartography/viewer` rend
+**403**. Ma sonde a d'abord rendu « 0 » sur les QUATRE instances, staging
+compris — ou je venais de la voir au banc : c'etait la sonde, pas le code. Ce
+qui la garantit, c'est l'invariant d'arbre plus les deux statiques identiques a
+l'octet pres.
+
+ℹ **Livre a 00h15 heure de l'Inde**, nuit du lundi au mardi : la regle du soir
+est tenue.
+ℹ **La suite n'a pas ete rejouee sur les trois arbres** : ils sont le MEME objet
+git que celui de staging, dont la suite est verte (6992 passes) et dont la CI
+l'est aussi. La rejouer mesurerait la machine, pas l'arbre. C'est la mesure
+locale qui devient necessaire **des que l'arbre s'ecarte** — et `tests.yml` ne se
+declenche que sur `staging`, ces branches ne passent donc jamais la suite en CI.
+⚠ **Cette note elle-meme n'a PAS ete reportee** : les trois branches sont donc
+en retard d'un commit de documentation, et le prochain report la portera. Un
+redemarrage du pilote coute des requetes en vol — on ne le paie pas pour du
+texte.
+
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.
