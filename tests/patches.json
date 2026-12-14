@@ -1108,5 +1108,60 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-13T03:25:53"
+  },
+  {
+    "patch_uid": "2026-12-14-propose-savoirs-echappement",
+    "title": "Fenêtre « Propositions de savoirs » : apostrophe enregistrée avec un antislash et balises IA interprétées",
+    "node_ids": [
+      "tests/test_206_fenetres_de_proposition_ia.py::TestProposerSavoirsSeuls::test_enregistrer_garde_les_apostrophes_et_guillemets_intacts",
+      "tests/test_206_fenetres_de_proposition_ia.py::TestProposerSavoirsSeuls::test_une_proposition_balisee_reste_du_texte"
+    ],
+    "page_slug": "fenetres_de_proposition_ia",
+    "failure_reason": "Une proposition « Connaître l’ISO 9001 » était enregistrée en base sous la forme « Connaître l\\’ISO 9001 » ; une proposition contenant <img onerror=…> créait une vraie balise dans la fenêtre.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "showProposedSavoirs (propose_savoirs.js) échappait l’apostrophe avec un antislash dans un attribut entre guillemets doubles (l’antislash devenait littéral et partait dans /savoirs/add) et injectait le texte brut de l’IA dans <span>${p}</span> via innerHTML.",
+    "fix_description": "La ligne de proposition est construite par le DOM (setAttribute + textContent) : la description est conservée telle quelle et jamais interprétée comme du HTML. Le bouton qui ouvre cette fenêtre est commenté dans activity_savoirs.html, mais le script reste chargé et ses fonctions globales appelables.",
+    "files_changed": [
+      "static/js/propose_savoirs.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-14T03:14:51"
+  },
+  {
+    "patch_uid": "2026-12-14-pastille-connexion-deplacee",
+    "title": "Connexion glissée vers une autre tâche : la pastille restait aussi sur l’ancienne",
+    "node_ids": [
+      "tests/test_208_connexions_vers_taches.py::TestGlisserUneConnexion::test_deplacer_une_connexion_vers_une_autre_tache_la_retire_de_la_premiere"
+    ],
+    "page_slug": "connexions_vers_taches",
+    "failure_reason": "Après avoir glissé la même connexion entrante de la tâche 1 vers la tâche 2, les deux tâches affichaient la pastille alors que la base ne gardait que la tâche 2.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "POST /task-links/assign efface l’affectation précédente de la connexion (même sens), mais renderPill (task_link_dnd.js) ne nettoyait que l’emplacement cible : l’écran contredisait la base jusqu’au rechargement.",
+    "fix_description": "renderPill retire désormais toute pastille portant le même link_id et le même sens ailleurs dans la page, et ôte la classe has-conn de l’emplacement libéré.",
+    "files_changed": [
+      "static/js/task_link_dnd.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-14T03:18:55"
+  },
+  {
+    "patch_uid": "2026-12-14-emplacement-tache-une-connexion",
+    "title": "Emplacement de tâche : la base gardait deux connexions par sens",
+    "node_ids": [
+      "tests/test_208_connexions_vers_taches.py::TestGlisserUneConnexion::test_un_emplacement_ne_garde_qu_une_connexion_en_base"
+    ],
+    "page_slug": "connexions_vers_taches",
+    "failure_reason": "Déposer une 2e connexion sortante sur une tâche déjà pourvue remplaçait la pastille à l’écran, mais task_link_assignments contenait les deux lignes pour cette tâche et ce sens.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "assign() ne supprimait que l’affectation de la CONNEXION (link_id + sens), pas celle de l’EMPLACEMENT (task_id + sens). Au rechargement, /activities/view construit un dict par tâche et par sens : l’une des deux connexions était affichée au hasard de l’ordre des lignes, souvent l’ancienne.",
+    "fix_description": "assign() libère en une requête l’ancienne affectation de la connexion ET celle de l’emplacement (direction = :dir AND (link_id = :lid OR task_id = :tid)) avant d’insérer.",
+    "files_changed": [
+      "Code/routes/task_link_assignments.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-14T03:18:55"
   }
 ]

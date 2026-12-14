@@ -2,14 +2,14 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "13/12/2026",
+    "updated_at": "14/12/2026",
     "steps": [
       {
         "id": "coverage",
         "title": "Couverture des pages Flask",
         "status": "in_progress",
         "progress": 99,
-        "note": "Python : ~160 lignes manquantes, toutes code mort (gardes doublées par before_request), PostgreSQL-only ou scripts hors app. L effort passe sur le JavaScript exécuté."
+        "note": "Python : ~160 lignes manquantes, toutes code mort ou PostgreSQL-only. Effort sur le JavaScript exécuté : au 14/12, fenêtres de proposition IA, onglets / vue partagée et connexions→tâches couverts (test_206-208)."
       },
       {
         "id": "green",
@@ -49,6 +49,26 @@
     ]
   },
   "entries": [
+    {
+      "id": "2026-12-14-propositions-onglets-connexions",
+      "at": "2026-12-14T03:19:10",
+      "date": "14/12/2026 · 03:19",
+      "author": "routine",
+      "title": "Fenêtres de proposition IA, onglets et vue partagée, connexions glissées sur les tâches — 108 tests, 3 patchs",
+      "summary": "Trois scripts de la fiche activité exécutés pour la première fois dans Chromium : propose_savoirs_faires.js / propose_softskills.js / translate_softskills.js / propose_savoirs.js (réponses IA simulées), activities_tabs.js (onglets, lien profond, vue partagée par glisser-déposer) et task_link_dnd.js (connexions glissées sur les emplacements des tâches). 3 vrais bugs corrigés.",
+      "new_tests": 108,
+      "tests_fixed": 3,
+      "patches": 3,
+      "page": "fiche activité",
+      "highlights": [
+        "test_206 (63) : Proposer savoir-faire (lot puis repli unitaire, savoirs demandés avec les SF proposés, colonnes vides, IA en échec), Proposer HSC (badge de niveau, sélection ligne / tout cocher indéterminé, mise à jour d’une HSC existante), Traduire mes soft skills (saisie vide, erreurs puis Retour, réouverture vierge), dispatcher standard / fichier, et le cas « sans clé » sur la VRAIE route (pop-up IA indisponible)",
+        "Patch app_bug propose_savoirs.js : une apostrophe était enregistrée « l\\’ISO » et une balise renvoyée par l’IA était interprétée ; lignes construites par le DOM",
+        "test_207 (25) : dépliage, onglets, Tout ouvrir / fermer, lien profond #activity-<id>-<onglet>, vue partagée (zone de dépôt, remplacement d’un panneau, fermeture d’un côté, sortie par clic d’onglet, contenus jamais perdus ni dupliqués, formulaires utilisables dans un panneau, vrai glisser à la souris)",
+        "test_208 (20) : glisser une connexion sur le bon / mauvais sens, pastille tronquée avec nom complet, croix, bulle de détail, erreurs serveur",
+        "Patchs app_bug : la pastille restait sur l’ancienne tâche après déplacement (task_link_dnd.js) ; /task-links/assign gardait deux connexions pour un même emplacement en base (task_link_assignments.py)"
+      ],
+      "next": "Restent jamais exécutés côté navigateur : propose_aptitudes.js (fenêtre complète), propose_from_file.js (mode fichier DCP de bout en bout), highlight-extco-map.js. Sortable.js vient d’un CDN non servi par le banc : envisager de le vendre localement (static/js) pour que tasks.js tourne en test. Remesurer la couverture CDP d’editor.js reste à faire."
+    },
     {
       "at": "2026-12-13T03:34:02",
       "date": "13/12/2026 · 03:34",

@@ -42,9 +42,12 @@ def assign():
         return jsonify({"error": "link_id, task_id et direction sont requis"}), 400
 
     try:
+        # Un emplacement de tâche ne porte qu'UNE connexion par sens, et une
+        # connexion n'est affectée qu'à une tâche par sens : on libère les deux.
         db.session.execute(
-            text("DELETE FROM task_link_assignments WHERE link_id = :lid AND direction = :dir"),
-            {"lid": link_id, "dir": direction}
+            text("DELETE FROM task_link_assignments "
+                 "WHERE direction = :dir AND (link_id = :lid OR task_id = :tid)"),
+            {"lid": link_id, "tid": task_id, "dir": direction}
         )
         db.session.execute(
             text("INSERT INTO task_link_assignments (link_id, task_id, direction) VALUES (:lid, :tid, :dir)"),

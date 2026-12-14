@@ -115,13 +115,18 @@ function fetchActivityDetailsForSavoirs(activityId) {
     listEl.innerHTML = "";
     proposals.forEach((p) => {
       const li = document.createElement('li');
-      const escaped = String(p).replace(/'/g, "\\'").replace(/"/g, '&quot;');
-      li.innerHTML = `
-        <label class="proposal-item-propose">
-          <input type="checkbox" data-description="${escaped}" checked />
-          <span>${p}</span>
-        </label>
-      `;
+      // Construit par le DOM : ni l'apostrophe ni une balise venue de l'IA ne
+      // doivent être interprétées (l'ancien échappement par antislash finissait en base).
+      const label = document.createElement('label');
+      label.className = 'proposal-item-propose';
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = true;
+      cb.setAttribute('data-description', String(p));
+      const span = document.createElement('span');
+      span.textContent = String(p);
+      label.append(cb, span);
+      li.appendChild(label);
       listEl.appendChild(li);
     });
 

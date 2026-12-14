@@ -166,6 +166,14 @@
   function renderPill(slot, linkId, direction, dataName, connType, taskId) {
     const existing = slot.querySelector('.task-conn-pill');
     if (existing) existing.remove();
+    // Le serveur a retiré la connexion de son ancienne tâche : sa pastille aussi.
+    document.querySelectorAll(
+      '.task-conn-pill[data-link-id="' + linkId + '"][data-direction="' + direction + '"]'
+    ).forEach(old => {
+      const oldSlot = old.closest('.task-conn-slot');
+      old.remove();
+      if (oldSlot && !oldSlot.querySelector('.task-conn-pill')) oldSlot.classList.remove('has-conn');
+    });
 
     const pill = document.createElement('div');
     pill.className = 'task-conn-pill';
