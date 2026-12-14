@@ -17838,6 +17838,167 @@ et **sur capture**, page Carte ET éditeur : le vrai glisser à la souris
 toucher au zoom, la boîte en pointillé, l'info-bulle anglaise, zéro
 chevauchement avec les boutons de la page, zéro erreur console.
 
+#### DEDANS on deplace, DEHORS on encadre (2026-12-14)
+
+Demande : « lorsque la souris se trouve a l'interieur du rectangle du cadre, le
+clic-glisser permet de deplacer le cadre ; a l'exterieur, il permet de le
+redessiner comme actuellement » — dans les DEUX mini maps, celle du visuel et
+celle de l'outil. Plus : « change aussi la couleur de l'entete de la mini map
+dans le visuel, blanc c'est pas top ».
+
+Les deux gestes cohabitent **sans modificateur** : c'est la POSITION du
+pointeur qui tranche, et le curseur le dit avant qu'on clique. Un seul code
+pour les deux mini maps — `editor.js` sert l'editeur ET le viewer.
+
+#### Les decisions, et ce qu'elles ont coute
+
+- ⚠⚠ **On ne deplace PAS le rectangle : on deplace la VUE**, et le cadre est
+  son reflet (`applyViewport` → `renderMinimap` → `_updateMinimapFrame`). Bouger
+  les deux separement, ce serait deux sources de verite qui derivent.
+- ⚠⚠ **Le delta se compte depuis la position d'ORIGINE du cadre**, jamais
+  depuis sa position courante : celle-la a deja bouge sous l'effet du mouvement
+  precedent, et le geste s'emballe (il DOUBLE a chaque mouvement). C'est aussi
+  ce qui garde l'ecart entre le point saisi et le cadre — un recentrage continu
+  ferait SAUTER le cadre sous le pointeur des qu'on le saisit ailleurs qu'en son
+  centre, et le cadre couvre souvent la moitie du plan.
+- ⚠⚠ **Le geste est fige AU MOUSEDOWN** (`cadre0`), pas a la sortie du seuil :
+  le cadre bouge pendant un deplacement, donc le tester apres coup testerait un
+  cadre deja deplace. Conséquence voulue : parti du cadre on deplace meme en
+  sortant, parti de cote on encadre meme en entrant.
+- ⚠ **Le test porte sur la POSITION, jamais sur `e.target`** : `.mini-frame`
+  garde `pointer-events: none` (comme la boite) — rien dans ce SVG n'intercepte,
+  c'est le code qui decide. La cible pour le mode et la position pour le calcul,
+  ce seraient deux sources qui divergent.
+- ⚠ **Le CENTRE du cadre reste sur le plan.** `applyViewport` ne borne pas la
+  translation : sans borne on tire la carto entierement hors du champ, et seul
+  « Centrer » la ramene. Borner le cadre lui-meme serait impossible — dezoome,
+  il DEBORDE du plan (mesure : 247 px pour un SVG de 200). Le centre, lui, vaut
+  dans les deux cas.
+- ⚠ **Le seuil (6 px) vaut des deux cotes** : sans lui, un clic qui tremble
+  d'un pixel deplacerait la vue au lieu de recentrer. Le clic seul recentre
+  toujours, dedans comme dehors.
+- ⚠ **Le curseur est pose en JS** (`move` / `crosshair`), parce que le cadre
+  porte `pointer-events: none` et qu'aucun `:hover` CSS ne peut le dire. Et
+  **pas pendant un geste** : il clignoterait entre les deux au gre de la
+  position, alors que le geste est deja choisi.
+- ℹ **Dezoome, le cadre peut couvrir tout le plan** : il n'y a alors plus de
+  « dehors », et c'est la verite — la vue montre deja toute la carto. Il reste
+  la molette et les poignees de coin pour reprendre la main ; reserver une bande
+  « dehors » artificielle serait une regle inventee.
+
+#### ⚠⚠ Le cadre etait PERIME, et ca cesse d'etre cosmetique
+
+Mesure a l'ouverture de l'editeur : le cadre portait `w = 168,7` quand la
+formule donne **247,0**. En divisant, le canevas implicite valait **1086 px**
+alors qu'il en fait 1590 — le cadre avait ete calcule pendant le chargement et
+jamais rafraichi. Prouve sans aucun geste : un simple `_updateMinimapFrame()`
+le corrigeait.
+
+⚠ **`_updateMinimapFrame` depend de la LARGEUR DU CANEVAS**
+(`worldW = r.width / vpScale`), et un changement de mise en page — un panneau
+qui se replie, le canevas qui se pose — n'emet **aucun `resize` de fenetre**.
+C'etait un defaut anterieur et cosmetique tant que le cadre n'etait qu'un
+repere ; depuis qu'on le SAISIT, c'est sa **zone sensible** qui mentait. Un
+`ResizeObserver` sur le canevas (avec sa garde `typeof` et son `try`), a cote de
+l'ecouteur `resize` qui reste en filet.
+
+#### ⚠⚠ L'en-tete du visuel : RENVERSEMENT du 11/12
+
+La note disait : « l'en-tete de l'editeur est sombre, encre rose ; pose sur la
+feuille presque blanche de la page Carte, c'est un objet etranger — on raccorde
+la piece a la page ». L'argument tenait, **la consequence etait fausse** : avec
+`#f8fafc` sur un panneau blanc a 96 % dont le plan est `#eef1f6`, trois blancs
+se touchaient et l'en-tete avait **disparu**. On avait raccorde en EFFACANT — or
+c'est une **POIGNEE** (son curseur est `move`, c'est par elle qu'on deplace la
+mini map), et un blanc sur blanc ne dit pas qu'on peut l'attraper.
+
+Elle prend donc le **fuchsia plein de la page** (`#ec4899 → #be185d`, l'encre et
+le grip en blanc, le bord du panneau en `#fbcfe8`) : les deux seuls elements
+colores du panneau — l'en-tete et le cadre — sont **assortis**, et l'ensemble se
+lit comme une piece. 198 × 22 px ne crie pas : c'est la place qu'occupe deja
+l'en-tete sombre dans l'editeur, qui ne bouge pas (la demande portait sur le
+visuel).
+⚠ Le cliquet garde l'EGALITE des deux teintes, jamais une couleur epinglee :
+une valeur epinglee tombe a la premiere palette, une egalite survit.
+
+#### Mesures
+
+Faites **a la souris, dans un vrai navigateur**, sur la vraie carto du banc
+(`tools/devrun_import.py`) — un geste ne se diagnostique qu'en le faisant :
+
+| | l'outil (editeur) | le visuel (page Carte) |
+|---|---|---|
+| cadre juste au repos | 247,0 attendu 247,0 (ecart **0,03 px**) | 168,7 / 168,7 (0,01) |
+| curseur dedans / dehors | `move` / `crosshair` | `move` / `crosshair` |
+| glisser dedans : ecart au delta | **0,00 / 0,00 px** | **0,00 / 0,00 px** |
+| zoom pendant le deplacement | **inchange** (0,00000000) | inchange |
+| pas de saut sous le pointeur | centre 163,2 vs pointeur 113,8 | 124,0 vs 90,3 |
+| glisser dehors : boite puis recadrage | 0,1422 → 0,5290 | 0,0992 → 0,3691 |
+| poignee de coin : zoome, aucune boite | 1,5869 → 1,2194 | 1,1074 → 0,8509 |
+| erreurs console | **0** | **0** |
+
+#### ⚠ Cinq pieges, dont trois deja ecrits ici
+
+- ⚠⚠ **La sonde ne touchait pas l'iframe.** `getBoundingClientRect()` pris DANS
+  l'iframe du viewer rend des coordonnees de SON repere, alors que
+  `page.mouse` travaille dans celui de la PAGE : les quatre gestes echouaient
+  **tous**, donc on croyait a un defaut du code. *Un releve qui ne bouge pas
+  d'une fenetre a l'autre ne prouve rien — peut-etre qu'aucune ne s'ouvre.*
+- ⚠⚠ **Deux « echecs » venaient du DECOR** : apres un cadrage plein, le cadre
+  deborde du SVG et ses poignees sont **clippees**, donc introuvables au clic.
+  Mesure a part, cadre resserre : la poignee zoome (0,366 → 0,722). D'ou
+  `_point(page, dedans)` dans les tests, qui **echoue** plutot que de rendre un
+  point douteux — viser en fraction du SVG, c'est ce qui a fait croire que des
+  cas d'encadrement encadraient encore alors qu'ils deplacaient le cadre.
+- ⚠ **`pkill -f` se tue lui-meme, et la classe de caracteres ne suffit pas** :
+  `pkill -f '[d]evrun_import' ; nohup ... devrun_import.py &` porte le litteral
+  dans sa PROPRE ligne de commande — exit 15, journal vide. Deux appels separes.
+- ⚠ **Le heredoc avale les echappements** : un fichier qui porte du texte
+  francais ou des `\\n` s'ecrit avec la Write tool. Refait deux fois ici.
+- ⚠ **Les cas de `test_203` visaient en fraction du SVG**, et toutes ces
+  fractions tombent DANS le cadre au cadrage de depart (mesure : 179 × 129 pour
+  un SVG de 200 × 144, seuls les coins sont dehors). Six cas **REECRITS** sur un
+  depart hors du cadre — ce qu'ils gardent (la boite, le recadrage, les bornes,
+  le sens du tirage) reste vrai, seul le depart change.
+
+#### ⚠⚠ Deux cliquets qui ne gardaient rien, et un troisieme retire
+
+Sur 15 defauts remis un par un, deux sont restes **VERTS** au premier essai :
+
+- **« le curseur ne clignote pas pendant un geste »** promenait le pointeur
+  **hors du SVG** — le `mousemove` y est pose, il ne tire donc plus du tout et
+  le cas serait reste vert quoi qu'on fasse. Il part desormais d'un coin et
+  ENTRE dans le cadre, en restant dedans.
+- **« le delta part de l'origine »** injectait un delta INCREMENTAL (position
+  courante + ecart depuis le dernier mouvement) : la somme est **telescopique**,
+  donc l'aller-retour revient quand meme. La vraie faute est de lire la position
+  courante et d'y ajouter le delta TOTAL — la, le geste double a chaque
+  mouvement, et c'est elle qu'on injecte.
+- ⚠ Un cas d'aller-RETOUR a ete ecrit puis **retire** : la reversibilite est
+  DERIVEE de « le cadre suit le pointeur au pixel », donc aucun defaut ne la
+  fait tomber seule. Ce n'est pas un cas a reecrire (il n'affirme aucune regle
+  remplacee), c'est un cas **redondant par construction** — la raison est ecrite
+  dans le cas voisin pour qu'on ne le reecrive pas dans six mois.
+
+Cliquets : `tests/test_203_minimap_page_carto.py` passe de 28 a **48 cas**, et
+`tests/test_195_editeur_minicarte_calques_export.py` de 100 a **101** ;
+**18 defauts remis un par un, 18 cliquets tombent**.
+⚠ **Deux cas de `test_195` ont ete REECRITS — pour la DEUXIEME fois.**
+`test_glisser_ENCADRE_la_zone_a_voir` affirmait le 11/12 « un glisser dans la
+mini map RECADRE » et partait de (40, 30) : apres `fitView()` ce point tombe
+DANS le cadre, donc il deplacait le regard en croyant encadrer. Il part
+desormais a cote, son nom le dit, et une aide locale `_hors_du_cadre()`
+**echoue** plutot que de rendre un point douteux. Un troisieme cas s'ajoute
+dans ce fichier — partir du cadre DEPLACE — pour qu'on n'y croie pas le geste
+uniforme ; le detail (l'ecart au pixel, la borne, le curseur) reste dans
+`test_203`.
+⚠ **Le report dans le depot OptiqCarto n'est PAS joue** : mesure le 11/12,
+`editor.js` y accuse **8 784 lignes d'ecart** et le depot porte des
+modifications NON COMMITTEES (style.css +5 927, editor.js +1 203). Recopier
+par-dessus detruirait du travail qu'on ne peut pas evaluer — ce n'est plus une
+copie, c'est une fusion a trancher, et elle appartient a qui a ecrit ces lignes.
+
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.
