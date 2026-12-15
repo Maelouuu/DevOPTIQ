@@ -1108,5 +1108,25 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-13T03:25:53"
+  },
+  {
+    "patch_uid": "2026-12-15-propose-savoirs-apostrophe-et-faux-echec",
+    "title": "Propositions de savoirs : apostrophe enregistrée avec un antislash, HTML de l'IA interprété, et faux message d'échec après un enregistrement réussi",
+    "node_ids": [
+      "tests/test_206_propositions_ia_executees.py::TestProposerSavoirsSeuls::test_le_html_d_une_proposition_n_est_pas_interprete",
+      "tests/test_206_propositions_ia_executees.py::TestProposerSavoirsSeuls::test_une_apostrophe_est_enregistree_telle_quelle",
+      "tests/test_206_propositions_ia_executees.py::TestProposerSavoirsSeuls::test_enregistrer_rafraichit_la_liste_sans_message_d_erreur"
+    ],
+    "page_slug": "propositions_ia_executees",
+    "failure_reason": "Dans Chromium, une proposition « Connaître l'ISO 9001 » était écrite en base « Connaître l\\'ISO 9001 » ; une proposition contenant <img onerror=…> créait une vraie balise dans la modale ; après « Enregistrer », la liste n'était pas rafraîchie et la pop-up « Erreur lors de l'ajout des savoirs. » s'affichait alors que les savoirs étaient bien enregistrés.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "propose_savoirs.js échappait l'attribut data-description en remplaçant ' par \\' (échappement JavaScript, pas HTML) : getAttribute() rendait l'antislash, envoyé tel quel à /savoirs/add. Le libellé était injecté sans échappement (<span>${p}</span>). Enfin, après les ajouts, le script appelait updateSavoirs(), une fonction qui n'existe nulle part : la ReferenceError tombait dans le catch et affichait le message d'échec. Défaut latent : le bouton « Proposer Savoirs » est commenté dans activity_savoirs.html, mais la fonction est chargée et publique (le flux actif passe par propose_savoirs_faires.js, sain).",
+    "fix_description": "propose_savoirs.js : échappement HTML (_escSav) pour l'attribut ET le libellé — getAttribute() rend le texte d'origine ; updateSavoirs() remplacé par refreshActivityItems() (même rafraîchissement partiel que les autres assistants). Les 3 cas échouaient avant le correctif et passent après.",
+    "files_changed": [
+      "static/js/propose_savoirs.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-15T03:17:24"
   }
 ]

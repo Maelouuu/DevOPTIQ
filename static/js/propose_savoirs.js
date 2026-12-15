@@ -1,6 +1,10 @@
 // Code/static/js/propose_savoirs.js
 const _PI_SAV = window.PROPOSE_I18N || {};
 function _piSav(k, fb) { return _PI_SAV[k] || fb; }
+function _escSav(str) {
+  return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+}
 
 /**
  * Analyse l'activité, appelle /propose_savoir/propose (non fourni ici)
@@ -115,11 +119,13 @@ function fetchActivityDetailsForSavoirs(activityId) {
     listEl.innerHTML = "";
     proposals.forEach((p) => {
       const li = document.createElement('li');
-      const escaped = String(p).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      // Échappement HTML : getAttribute() rend le texte d'origine. L'ancien
+      // `\'` restait collé dans la description enregistrée (« l\'ISO »).
+      const escaped = _escSav(p);
       li.innerHTML = `
         <label class="proposal-item-propose">
           <input type="checkbox" data-description="${escaped}" checked />
-          <span>${p}</span>
+          <span>${escaped}</span>
         </label>
       `;
       listEl.appendChild(li);
@@ -171,7 +177,9 @@ function fetchActivityDetailsForSavoirs(activityId) {
         Promise.all(addPromises).then(() => {
             hideSpinner();
             overlay.style.display = 'none';
-            updateSavoirs(activityId);
+            // `updateSavoirs` n'a jamais existé : la ReferenceError tombait dans
+            // le catch et annonçait un échec alors que les savoirs étaient écrits.
+            if (typeof refreshActivityItems === "function") refreshActivityItems(activityId);
         })
         .catch(err => {
             hideSpinner();
