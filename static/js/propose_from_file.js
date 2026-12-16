@@ -219,13 +219,21 @@
       deleteBtn.disabled = true;
       deleteBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
       try {
-        await fetch('/propose_from_file/delete', { method: 'DELETE' });
+        const r = await fetch('/propose_from_file/delete', { method: 'DELETE' });
+        // ⚠️ Un compte en lecture seule reçoit 403 : sans ce contrôle, la
+        // fenêtre annonçait « Fichier supprimé. » alors que rien n'était effacé.
+        if (!r.ok) {
+          const d = await r.json().catch(() => ({}));
+          throw new Error(d.error || PT('pf_err_unknown'));
+        }
         currentDiv.style.display = 'none';
         selectedLbl.textContent = '';
         uploadBtn.disabled = true;
         feedback.innerHTML = `<span style="color:#6b7280"><i class="fa-solid fa-check"></i> ${PT('pf_file_deleted')}</span>`;
         initRefFileStatus();
-      } catch (_) {}
+      } catch (err) {
+        feedback.innerHTML = `<span style="color:#dc2626"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(err.message)}</span>`;
+      }
       finally {
         deleteBtn.disabled = false;
         deleteBtn.innerHTML = `<i class="fa-solid fa-trash-can"></i> ${PT('pf_delete')}`;
@@ -267,6 +275,18 @@
     };
 
     ov.style.display = 'flex';
+  }
+
+  // fetch ne rejette pas sur un statut HTTP en échec : sans ce contrôle, un
+  // refus (lecture seule…) fermait la fenêtre comme si tout était écrit.
+  async function _postAll(url, payloads) {
+    const reps = await Promise.all(payloads.map(b => fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(b),
+    })));
+    const refus = reps.filter(r => !r.ok).length;
+    return { refus, ecrits: reps.length - refus };
   }
 
   function _noFileWarning() {
@@ -379,15 +399,11 @@
       if (!checked.length) { alert(PT('pf_select_one')); return; }
       safeShowSpinner();
       try {
-        await Promise.all(Array.from(checked).map(cb =>
-          fetch('/aptitudes/add', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ activity_id: activityId, description: cb.dataset.desc }),
-          })
-        ));
-        if (typeof refreshActivityItems === 'function') refreshActivityItems(activityId);
-        if (typeof updateAptitudes === 'function') updateAptitudes(activityId);
+        const { refus, ecrits } = await _postAll('/aptitudes/add',
+          Array.from(checked).map(cb => ({ activity_id: activityId, description: cb.dataset.desc })));
+        if (ecrits && typeof refreshActivityItems === 'function') refreshActivityItems(activityId);
+        if (ecrits && typeof updateAptitudes === 'function') updateAptitudes(activityId);
+        if (refus) throw new Error(`${refus} refus`);
         ov.style.display = 'none';
       } catch (err) {
         console.error('Erreur enregistrement aptitudes:', err);
@@ -512,20 +528,16 @@
       if (!checked.length) { alert(PT('pf_select_one_hsc')); return; }
       safeShowSpinner();
       try {
-        await Promise.all(Array.from(checked).map(cb =>
-          fetch('/softskills/add', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              activity_id: activityId,
-              habilete: cb.dataset.habilete,
-              niveau: cb.dataset.niveau,
-              justification: cb.dataset.justification || '',
-            }),
-          })
-        ));
-        if (typeof refreshActivityItems === 'function') refreshActivityItems(activityId);
-        if (typeof updateSoftskillsList === 'function') updateSoftskillsList(activityId);
+        const { refus, ecrits } = await _postAll('/softskills/add',
+          Array.from(checked).map(cb => ({
+            activity_id: activityId,
+            habilete: cb.dataset.habilete,
+            niveau: cb.dataset.niveau,
+            justification: cb.dataset.justification || '',
+          })));
+        if (ecrits && typeof refreshActivityItems === 'function') refreshActivityItems(activityId);
+        if (ecrits && typeof updateSoftskillsList === 'function') updateSoftskillsList(activityId);
+        if (refus) throw new Error(`${refus} refus`);
         ov.style.display = 'none';
       } catch (err) {
         console.error('Erreur enregistrement HSC:', err);

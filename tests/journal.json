@@ -50,6 +50,24 @@
   },
   "entries": [
     {
+      "at": "2026-12-16T03:34:35",
+      "date": "16/12/2026 · 03:34",
+      "author": "routine",
+      "title": "Propositions via fichier DCP exécutées + 1 correctif",
+      "summary": "propose_from_file.js (mode « Via fichier DCP » des boutons Proposer… de la fiche, fenêtre de dépôt du fichier de référence, statut et bascule de mode dans Paramètres) n'avait jamais tourné dans la suite. 59 tests l'exécutent dans Chromium avec un vrai fichier Excel déposé et analysé par les routes.",
+      "new_tests": 59,
+      "tests_fixed": 3,
+      "patches": 1,
+      "page": "propositions_fichier_dcp",
+      "highlights": [
+        "Bug corrigé : un refus serveur (403 lecture seule) à la suppression du fichier DCP affichait « Fichier supprimé. »",
+        "Bug corrigé : les enregistrements Aptitudes / HSC refusés fermaient la fenêtre sans message",
+        "Fichier DCP par utilisateur mis de côté puis restauré à chaque test (pas de pollution de test_39)",
+        "Suite de départ : 7094 passés, 1 ignoré, 0 échec"
+      ],
+      "next": "Exécuter activities_tabs.js et activity_highlight.js (fiche activité), encore jamais lancés dans un navigateur."
+    },
+    {
       "at": "2026-12-15T03:30:59",
       "date": "15/12/2026 · 03:30",
       "author": "routine",

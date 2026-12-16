@@ -1128,5 +1128,25 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-15T03:17:24"
+  },
+  {
+    "patch_uid": "2026-12-16-dcp-refus-serveur-annonce-succes",
+    "title": "Fichier DCP : une suppression ou un enregistrement refusé par le serveur était annoncé comme réussi",
+    "node_ids": [
+      "tests/test_209_propositions_fichier_dcp.py::TestFenetreDeDepot::test_suppression_refusee_par_le_serveur_ne_pretend_pas_avoir_supprime",
+      "tests/test_209_propositions_fichier_dcp.py::TestAptitudesDepuisLeFichier::test_un_enregistrement_refuse_ne_ferme_pas_la_fenetre_en_silence",
+      "tests/test_209_propositions_fichier_dcp.py::TestHSCDepuisLeFichier::test_un_enregistrement_refuse_ne_ferme_pas_la_fenetre_en_silence"
+    ],
+    "page_slug": "propositions_fichier_dcp",
+    "failure_reason": "Avec un serveur qui refuse (403 lecture seule de la porte centrale ecriture.py), la fenêtre « Fichier DCP de référence » affichait « Fichier supprimé. » et masquait le bloc du fichier chargé alors qu'il était toujours en base ; les fenêtres « Propositions Aptitudes / SCA-HSC — Fichier DCP » se fermaient sans message alors qu'aucune ligne n'avait été écrite.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "propose_from_file.js n'examinait jamais le statut HTTP : fetch() ne rejette pas sur un 4xx/5xx, donc await fetch(\"/propose_from_file/delete\") puis Promise.all(fetch(\"/aptitudes/add\" | \"/softskills/add\")) passaient toujours par la branche succès. Un compte user (consultation seule) recevait donc un faux succès ; une coupure réseau à la suppression était en plus avalée par un catch vide.",
+    "fix_description": "Suppression : contrôle de r.ok, message serveur (ou « Erreur inconnue ») affiché en rouge dans la fenêtre, bloc du fichier conservé ; le catch n'est plus vide. Enregistrements : nouveau helper _postAll qui compte les refus ; la liste est rafraîchie si au moins une ligne a été écrite, et s'il y a un refus la fenêtre reste ouverte avec l'alerte « Erreur lors de l'enregistrement ». Les 3 cas échouaient avant le correctif et passent après.",
+    "files_changed": [
+      "static/js/propose_from_file.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-16T03:34:22"
   }
 ]
