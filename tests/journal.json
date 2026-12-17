@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "15/12/2026",
+    "updated_at": "17/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte : 7094 réussis, 1 sauté, 0 échec au 15/12 (test_206 à 208 inclus). playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
+        "note": "Suite complète verte au 17/12 : 7153 réussis + 38 nouveaux (test_210), 1 sauté, 0 échec. playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
       },
       {
         "id": "isolation",
@@ -49,6 +49,25 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-17T03:21:22",
+      "date": "17/12/2026 · 03:21",
+      "author": "routine",
+      "title": "Onglets, côte-à-côte et mise en évidence exécutés + 3 correctifs",
+      "summary": "activities_tabs.js (repli/dépli, onglets, côte-à-côte par glisser-déposer, liens profonds #activity-<id>-<onglet>, toggleAllActivities) et activity_highlight.js (?activity_id=, ?highlight=, ?highlight_name=) tournent pour la première fois dans Chromium sur la vraie page /activities/view. 38 tests sur une carto jetable à deux activités ; trois vrais défauts trouvés, corrigés et tracés.",
+      "new_tests": 38,
+      "tests_fixed": 5,
+      "patches": 3,
+      "page": "onglets_et_mise_en_evidence",
+      "highlights": [
+        "Bug corrigé : en côte-à-côte, déposer un 3e onglet supprimait du DOM les deux contenus affichés (panneau gauche vide jusqu'au rechargement)",
+        "Bug corrigé : un lien profond ouvrait l'onglet sans surligner son bouton, et un onglet inconnu ouvrait une carte vide",
+        "Bug corrigé : ?highlight= contenant un guillemet levait une SyntaxError (sélecteur CSS non échappé)",
+        "Glisser-déposer testé deux fois : événements DragEvent un par un ET vrai geste souris natif de Chromium",
+        "Suite de départ : 7153 passés, 1 ignoré, 0 échec"
+      ],
+      "next": "Constat à trancher : les fenêtres partagées (AptitudeModalOverlay…) sont répétées dans chaque carte, d'où des id en double dès deux activités sur la page. Continuer l'exécution navigateur des scripts restants de la fiche (chatbot.js, compte_sans_taches.js, recherche / charger plus de display_list.html)."
+    },
     {
       "at": "2026-12-16T03:34:35",
       "date": "16/12/2026 · 03:34",

@@ -55,6 +55,12 @@ function openTab(event, tabId, activityId) {
     // Activer le bouton d'onglet cliqué
     if (event && event.currentTarget) {
         event.currentTarget.classList.add('active');
+    } else {
+        // Appel sans clic (lien profond, fermeture d'un panneau) : sans ceci,
+        // le contenu s'affiche mais aucun bouton n'est marqué actif.
+        const btn = document.querySelector(
+            `#content-${activityId} .tab-button[data-tab-id="${tabId}"]`);
+        if (btn) btn.classList.add('active');
     }
 }
 
@@ -167,6 +173,12 @@ function initSplitViewDragDrop() {
  * Active le split-view : affiche deux onglets côte à côte
  */
 function enterSplitView(activityId, leftTabId, rightTabId) {
+    // Déjà en côte-à-côte : rendre d'abord les deux contenus à la carte, sinon
+    // la suppression de l'ancien conteneur les emporte hors du DOM.
+    if (splitState[activityId]) {
+        exitSplitView(activityId);
+    }
+
     // Sauvegarder l'état
     splitState[activityId] = { left: leftTabId, right: rightTabId };
 
@@ -378,8 +390,9 @@ function openActivityTab(activityId, tabName) {
         }
     }
 
-    // Ouvrir l'onglet spécifique
-    const tabId = `${tabName}-${activityId}`;
+    // Ouvrir l'onglet spécifique (onglet inconnu → vue d'ensemble, pas une carte vide)
+    let tabId = `${tabName}-${activityId}`;
+    if (!document.getElementById(tabId)) tabId = `overview-${activityId}`;
     openTab(null, tabId, activityId);
 
     // Scroller jusqu'à l'activité

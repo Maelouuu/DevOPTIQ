@@ -1148,5 +1148,61 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-16T03:34:22"
+  },
+  {
+    "patch_uid": "2026-12-17-cote-a-cote-troisieme-onglet-perdu",
+    "title": "Côte-à-côte : déposer un 3e onglet supprimait les deux contenus affichés",
+    "node_ids": [
+      "tests/test_210_onglets_et_mise_en_evidence.py::TestCoteACote::test_un_troisieme_onglet_depose_ne_perd_aucun_contenu",
+      "tests/test_210_onglets_et_mise_en_evidence.py::TestCoteACote::test_apres_trois_depots_on_revient_aux_onglets_intacts"
+    ],
+    "page_slug": "onglets_et_mise_en_evidence",
+    "failure_reason": "Fiche en côte-à-côte (Vue d'ensemble | Savoirs) : glisser « Temps » sur la zone de dépôt laissait le panneau gauche vide ; les onglets Vue d'ensemble et Savoirs n'existaient plus dans le DOM (0 élément) et restaient vides jusqu'au rechargement de la page.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "enterSplitView() écrasait splitState puis supprimait l'ancien .split-view-container avec oldSplit.remove() — or les deux contenus d'onglets avaient été DÉPLACÉS dans ce conteneur : ils partaient avec lui. Le getElementById du nouvel onglet gauche renvoyait alors null.",
+    "fix_description": "enterSplitView() appelle d'abord exitSplitView() quand un côte-à-côte est déjà actif : les deux contenus sont rendus à la carte avant la reconstruction. Les 2 cas échouaient avant le correctif et passent après.",
+    "files_changed": [
+      "static/js/activities_tabs.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-17T03:12:53"
+  },
+  {
+    "patch_uid": "2026-12-17-lien-profond-onglet-sans-bouton-actif",
+    "title": "Lien profond #activity-<id>-<onglet> : aucun bouton actif, carte blanche si l'onglet est inconnu",
+    "node_ids": [
+      "tests/test_210_onglets_et_mise_en_evidence.py::TestLiensProfonds::test_le_lien_ouvre_la_carte_sur_l_onglet_demande",
+      "tests/test_210_onglets_et_mise_en_evidence.py::TestLiensProfonds::test_un_onglet_inconnu_ne_vide_pas_la_carte"
+    ],
+    "page_slug": "onglets_et_mise_en_evidence",
+    "failure_reason": "/activities/view#activity-<id>-softskills ouvrait bien le contenu HSC mais aucun bouton d'onglet n'était surligné ; avec un onglet inexistant (#activity-<id>-inexistant) la carte s'ouvrait entièrement vide, sans onglet visible ni actif.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "openActivityTab() appelle openTab(null, …) : openTab ne réactivait un bouton que via event.currentTarget, donc rien sans événement (closeSplitPanel contournait le problème à la main). Et openTab masquait tous les contenus avant de chercher l'onglet demandé, sans repli s'il n'existait pas.",
+    "fix_description": "openTab() active, en l'absence d'événement, le bouton portant data-tab-id = tabId ; openActivityTab() se replie sur l'onglet overview quand l'onglet demandé n'existe pas. Les 2 cas échouaient avant le correctif et passent après.",
+    "files_changed": [
+      "static/js/activities_tabs.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-17T03:12:53"
+  },
+  {
+    "patch_uid": "2026-12-17-highlight-id-malforme-syntaxerror",
+    "title": "Mise en évidence : un ?highlight= contenant un guillemet levait une SyntaxError",
+    "node_ids": [
+      "tests/test_210_onglets_et_mise_en_evidence.py::TestMiseEnEvidence::test_un_id_malforme_ne_declenche_pas_d_erreur"
+    ],
+    "page_slug": "onglets_et_mise_en_evidence",
+    "failure_reason": "/activities/view?highlight=12\"] provoquait une erreur JavaScript non rattrapée (pageerror) au chargement.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "activity_highlight.js interpolait le paramètre d'URL tel quel dans un sélecteur CSS ([data-activity-id=\"…\"]) : querySelector levait une DOMException SyntaxError.",
+    "fix_description": "Valeur passée par CSS.escape() avant d'entrer dans le sélecteur ; un identifiant malformé ne trouve simplement aucune carte. Le cas échouait avant le correctif et passe après.",
+    "files_changed": [
+      "static/js/activity_highlight.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-17T03:12:53"
   }
 ]

@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   if (activityId) {
     container =
-      document.querySelector(`.activity-container[data-activity-id="${activityId}"]`) ||
+      document.querySelector(`.activity-container[data-activity-id="${CSS.escape(activityId)}"]`) ||
       null;
 
     if (!container) {
