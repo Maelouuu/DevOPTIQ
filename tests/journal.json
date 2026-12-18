@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "17/12/2026",
+    "updated_at": "18/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte au 17/12 : 7153 réussis + 38 nouveaux (test_210), 1 sauté, 0 échec. playwright 1.63.0 requis pour les tests navigateur (pip install playwright==1.63.0 dans .venv)."
+        "note": "Suite complète verte au 18/12 : 7233 réussis, 1 sauté, 0 échec (dont 42 nouveaux test_211). playwright 1.63.0 requis dans .venv."
       },
       {
         "id": "isolation",
@@ -49,6 +49,23 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-18T03:33:59",
+      "date": "18/12/2026 · 03:33",
+      "author": "routine",
+      "title": "Tâches de la fiche exécutées + 3 fixes",
+      "summary": "tasks.js, tasks_roles.js et tools.js tournent enfin dans Chromium : ajout/modification/suppression de tâche, rafraîchissement partiel, réordre par glisser, sélecteur et fiche d outil, rôles de tâche. Trois vrais bugs corrigés.",
+      "new_tests": 42,
+      "tests_fixed": 4,
+      "patches": 3,
+      "page": "taches_de_la_fiche_executees",
+      "highlights": [
+        "Le glisser réarmé après rafraîchissement postait vers une route inexistante : ordre perdu en silence",
+        "Une tâche ajoutée après un réordre allait en 2e position (partiel) puis en tête (rechargement) : elle va désormais en fin de liste",
+        "Le nom d un rôle ajouté à une tâche était injecté en HTML dans le badge"
+      ],
+      "next": "Exécuter gestion_compte_new.js ou rh_competences.js dans le navigateur."
+    },
     {
       "at": "2026-12-17T03:21:22",
       "date": "17/12/2026 · 03:21",

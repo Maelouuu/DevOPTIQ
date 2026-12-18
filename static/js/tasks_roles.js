@@ -167,6 +167,13 @@ function classeStatutRole(brut) {
   return classes[familleStatutRole(brut)] || normStatutRole(brut).replace(/ /g, '');
 }
 
+// Le nom d'un rôle est saisi librement (« R&D <Atelier> ») : le serveur
+// l'échappe au premier rendu, ce badge refait après un ajout doit faire pareil.
+function echapperRole(v) {
+  return String(v == null ? '' : v).replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function loadTaskRolesForDisplay(taskId) {
 fetch(`/tasks/${taskId}/roles`)
   .then(r => r.json())
@@ -189,7 +196,7 @@ fetch(`/tasks/${taskId}/roles`)
         const statusClass = classeStatutRole(role.status);
 
         badge.innerHTML = `
-          <i class="fa-solid fa-user"></i> ${role.name}
+          <i class="fa-solid fa-user"></i> ${echapperRole(role.name)}
           <span class="role-status-badge ${statusClass}">${roleStatusLabel(role.status)}</span>
           <button class="badge-remove" onclick="deleteRoleFromTask('${taskId}', '${role.id}')">
             <i class="fa-solid fa-xmark"></i>
@@ -214,7 +221,7 @@ fetch(`/tasks/${taskId}/roles`)
     data.roles.forEach(role => {
       let li = document.createElement('li');
       li.innerHTML = `
-        ${role.name} (${role.status})
+        ${echapperRole(role.name)} (${echapperRole(role.status)})
         <button class="icon-btn" onclick="deleteRoleFromTask('${taskId}', '${role.id}')">
           <i class="fa-solid fa-trash"></i>
         </button>

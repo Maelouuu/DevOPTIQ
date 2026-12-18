@@ -21,10 +21,19 @@ def add_task():
     if not activity:
         return jsonify({'error': 'Activité non trouvée.'}), 404
 
+    # Sans ordre explicite, la tâche va EN FIN de liste : un NULL se rangeait
+    # en tête au rechargement (nullsfirst) et en 2e position dans le rendu
+    # partiel dès que les tâches avaient été réordonnées (0, 1, 2…).
+    order = data.get('order')
+    if order is None:
+        dernier = db.session.query(db.func.max(Task.order)).filter(
+            Task.activity_id == activity.id).scalar()
+        order = 0 if dernier is None else dernier + 1
+
     new_task = Task(
         name=data['name'],
         description=data.get('description', ''),
-        order=data.get('order', None),
+        order=order,
         activity_id=data['activity_id'],
         file_path=(data.get('file_path') or '').strip() or None,
     )

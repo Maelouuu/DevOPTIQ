@@ -1204,5 +1204,61 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-17T03:12:53"
+  },
+  {
+    "patch_uid": "2026-12-18-reordre-taches-apres-rafraichissement",
+    "title": "Le glisser des tâches réarmé après un rafraîchissement visait une route inexistante",
+    "node_ids": [
+      "tests/test_211_taches_de_la_fiche_executees.py::TestReordreDesTaches::test_glisser_apres_un_rafraichissement_enregistre_aussi_l_ordre",
+      "tests/test_211_taches_de_la_fiche_executees.py::TestReordreDesTaches::test_reorder_tasks_enregistre_puis_rafraichit"
+    ],
+    "page_slug": "taches_de_la_fiche_executees",
+    "failure_reason": "Après un ajout, une modification ou une suppression de tâche, glisser une tâche ne changeait pas l ordre en base ; reorderTasks() ne rafraîchissait jamais la liste.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "tasks.js (updateTasks et reorderTasks) postait vers /tasks/<activité>/tasks/reorder, route supprimée : la seule route est /activities/<activité>/tasks/reorder. La 404 HTML faisait échouer response.json(), avalé par un console.error — l ordre était perdu en silence.",
+    "fix_description": "Les deux appels de tasks.js visent désormais /activities/<activité>/tasks/reorder, comme le glisser du premier rendu (tasks_partial.html).",
+    "files_changed": [
+      "static/js/tasks.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-18T03:21:23"
+  },
+  {
+    "patch_uid": "2026-12-18-tache-ajoutee-en-fin-de-liste",
+    "title": "Une tâche ajoutée après un réordre se rangeait en 2e position, puis en tête",
+    "node_ids": [
+      "tests/test_211_taches_de_la_fiche_executees.py::TestReordreDesTaches::test_une_tache_ajoutee_apres_un_reordre_va_en_fin_de_liste"
+    ],
+    "page_slug": "taches_de_la_fiche_executees",
+    "failure_reason": "Après un réordre (ordres 0, 1, 2), la tâche ajoutée apparaissait juste après la première dans le rendu partiel, et en tête de liste au rechargement de la page.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "POST /tasks/add enregistrait order=NULL. Le rendu partiel trie NULL comme 0 (puis par id), la fiche complète trie nullsfirst : deux positions différentes, aucune en fin de liste.",
+    "fix_description": "Sans ordre fourni, add_task donne à la tâche max(order)+1 de l activité (0 si aucun ordre), ce qui la place en fin de liste dans les deux rendus.",
+    "files_changed": [
+      "Code/routes/tasks.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-18T03:21:23"
+  },
+  {
+    "patch_uid": "2026-12-18-badge-role-nom-echappe",
+    "title": "Le badge de rôle refait après un ajout injectait le nom en HTML",
+    "node_ids": [
+      "tests/test_211_taches_de_la_fiche_executees.py::TestRolesDeLaTache::test_le_nom_d_un_role_ajoute_s_affiche_en_texte_et_non_en_html"
+    ],
+    "page_slug": "taches_de_la_fiche_executees",
+    "failure_reason": "Un rôle nommé « R&D <b>Atelier</b> » ajouté à une tâche s affichait en gras et tronqué : la balise était interprétée.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "loadTaskRolesForDisplay (tasks_roles.js, et sa copie de tasks.js) passait role.name tel quel à innerHTML ; le serveur, lui, l échappe au premier rendu. Injection HTML possible par le nom d un rôle.",
+    "fix_description": "Nom du rôle échappé (echapperRole dans tasks_roles.js, _toolEsc dans tasks.js), y compris dans l ancien rendu en liste ; le libellé de statut reste celui du traducteur (valeurs fixes).",
+    "files_changed": [
+      "static/js/tasks_roles.js",
+      "static/js/tasks.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-18T03:21:23"
   }
 ]

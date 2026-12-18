@@ -42,7 +42,7 @@ function updateTasks(activityId) {
                 newOrder.push(li.getAttribute('data-task-id'));
               });
               // Envoyer le nouvel ordre vers le serveur
-              fetch(`/tasks/${activityId}/tasks/reorder`, {
+              fetch(`/activities/${activityId}/tasks/reorder`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ order: newOrder })
@@ -212,7 +212,7 @@ function deleteTask(activityId, taskId) {
    REORDER
    ===================================================== */
 function reorderTasks(activityId, newOrderArray) {
-  fetch(`/tasks/${activityId}/tasks/reorder`, {
+  fetch(`/activities/${activityId}/tasks/reorder`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ order: newOrderArray })
@@ -647,7 +647,7 @@ function loadTaskRolesForDisplay(taskId) {
           const statusClass = role.status.toLowerCase().replace('é', 'e');
 
           badge.innerHTML = `
-            <i class="fa-solid fa-user"></i> ${role.name}
+            <i class="fa-solid fa-user"></i> ${_toolEsc(role.name)}
             <span class="role-status-badge ${statusClass}">${roleStatusLabel(role.status)}</span>
             <button class="badge-remove" onclick="deleteRoleFromTask('${taskId}', '${role.id}')">
               <i class="fa-solid fa-xmark"></i>
