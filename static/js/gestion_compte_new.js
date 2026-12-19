@@ -513,7 +513,7 @@
       <tr class="${sensible ? 'is-sensible' : ''}">
         <th scope="row">
           <span>${esc(L('droit_' + d))}</span>
-          ${sensible ? `<em>${esc(L('droit_parametres_admin_warn'))}</em>` : ''}
+          ${AVERTIT[d] ? `<em>${esc(L(AVERTIT[d]))}</em>` : ''}
         </th>
         ${paliers.map((p) => {
           const coche = !!DR.droits[d][p];

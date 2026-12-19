@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "18/12/2026",
+    "updated_at": "19/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte au 18/12 : 7233 réussis, 1 sauté, 0 échec (dont 42 nouveaux test_211). playwright 1.63.0 requis dans .venv."
+        "note": "Suite complète verte au 19/12 : 7301 réussis, 1 sauté, 0 échec (dont 68 nouveaux test_212). playwright 1.63.0 requis dans .venv."
       },
       {
         "id": "isolation",
@@ -49,6 +49,23 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-19T03:31:49",
+      "date": "19/12/2026 · 03:31",
+      "author": "routine",
+      "title": "Page Comptes exécutée + 1 correctif",
+      "summary": "La page Comptes tourne désormais pour de vrai dans le navigateur : liste et filtres, fiche de création et de modification, mot de passe, rôles, suppression et tableau des droits. Un avertissement manquant dans le tableau des droits a été rétabli.",
+      "new_tests": 68,
+      "tests_fixed": 1,
+      "patches": 1,
+      "page": "comptes",
+      "highlights": [
+        "68 nouveaux tests sur la page Comptes, avec effet vérifié en base",
+        "La ligne « Créer une cartographie » affiche enfin la phrase qui dit jusqu où ce droit engage",
+        "Suite complète verte : 7301 réussis, 0 échec"
+      ],
+      "next": "Exécuter rh_competences.js (page RH, onglet compétences) dans le navigateur."
+    },
     {
       "at": "2026-12-18T03:33:59",
       "date": "18/12/2026 · 03:33",

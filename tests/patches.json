@@ -1260,5 +1260,23 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-18T03:21:23"
+  },
+  {
+    "patch_uid": "2026-12-19-matrice-droits-avertissement-cree-cartos",
+    "title": "La ligne « Créer une cartographie » de la matrice des droits affiche enfin son avertissement",
+    "node_ids": [
+      "tests/test_212_comptes_page_executee.py::TestComptesMatriceDroits::test_les_deux_droits_qui_debordent_portent_leur_avertissement"
+    ],
+    "page_slug": "comptes_page_executee",
+    "failure_reason": "Exécutée dans Chromium, la matrice « ce que chaque palier ouvre » ne portait de phrase d avertissement que sur la ligne des Paramètres d administration : la ligne « Créer une cartographie » restait muette.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "gestion_compte_new.js déclarait la table AVERTIT (parametres_admin ET cree_cartos, « les droits dont la portée dépasse l écran ») mais rendreDroits() ne la lisait jamais : l avertissement était codé en dur pour parametres_admin. La traduction droit.cree_cartos_warn était chargée dans la page pour rien.",
+    "fix_description": "rendreDroits() écrit désormais la phrase de AVERTIT[droit] pour toute ligne qui en a une ; la mise en rouge (is-sensible) reste réservée aux Paramètres.",
+    "files_changed": [
+      "static/js/gestion_compte_new.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-19T03:20:11"
   }
 ]
