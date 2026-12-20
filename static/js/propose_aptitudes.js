@@ -664,8 +664,20 @@
 
       _scoringData = data.proposals;
 
-      // Check if proposals is a proper scoring object
-      if (_scoringData && typeof _scoringData === 'object' && !Array.isArray(_scoringData)) {
+      const estObjet = _scoringData && typeof _scoringData === 'object' && !Array.isArray(_scoringData);
+      // ⚠️ Sans clé IA, la route répond 200 avec `proposals: {}` : rendu tel
+      // quel, c'était un écran « Scoring » vide dont les boutons Sauvegarder /
+      // Faisabilité restaient actifs, sans un mot d'explication.
+      const CATS_SCORING = ['vision', 'auditif', 'physique', 'environnemental',
+                            'exposition_risque', 'profils_valorisables'];
+      if (estObjet && !CATS_SCORING.some(k => _scoringData[k])) {
+        body.innerHTML = `<p class="apt-no-scoring" style="color:#64748b; padding:20px; text-align:center;">
+          ${escHtml(_piApt('apt_no_scoring', "Aucune analyse inclusion n'a été produite (assistant IA indisponible ou réponse vide). Réessayez plus tard."))}
+        </p>`;
+        footer.innerHTML = `<button class="btn-modal-secondary-propose" onclick="document.getElementById('proposeAptitudesModalOverlay').style.display='none'">
+          <i class="fa-solid fa-xmark"></i> Fermer
+        </button>`;
+      } else if (estObjet) {
         renderScoringStep(_scoringData);
       } else {
         // Fallback : old format (unlikely but just in case)

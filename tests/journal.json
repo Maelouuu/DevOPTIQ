@@ -50,6 +50,24 @@
   },
   "entries": [
     {
+      "at": "2026-12-20T03:51:23",
+      "date": "20/12/2026 · 03:51",
+      "author": "routine",
+      "title": "Analyse inclusion exécutée + 2 correctifs",
+      "summary": "L assistant « Analyse Inclusion » de la fiche activité (propose_aptitudes.js) tourne désormais dans le navigateur : scoring, sauvegarde en aptitudes, formulaire de faisabilité, résultat, erreurs et retours. Sans IA, la modale affichait un écran vide : elle le dit maintenant. Les échecs intermittents de la page Comptes sont résolus.",
+      "new_tests": 40,
+      "tests_fixed": 5,
+      "patches": 2,
+      "page": "analyse_inclusion_executee",
+      "highlights": [
+        "40 nouveaux tests sur l analyse inclusion, avec effet vérifié en base",
+        "Sans clé IA, la modale annonce l absence d analyse au lieu d un scoring vide aux boutons actifs",
+        "Page Comptes : le banc attend le focus différé avant de taper, plus de texte dans le mauvais champ",
+        "Suite complète verte : 7341 réussis, 0 échec"
+      ],
+      "next": "Exécuter rh_competences.js (page RH, onglet compétences) dans le navigateur."
+    },
+    {
       "at": "2026-12-19T03:31:49",
       "date": "19/12/2026 · 03:31",
       "author": "routine",

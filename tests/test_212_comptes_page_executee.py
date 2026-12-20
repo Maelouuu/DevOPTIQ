@@ -90,20 +90,40 @@ class PageComptes(Banc):
         return self.page.evaluate(
             "s => (document.querySelector(s) || {}).textContent || ''", sel).strip()
 
+    # ⚠️ La page DIFFÈRE la mise au point (setTimeout 20–40 ms) après avoir
+    # ouvert la fiche, le sélecteur de rôles ou le mot de passe. Sur une
+    # machine chargée, `fill` commençait avant : le focus différé tombait au
+    # milieu de la frappe et le texte partait dans le mauvais champ
+    # (« léalea@ex.com » dans le prénom). On attend donc ce focus.
+    FOCUS_DIFFERE = {
+        '[data-action="roles-ouvrir"]': "acc-ajout-q",
+        '[data-action="mdp-ouvrir"]': "acc-mdp",
+    }
+
+    def _attendre_focus(self, ident):
+        self.page.wait_for_function(
+            "i => document.activeElement && document.activeElement.id === i",
+            arg=ident)
+
     def clic(self, sel):
         # Les boutons à icône seule (Font Awesome non servi) ont une largeur
         # nulle : on déclenche le clic sans exiger qu'ils soient « visibles ».
         self.page.locator(sel).first.dispatch_event("click")
+        if sel in self.FOCUS_DIFFERE:
+            self._attendre_focus(self.FOCUS_DIFFERE[sel])
+
+    def _fiche_ouverte(self):
+        self.page.wait_for_function(
+            "() => !document.getElementById('acc-fiche').hidden")
+        self._attendre_focus("acc-prenom")
 
     def editer(self, uid):
         self.ligne(uid).locator('[data-action="modifier"]').dispatch_event("click")
-        self.page.wait_for_function(
-            "() => !document.getElementById('acc-fiche').hidden")
+        self._fiche_ouverte()
 
     def nouveau(self):
-        self.clic('[data-action="nouveau"]')
-        self.page.wait_for_function(
-            "() => !document.getElementById('acc-fiche').hidden")
+        self.page.locator('[data-action="nouveau"]').first.dispatch_event("click")
+        self._fiche_ouverte()
 
     def toast(self, contient):
         self.page.wait_for_function(

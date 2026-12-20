@@ -2289,6 +2289,7 @@ TRANSLATIONS = {
         'propose.apt_added_1':              '1 entrée ajoutée',
         'propose.apt_added_n':              '{n} entrées ajoutées',
         'propose.apt_added_errors':         '{n} ajouté(s), {e} erreur(s)',
+        'propose.apt_no_scoring':           "Aucune analyse inclusion n'a été produite (assistant IA indisponible ou réponse vide). Réessayez plus tard.",
         'propose.label_description':        "Description :",
         'propose.confirm_delete_competency':"Supprimer cette compétence ?",
 
@@ -5065,6 +5066,7 @@ TRANSLATIONS = {
         'propose.apt_added_1':              '1 entry added',
         'propose.apt_added_n':              '{n} entries added',
         'propose.apt_added_errors':         '{n} added, {e} error(s)',
+        'propose.apt_no_scoring':           'No inclusion analysis was produced (AI assistant unavailable or empty answer). Please try again later.',
         'propose.label_description':        'Description:',
         'propose.confirm_delete_competency':'Delete this competency?',
 

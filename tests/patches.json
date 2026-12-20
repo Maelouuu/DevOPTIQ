@@ -1278,5 +1278,49 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-19T03:20:11"
+  },
+  {
+    "patch_uid": "2026-12-20-analyse-inclusion-scoring-vide",
+    "title": "Analyse inclusion : un scoring vide (sans IA) est annoncé au lieu d un écran muet",
+    "node_ids": [
+      "tests/test_213_analyse_inclusion_executee.py::TestSansCleIA::test_sans_cle_la_modale_l_annonce_au_lieu_d_un_scoring_vide",
+      "tests/test_213_analyse_inclusion_executee.py::TestSansCleIA::test_un_scoring_vide_bouchonne_est_aussi_annonce",
+      "tests/test_213_analyse_inclusion_executee.py::TestSansCleIA::test_le_message_suit_la_langue_de_l_ecran"
+    ],
+    "page_slug": "analyse_inclusion_executee",
+    "failure_reason": "Sans clé IA, la modale « Analyse Inclusion » affichait un écran Scoring vide avec les boutons « Sauvegarder le scoring » et « Évaluer la faisabilité » actifs, sans aucune explication.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La route /propose_aptitudes/propose répond 200 avec proposals: {} quand l IA est indisponible ; propose_aptitudes.js ne testait que « est un objet » et rendait donc un scoring sans aucune catégorie. Sauvegarder ne faisait rien, Faisabilité envoyait un scoring vide à l IA.",
+    "fix_description": "propose_aptitudes.js détecte un scoring sans aucune catégorie connue (vision, auditif, physique, environnemental, exposition_risque, profils_valorisables) et affiche un message traduit (nouvelle clé propose.apt_no_scoring, FR/EN, exposée dans PROPOSE_I18N) avec un seul bouton Fermer.",
+    "files_changed": [
+      "static/js/propose_aptitudes.js",
+      "Code/translations.py",
+      "Code/routes/templates/display_list.html"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-20T03:12:47"
+  },
+  {
+    "patch_uid": "2026-12-20-comptes-focus-differe-frappe",
+    "title": "Page Comptes exécutée : attendre le focus différé avant de taper",
+    "node_ids": [
+      "tests/test_212_comptes_page_executee.py::TestComptesCreation::test_l_en_tete_suit_la_saisie",
+      "tests/test_212_comptes_page_executee.py::TestComptesCreation::test_un_email_deja_pris_s_ecrit_sous_le_champ_et_garde_la_saisie",
+      "tests/test_212_comptes_page_executee.py::TestComptesCreation::test_une_panne_reseau_s_affiche_en_alerte_generale",
+      "tests/test_212_comptes_page_executee.py::TestComptesMotDePasse::test_changer_le_mot_de_passe_l_enregistre",
+      "tests/test_212_comptes_page_executee.py::TestComptesRoles::test_ajouter_un_role_garde_le_selecteur_ouvert"
+    ],
+    "page_slug": "comptes_page_executee",
+    "failure_reason": "Échecs intermittents (1 à 2 tests différents par exécution de test_212, 2 dans la suite complète) : « léalea@ex.com martin » au lieu de « léa martin », attentes de 30 s dépassées après Valider.",
+    "was_real_bug": false,
+    "root_cause": "test_isolation",
+    "error": "gestion_compte_new.js met le focus sur #acc-prenom 40 ms après l ouverture de la fiche (et sur #acc-ajout-q / #acc-mdp 20 ms après leurs boutons). Sur une machine chargée, Playwright commençait à remplir avant : le focus différé arrivait au milieu de la frappe et le texte partait dans le prénom, laissant e-mail ou mot de passe vides. Comportement voulu de l app (mise au point ergonomique), course propre au banc de test.",
+    "fix_description": "Le banc PageComptes attend que document.activeElement soit le champ visé après nouveau(), editer(), et les clics « roles-ouvrir » / « mdp-ouvrir » avant toute saisie. Vérifié : 4 exécutions de test_212 en parallèle deux à deux, 68/68 à chaque fois.",
+    "files_changed": [
+      "tests/test_212_comptes_page_executee.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-20T03:36:13"
   }
 ]
