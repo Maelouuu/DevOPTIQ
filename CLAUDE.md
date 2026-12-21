@@ -18073,30 +18073,42 @@ redemarrage du pilote coute des requetes en vol — on ne le paie pas pour du
 texte.
 
 
-### LA NAV DEBOUT — une colonne de 54 px a gauche (2026-12-21)
+### LA NAV DEBOUT — une colonne de 54 px, PAGE CARTE SEULEMENT (2026-12-21)
 
 « Les noms debout c'est bien, fait en sorte que lorsque l'on passe la souris
-dessus cela s'elargis un peu en affichant un sigle pour chaque. » Retenu parmi
-quatre navs etroites tranchees sur prototype a l'echelle reelle, apres que
-deux tours de propositions plus larges eurent ete refuses — le second d'un mot
-qui est le vrai critere : « c'est trop large ».
+dessus cela s'elargis un peu en affichant un sigle pour chaque. » Retenu
+parmi quatre navs etroites tranchees sur prototype a l'echelle reelle, apres
+deux tours de propositions plus larges refuses — le second d'un mot qui est
+le vrai critere : « c'est trop large ».
 
 #### ⚠️⚠️ La contradiction, et comment elle se resout
 
 Les deux reproches se suivaient et se contredisaient : « on a completement
 perdu les nom des pages » (il faut les ecrire), puis « c'est trop large »
 (164 px coutaient **12 % de l'ecran**). Ecrire neuf noms a l'horizontale
-demande 160 px de colonne ; il faut donc changer de MOYEN, pas de decoration.
-Tournes d'un quart de tour (`writing-mode: vertical-rl` + `rotate(180deg)`),
-ils tiennent dans **54**, et ils restent ECRITS : rien ne se cache, rien ne
-s'ouvre, rien ne survole le dessin.
+demande 160 px de colonne ; il faut donc changer de MOYEN, pas de
+decoration. Tournes d'un quart de tour (`writing-mode: vertical-rl` +
+`rotate(180deg)`), ils tiennent dans **54**, et ils restent ECRITS : rien ne
+se cache, rien ne s'ouvre, rien ne survole le dessin.
 
-Mesure sur la page Carte, 1440 x 900 : la barre du haut prenait ~88 px de
-hauteur, la colonne en prend 82 de largeur et rend **20 px de hauteur** au
-dessin. Trois autres navs ont ete ecartees et leur mesure est au prototype :
-la colonne qui s'ouvre (62 px, les noms au survol), les sigles seuls (62 px),
-et la barre du haut (56 px de haut, 87 % de dessin — la plus genereuse, mais
-elle deplace la nav).
+Mesure, 1440 x 900 : la barre du haut prenait ~88 px de hauteur, la colonne
+en prend 82 de largeur et rend **5 px de hauteur** au dessin (812 → 817).
+
+#### ⚠️⚠️ La page Carte, et elle seule
+
+Premiere livraison : les neuf pages. **Reprise le jour meme** — « annule et
+fais-le que sur la page carto, les autres laisse la nav ancienne ». Tous les
+selecteurs sont donc prefixes `body.a-carto-scene`, et un controle les
+compte : aucune regle de la section ne vise autre chose.
+
+C'est la seule page ou le dessin EST le sujet, donc la seule ou l'on paie une
+colonne pour lui rendre de la hauteur. Et c'est aussi la seule page **NON
+ZOOMEE** (`body.pg` porte `zoom: .8`) : les tailles de la section sont des
+pixels reels, sans conversion — ce qui retire d'un coup le casse-tete de la
+premiere livraison, ou la MEME colonne etait rendue a 54 px ici et 43 ailleurs.
+
+ⓘ Prix assumé : en cliquant « Activités » on retombe sur la barre du haut.
+C'est la decision, prise apres avoir vu les deux.
 
 #### Le survol : « un peu », et les sigles
 
@@ -18104,16 +18116,19 @@ elle deplace la nav).
 lettres parait a gauche de chaque nom, dans la couleur de sa page.
 
 - ⚠️ **Elle s'elargit PAR-DESSUS la page** : le corps garde sa reserve de
-  82 px, donc rien ne bouge sous elle au survol. Mesure : la scene de la page
-  Carte ne se deplace pas d'un pixel.
+  82 px, donc rien ne bouge sous elle au survol.
 - ⚠️⚠️ **`flex: none` sur `.card-nav`** : sans lui, la barre est un element
   FLEX de son conteneur et sa largeur est bornee par lui — mesure, elle
   s'arretait a **68 px** au lieu des 114 demandes, et le sigle sortait a
   moitie. Le symptome ne designe pas sa cause : on cherche la valeur de la
   variable, pas le modele de boite.
-- ⚠️ Le sigle s'anime entre **deux largeurs fixes** (0 → 30 px) : `width: auto`
-  ne s'anime pas, et un `display: none` le ferait paraitre d'un coup au lieu
-  de glisser avec la colonne.
+- ⚠️ Le sigle s'anime entre **deux largeurs fixes** (0 → 30 px) : `width:
+  auto` ne s'anime pas, et un `display: none` le ferait paraitre d'un coup au
+  lieu de glisser avec la colonne.
+- ⚠️ **Il est masque PARTOUT ailleurs** (`.nav-card-sig { display: none }`,
+  hors media) : le gabarit le rend sur les neuf pages, et sans cette regle il
+  paraissait dans la barre du haut des huit autres — mesure, 21 px de large a
+  cote de chaque nom, vu sur capture apres la restriction.
 - ⚠️ **Les neuf sigles sont DISTINCTS dans chaque langue**, et ce n'est pas
   gratuit : en anglais Activities et Accounts commencent tous deux par « Ac ».
   FR `Ca Ac Ro Cp Tp Co RH Ou Pa` · EN `Mp Ac Rl Cp Tm An HR Tl St`. Un sigle
@@ -18121,43 +18136,53 @@ lettres parait a gauche de chaque nom, dans la couleur de sa page.
 - ⚠️ Les neuf clefs sont ECRITES en toutes lettres dans le gabarit : une clef
   assemblee echappe au controle de couverture.
 
-#### ⚠️⚠️ Les neuf noms tenaient a 2 px pres — et il en manquait 147
+#### ⚠️⚠️ Le fond devient SOMBRE — et le controle qui disait le contraire
+
+Le verre d'origine (`rgba(101,101,101,.55)` + `backdrop-filter`) est fait pour
+une barre posee EN HAUT d'un contenu. Dresse en colonne sur le fond clair de
+cette page, il compose un gris pale a ~rgb(169,169,169), sur lequel des noms
+colores eclaircis ne portent plus : **contraste 1,2**. La premiere livraison
+est partie comme ca, et le defaut s'est vu a l'ecran.
+
+⚠️⚠️ **Et mon controle de contraste l'avait DEMENTI, de facon credible** : il
+composait le verre sur `getComputedStyle(body).backgroundColor`, qui rend
+`rgba(0,0,0,0)` quand le fond est un degrade — donc sur du **NOIR**. Il
+annoncait un fond a rgb(56,56,56) et un pire contraste de 5,83. Le piege est
+ecrit dans ce fichier depuis des mois, et je l'ai refait. *Un contraste
+calcule sur un fond devine est faux, et il rassure.*
+
+Le fond passe donc a `rgba(9,24,17,.94)` — vert-nuit presque opaque, comme le
+prototype. Mesure sur le PIRE cas (compose sur un fond clair) : pire
+contraste **7,82**, aucun nom sous 4,5. Le contour reste celui de l'app —
+menthe, arete haute rose : c'est son identite, et elle ne change pas parce
+que la barre se dresse.
+
+⚠️ **Une capture reduite n'est pas une mesure — quatrieme fois**, mais dans
+l'autre sens cette fois : c'est la capture qui avait RAISON et la mesure qui
+mentait. L'une ne remplace pas l'autre.
+
+#### ⚠️⚠️ Les neuf noms tiennent a 2 px pres
 
 Premiere mesure : 854 px pour 707 disponibles. « Gestion Outils » sortait
-coupe et « Parametres » n'apparaissait pas du tout. On resserre la typo et les
-paddings (10 px, `letter-spacing: .7`, `padding: 6px 0`, `gap: 2`) plutot que
-de raccourcir deux libelles du catalogue, qui servent aussi au repli mobile.
-Mesure apres : **713 pour 711**. C'est juste, et c'est pourquoi la page Carte
-ne peut pas monter sa police.
-
-#### ⚠️⚠️ La MEME colonne etait rendue a deux tailles
-
-`body.pg` porte `zoom: .8` (ui-theme) et la page Carte ne le porte pas : la
-colonne faisait **43 px avec des noms a 8 px REELS** sur huit pages, contre 54
-et 10 sur la neuvieme. Deux tailles de nav d'un ecran a l'autre se lisent
-comme un defaut. On ecrit donc plus GRAND la ou tout est reduit (12 x .8 =
-**9,6 px**, exactement la taille a laquelle cette barre rend ses libelles
-depuis toujours). Mesure : 10 px sur la carto, 9,6 ailleurs.
-
-ⓘ **La LARGEUR, elle, varie toujours** (54 contre 43) et n'a pas ete corrigee :
-le motif de compensation (`zoom: 1.25`, celui de la fenetre de bienvenue) ne
-s'applique qu'a ce qui FLOTTE, et cette colonne porte une reserve que le corps
-doit connaitre en pixels non zoomes. La barre horizontale variait deja de 25 %
-de la meme facon, et personne ne l'avait signale.
-ⓘ Les deux tailles restent sous le plancher de 11 px reels de l'echelle typo,
-comme toute cette barre : c'est un chantier a part.
+coupe et « Parametres » n'apparaissait pas du tout. On resserre la typo et
+les paddings (10 px, `letter-spacing: .7`, `padding: 6px 0`, `gap: 2`) plutot
+que de raccourcir deux libelles du catalogue, qui servent aussi au repli
+mobile. Mesure apres : **713 pour 711**. C'est juste, et c'est pourquoi la
+typo ne peut pas monter.
 
 #### La cellule d'identite change de coin
 
 Elle vivait dans le coin a GAUCHE de la barre ; ce coin n'existe plus. Elle se
-pose en haut de la zone de page, a droite de la colonne, en `fixed`.
+pose en haut de la zone de page, a droite de la colonne, en `fixed`, et flotte
+sur le dessin.
 
-- ⚠️⚠️ **La page Carte ne porte ni `pg` ni `pg-root`** — sa seule classe est
-  `a-carto-scene`. Sans elle dans le selecteur de la reserve, la cellule
-  tombait SUR la barre de la page : mesure, **50 px de recouvrement**, et le
-  nom de la carto illisible derriere.
-- La reserve vaut 60 px, contre les ~88 que la barre du haut prenait : les
-  pages y gagnent, page Carte comprise (`--cs-top` se mesure tout seul).
+- ⚠️⚠️ **La reserve se pose sur le CORPS, jamais sur `.pg-root`** : celui-ci
+  est un DIV interieur sur la plupart des pages, et la feuille de la page —
+  chargee APRES celle-ci — lui reprend son padding. Mesure : la cellule
+  recouvrait le bandeau de la page Temps de 39 px.
+- ⚠️ **75 px et non 60** : la cellule finit a 67 px, et 13 + 54 de cellule +
+  8 d'air font 75. La page y gagne quand meme — la barre du haut lui prenait
+  ~88 px.
 
 #### Ce qui ne bouge pas
 
@@ -18171,19 +18196,13 @@ de 54 px sur un telephone n'aurait aucun sens, et ce repli est deja mesure.
 debordement HORIZONTAL, qui vaut zero en colonne) ; on le dit explicitement
 pour qu'un debordement vertical ne les rallume pas.
 
-#### ⚠️ Trois pieges, dont deux deja ecrits ici
+#### ⚠️ Deux autres pieges
 
-- ⚠️⚠️ **Une capture reduite n'est pas une mesure — quatrieme fois.** Les noms
-  colores paraissaient illisibles sur la capture ; j'ai failli les assombrir.
-  Mesure : le fond de la nav est **rgb(56,56,56)**, pas le gris clair que je
-  composais a la main, et le pire contraste vaut **5,83** — aucun nom sous 3.
-  Les assombrir les aurait fait tomber a 1,2.
 - ⚠️⚠️ **Un bloc insere AVANT le media suivant tombe DEHORS**, avec son
   accolade orpheline : toute la feuille serait tombee. On insere apres la
   DERNIERE REGLE du media voulu, jamais avant le media d'apres.
 - ⚠️ **Un script ne survit pas a sa propre navigation** : mesurer plusieurs
   pages se fait page par page, jamais par `location.href` dans une boucle.
-
 ---
 
 ## Notes importantes (suite)

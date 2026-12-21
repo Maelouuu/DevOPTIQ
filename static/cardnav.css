@@ -785,17 +785,27 @@
   .nav-moi-carto-n { max-width: 160px; }
 }
 
+/* ⚠️ Le sigle est rendu par le gabarit sur TOUTES les pages, mais il
+   n'existe que pour la colonne de la page Carte : masque partout ailleurs,
+   et sous 901 px, ou la barre redevient horizontale. */
+.nav-card-sig { display: none; }
+
 /* ════════════════════════════════════════════════════════════════════════
-   LA NAV DEBOUT — une colonne de 54 px a gauche
+   LA NAV DEBOUT — une colonne de 54 px, SUR LA PAGE CARTE SEULEMENT
    ════════════════════════════════════════════════════════════════════════
    Ecrire neuf noms a l'horizontale demande 160 px de colonne, soit 12 % de
    l'ecran. Tournes d'un quart de tour ils tiennent dans 54, et ils restent
    ECRITS : rien ne se cache, rien ne s'ouvre, rien ne survole le dessin.
 
-   ⚠️ Tout vit sous `min-width: 901px`, APRES les regles d'origine : celles-ci
-   servent toujours au repli mobile (barre horizontale + hamburger), qui ne
-   bouge pas d'un pixel. Une colonne de 54 px sur un telephone n'aurait aucun
-   sens, et ce repli est deja mesure.
+   ⚠️⚠️ TOUT est prefixe `body.a-carto-scene` : les huit autres pages gardent
+   la barre du haut, inchangee. C'est la seule page ou le dessin est le sujet,
+   donc la seule ou l'on paie une colonne pour lui rendre de la hauteur.
+   ⚠️ Et c'est la seule page NON ZOOMEE (`body.pg` porte `zoom: .8`) : les
+   tailles ci-dessous sont donc des pixels reels, sans conversion.
+
+   ⚠️ Le tout vit sous `min-width: 901px`, APRES les regles d'origine, qui
+   servent toujours au repli mobile (barre horizontale + hamburger). Il ne
+   bouge pas d'un pixel.
    ════════════════════════════════════════════════════════════════════════ */
 
 @media (min-width: 901px) {
@@ -803,11 +813,13 @@
   /* Ce que la colonne RESERVE. ⚠️ Un seul endroit : la barre s'y pose en
      fixe, et le corps recule d'autant. Deux constantes finiraient par se
      chevaucher — c'est le defaut deja paye par la cellule d'identite. */
-  :root { --nav-col: 82px; --nav-col-ouverte: 88px; }
+  body.a-carto-scene { --nav-col: 82px; --nav-col-ouverte: 88px; }
 
-  body { padding-left: var(--nav-col); }
+  /* La reserve. 13 px de haut + 54 de cellule + 8 d'air = 75.
+     La page y gagne quand meme : la barre du haut lui prenait ~88 px. */
+  body.a-carto-scene { padding-left: var(--nav-col); padding-top: 75px; }
 
-  .card-nav-container {
+  body.a-carto-scene .card-nav-container {
     --moi-w: 0px;
     --moi-gap: 0px;
     position: fixed; left: 0; top: 0; bottom: 0; width: var(--nav-col);
@@ -816,7 +828,10 @@
     z-index: 1000;
   }
 
-  .card-nav {
+  body.a-carto-scene .card-nav {
+    /* ⚠️ Sans `flex: none`, la barre est un element FLEX du conteneur et sa
+       largeur est bornee par lui : mesure, elle s'arretait a 68 px au lieu
+       des 114 demandes, et le sigle sortait a moitie. */
     flex: none;
     width: 54px; height: 100%;
     min-height: 0;
@@ -825,32 +840,51 @@
     border-radius: 24px;
     padding: 8px 0 10px;
     gap: 0;
-    /* ⚠️ Le contour arrondi tient par cet `overflow` ; la colonne s'elargit
-       elle-meme, donc rien n'a besoin d'en sortir. */
+
+    /* ⚠️⚠️ Le fond devient SOMBRE et presque opaque. Le verre d'origine
+       (`rgba(101,101,101,.55)`) est fait pour une barre posee en haut d'un
+       contenu ; dresse en colonne sur le fond clair de cette page il compose
+       un gris pale a ~rgb(169,169,169), sur lequel des noms colores eclaircis
+       ne portent plus — mesure, contraste 1,2.
+       ⚠️ Et le controle qui disait le contraire composait le verre sur du
+       NOIR : `getComputedStyle(body).backgroundColor` rend `rgba(0,0,0,0)`
+       quand le fond est un degrade. Un contraste calcule sur un fond devine
+       est faux de facon credible. */
+    background: rgba(9, 24, 17, 0.94);
+    backdrop-filter: blur(18px) saturate(1.4);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+
+    /* ⚠️ Le contour reste celui de l'app — menthe, arete haute rose : c'est
+       son identite, et elle ne change pas parce que la barre se dresse. */
+    box-shadow:
+      0 0 0 1px rgba(0,0,0,0.3),
+      10px 10px 28px rgba(0,0,0,0.22),
+      inset 0 1px 0 rgba(74,222,128,0.07);
+
     overflow: hidden;
     transition: width .22s cubic-bezier(.22,1,.36,1),
                 box-shadow .25s ease, border-color .25s ease;
   }
   /* ⚠️ Elle s'elargit PAR-DESSUS la page : le corps garde sa reserve de
      82 px, donc rien ne bouge sous elle au survol. */
-  .card-nav:hover,
-  .card-nav:focus-within { width: var(--nav-col-ouverte); }
+  body.a-carto-scene .card-nav:hover,
+  body.a-carto-scene .card-nav:focus-within { width: var(--nav-col-ouverte); }
 
   /* ── Le logo, en tete ─────────────────────────────────────────── */
-  .logo-container {
+  body.a-carto-scene .logo-container {
     flex: none;
     height: 40px; padding: 0;
     justify-content: center;
     border-right: 0;
-    border-bottom: 1px solid rgba(6,78,47,0.6);
+    border-bottom: 1px solid rgba(73,232,164,0.28);
     margin: 0 8px 8px;
   }
-  .logo-circle { margin: 0; }
+  body.a-carto-scene .logo-circle { margin: 0; }
 
   /* ── Les neuf pages ───────────────────────────────────────────── */
-  .card-nav-content { flex: 1 1 auto; min-height: 0; height: auto;
-                      flex-direction: column; }
-  .card-scroll {
+  body.a-carto-scene .card-nav-content { flex: 1 1 auto; min-height: 0;
+                                         height: auto; flex-direction: column; }
+  body.a-carto-scene .card-scroll {
     flex-direction: column; align-items: stretch;
     gap: 2px; height: auto; flex: 1 1 auto; min-height: 0;
     overflow-x: hidden; overflow-y: auto;
@@ -858,7 +892,7 @@
     padding: 1px 6px;
   }
 
-  .nav-card {
+  body.a-carto-scene .nav-card {
     flex-direction: row; align-items: center; justify-content: center;
     gap: 0;
     width: auto; min-width: 0;
@@ -869,9 +903,11 @@
   }
   /* ⚠️ L'icone s'en va : c'est elle qu'on remplace. Le nom DEBOUT la dit
      mieux qu'un pictogramme, et le sigle prend sa place au survol. */
-  .nav-card-icon { display: none; }
+  body.a-carto-scene .nav-card-icon { display: none; }
 
-  .nav-card-label {
+  /* ⚠️ Les neuf noms tiennent a 2 px pres (mesure 713 pour 711 disponibles a
+     900 px de haut) : la typo ne peut pas monter sans en couper deux. */
+  body.a-carto-scene .nav-card-label {
     display: block;
     writing-mode: vertical-rl; transform: rotate(180deg);
     font-size: 10px; font-weight: 800; letter-spacing: .7px;
@@ -879,79 +915,65 @@
     max-width: none; max-height: none;
     overflow: visible; text-overflow: clip; white-space: nowrap;
     line-height: 1;
+    /* Chaque nom porte la couleur de SA page — elle existe deja sur la tuile
+       (`--ic-c`, posee en ligne). ⚠️ Eclaircie : la couleur pleine ne porte
+       pas sur le fond de nuit. Mesure, pire contraste 7,9 sur les neuf. */
     color: color-mix(in srgb, var(--ic-c, #fff) 42%, #ffffff);
   }
   /* La page ouverte porte deja sa couleur en fond : son nom passe au blanc. */
-  .nav-card.active .nav-card-label { color: #fff; }
+  body.a-carto-scene .nav-card.active .nav-card-label { color: #fff; }
 
   /* Le sigle. ⚠️ Il s'anime entre DEUX largeurs fixes : `width: auto` ne
-     s'anime pas, et le poser en `display: none` le ferait apparaitre d'un
-     coup au lieu de glisser avec la colonne. */
-  .nav-card-sig {
+     s'anime pas, et un `display: none` le ferait paraitre d'un coup au lieu
+     de glisser avec la colonne. */
+  body.a-carto-scene .nav-card-sig {
+    display: block;
     flex: none;
     width: 0; overflow: hidden;
     font: 800 12px/1 "DM Sans", system-ui, sans-serif;
     letter-spacing: .4px;
     text-align: center;
     opacity: 0;
-    color: var(--ic-c, #fff);
+    color: color-mix(in srgb, var(--ic-c, #fff) 42%, #ffffff);
     transition: width .22s cubic-bezier(.22,1,.36,1), opacity .16s ease;
   }
-  .card-nav:hover .nav-card-sig,
-  .card-nav:focus-within .nav-card-sig { width: 30px; opacity: 1; }
-  /* Sur la page ouverte, le fond porte deja la couleur : l'encre passe au
-     blanc, sinon le sigle disparait dedans. */
-  .nav-card.active .nav-card-sig { color: #fff; }
+  body.a-carto-scene .card-nav:hover .nav-card-sig,
+  body.a-carto-scene .card-nav:focus-within .nav-card-sig { width: 30px; opacity: 1; }
+  body.a-carto-scene .nav-card.active .nav-card-sig { color: #fff; }
 
   /* ── Les fleches de defilement ne servent plus ────────────────── */
   /* ⚠️ Elles se masquaient deja seules (`is-usable` suit le debordement
      HORIZONTAL, qui vaut zero en colonne) ; on le dit explicitement pour
      qu'un debordement vertical ne les rallume pas. */
-  .card-arrow { display: none; }
+  body.a-carto-scene .card-arrow { display: none; }
 
   /* ── Le pied : bienvenue et deconnexion ───────────────────────── */
-  .card-nav .nav-bienvenue,
-  .card-nav .logout-btn {
+  body.a-carto-scene .card-nav .nav-bienvenue,
+  body.a-carto-scene .card-nav .logout-btn {
     flex: none;
     width: auto; margin: 4px 8px 0;
     justify-content: center;
     padding: 9px 0;
     border-left: 0;
   }
-  .card-nav .logout-btn span { display: none; }
+  body.a-carto-scene .card-nav .logout-btn span { display: none; }
 
   /* ── La cellule d'identite ────────────────────────────────────── */
   /* Elle vivait dans le coin a GAUCHE de la barre ; ce coin n'existe plus.
-     Elle se pose en haut de la zone de page, a droite de la colonne.
-     ⚠️ En `fixed` : sur la page Carte elle flotte sur le dessin, et les
-     autres pages lui reservent sa hauteur par le `padding-top` ci-dessous —
-     60 px, contre les ~88 que la barre du haut prenait. Elles y gagnent. */
-  .nav-moi-hors {
+     Elle se pose en haut de la zone de page, a droite de la colonne, et
+     flotte sur le dessin — la reserve ci-dessus lui garde sa hauteur. */
+  body.a-carto-scene .nav-moi-hors {
     position: fixed;
     left: calc(var(--nav-col) + 6px); top: 13px;
     width: auto; max-width: min(420px, calc(100vw - var(--nav-col) - 36px));
     z-index: 1001;
   }
-  body { padding-top: 75px; }
-
-  /* La MEME colonne est rendue a deux tailles. ⚠️⚠️ `body.pg` porte
-     `zoom: .8` (ui-theme) : 43 px et des noms a 8 px REELS la-bas, contre
-     54 et 10 sur la page Carte, qui n'est pas zoomee. Deux tailles de nav
-     d'un ecran a l'autre se lisent comme un defaut, donc on ecrit plus
-     GRAND la ou tout est reduit : 12 x .8 = 9,6 px, exactement la taille a
-     laquelle cette barre rend ses libelles depuis toujours.
-     ⚠️ On ne peut pas monter la page Carte a 12 : ses neuf noms y tiennent
-     a 2 px pres (mesure 713 pour 711 disponibles) — la ou les pages zoomees
-     ont 1125 px CSS de haut et de la marge.
-     ⓘ Les deux restent sous le plancher de 11 px reels de l'echelle typo,
-     comme toute cette barre : c'est un chantier a part. */
-  body.pg .nav-card-label { font-size: 12px; letter-spacing: .8px; }
-  body.pg .nav-card-sig   { font-size: 13.5px; }
-  body.pg .nav-card       { padding: 8px 0; }
 }
 
-  @media (min-width: 901px) and (max-width: 1180px) {
+@media (min-width: 901px) and (max-width: 1180px) {
   /* La cellule cede son nom avant la colonne : celle-ci porte la
      navigation, et 54 px ne se negocient pas. */
-  .nav-moi-hors { max-width: calc(100vw - var(--nav-col) - 28px); }
+  body.a-carto-scene .nav-moi-hors {
+    max-width: calc(100vw - var(--nav-col) - 28px);
+  }
 }
