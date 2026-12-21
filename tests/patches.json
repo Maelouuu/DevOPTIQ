@@ -1322,5 +1322,44 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-20T03:36:13"
+  },
+  {
+    "patch_uid": "2026-12-21-rh-matrice-avatar-undefined",
+    "title": "Matrice RH : l'avatar d'une personne sans nom de famille affichait « UNDEFINED »",
+    "node_ids": [
+      "tests/test_214_matrice_competences_rh_executee.py::TestMatriceRHRendu::test_avatar_sans_nom_de_famille",
+      "tests/test_214_matrice_competences_rh_executee.py::TestMatriceRHRendu::test_avatar_sans_aucun_nom"
+    ],
+    "page_slug": "matrice_competences_rh_executee",
+    "failure_reason": "L'avatar d'une personne sans nom de famille rendait « AUNDEFINED » (et « ?UNDEFINED » sans prénom ni nom) au lieu de « A » / « ? ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "rh_competences.js calculait les initiales par (p.prenom || '?')[0] + (p.nom || '')[0] : l'index [0] d'une chaîne vide vaut undefined, que la concaténation écrit en toutes lettres.",
+    "fix_description": "Nouvelle fonction initiales(p) qui utilise charAt(0) (chaîne vide au lieu d'undefined) ; le rendu de la ligne l'appelle.",
+    "files_changed": [
+      "static/js/rh_competences.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-21T03:18:49"
+  },
+  {
+    "patch_uid": "2026-12-21-rh-matrice-bulle-clavier-defilement",
+    "title": "Matrice RH : au clavier, la bulle d'une case hors écran se fermait aussitôt ouverte",
+    "node_ids": [
+      "tests/test_214_matrice_competences_rh_executee.py::TestMatriceRHBulle::test_au_clavier_une_case_hors_ecran_garde_sa_bulle",
+      "tests/test_214_matrice_competences_rh_executee.py::TestMatriceRHBulle::test_au_clavier_la_bulle_suit_sa_case_au_defilement",
+      "tests/test_214_matrice_competences_rh_executee.py::TestMatriceRHBulle::test_au_clavier_la_bulle_reste_au_redimensionnement"
+    ],
+    "page_slug": "matrice_competences_rh_executee",
+    "failure_reason": "En donnant le focus à une case située sous le bord de l'écran, aucune bulle n'apparaissait : #rhc-bulle était créée puis supprimée dans la foulée.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le navigateur fait défiler jusqu'à l'élément qui prend le focus, et cet événement scroll arrive APRÈS focusin. Or tout scroll/resize appelait fermerBulle : la bulle ouverte au clavier était fermée par le défilement que son propre focus provoquait. En tabulant dans la grille, on ne voyait donc aucun détail.",
+    "fix_description": "La bulle ouverte au clavier retient sa case (ancreFocus). Au scroll/resize, si cette case a toujours le focus, la bulle est repositionnée (placerBulle, extrait d'ouvrirBulle) au lieu d'être fermée ; une bulle ouverte au survol se ferme toujours.",
+    "files_changed": [
+      "static/js/rh_competences.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-21T03:18:49"
   }
 ]

@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "19/12/2026",
+    "updated_at": "21/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte au 19/12 : 7301 réussis, 1 sauté, 0 échec (dont 68 nouveaux test_212). playwright 1.63.0 requis dans .venv."
+        "note": "Suite complète verte au 21/12 : 7426 réussis, 1 sauté, 0 échec (dont 85 nouveaux test_214). playwright 1.63.0 requis dans .venv."
       },
       {
         "id": "isolation",
@@ -49,6 +49,24 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-21T03:40:28",
+      "date": "21/12/2026 · 03:40",
+      "author": "routine",
+      "title": "Matrice des compétences RH exécutée + 2 correctifs",
+      "summary": "La matrice ③ de la page RH (rh_competences.js) tourne désormais dans le navigateur : lignes et colonnes, en-têtes par carto, puces de filtre, recherche, tuile « En écart », rechargement discret, erreurs, bulle de détail (clavier et survol), note « ce que la matrice tait », pluriels FR/EN. Deux défauts corrigés : l avatar « AUNDEFINED » d une personne sans nom de famille, et la bulle qui se fermait aussitôt ouverte au clavier sur une case hors écran.",
+      "new_tests": 85,
+      "tests_fixed": 5,
+      "patches": 2,
+      "page": "matrice_competences_rh_executee",
+      "highlights": [
+        "85 nouveaux tests : tableau forgé pour chaque branche du rendu + vraie route de bout en bout (carto T214)",
+        "Avatar sans nom de famille : « A » au lieu de « AUNDEFINED » (charAt au lieu de [0])",
+        "Au clavier, la bulle suit sa case au défilement au lieu d être fermée par le défilement que provoque le focus",
+        "Suite complète verte : 7426 réussis, 1 sauté, 0 échec"
+      ],
+      "next": "Exécuter rh_charge.js (page RH, bloc ④ charge de travail) dans le navigateur."
+    },
     {
       "at": "2026-12-20T03:51:23",
       "date": "20/12/2026 · 03:51",

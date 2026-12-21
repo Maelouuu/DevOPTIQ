@@ -67,6 +67,7 @@ PAGE_LABELS = {
     "test_211_taches_de_la_fiche_executees": "Fiche activité — Tâches, outils et rôles de tâche (exécutés)",
     "test_212_comptes_page_executee": "Comptes — Liste, fiche, rôles et matrice des droits (exécutés)",
     "test_213_analyse_inclusion_executee": "Fiche activité — Analyse inclusion et faisabilité (exécutées)",
+    "test_214_matrice_competences_rh_executee": "Gestion RH — Matrice des compétences et bulle de détail (exécutées)",
     "test_172_charge_travail_residuel": "Charge de travail — Branches résiduelles (analyses atypiques, verdict sans objet, gardes RH, lignes sans activité, replis du plan de formation)",
     "test_91_noms_uniques_et_historique": "Cartographie — Noms uniques et historique",
     "test_94_page_carte_scene": "Page Carte — Tuiles, dessin et liste",

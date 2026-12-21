@@ -170,9 +170,11 @@
 
   const DETAIL = new Map();
   let minuterieBulle = null;
+  let ancreFocus = null;
 
   function fermerBulle() {
     clearTimeout(minuterieBulle);
+    ancreFocus = null;
     const b = document.getElementById('rhc-bulle');
     if (b) b.remove();
   }
@@ -200,7 +202,7 @@
 
   // ⚠️ Posée sur le BODY en `position: fixed` : le tableau a son propre
   // défilement, une bulle posée dedans serait tronquée par ses bords.
-  function ouvrirBulle(lien) {
+  function ouvrirBulle(lien, parFocus) {
     const d = DETAIL.get(lien.dataset.b);
     if (!d) return;
     fermerBulle();
@@ -210,7 +212,12 @@
     b.setAttribute('role', 'tooltip');
     b.innerHTML = contenuBulle(d);
     document.body.appendChild(b);
+    ancreFocus = parFocus ? lien : null;
+    placerBulle(b, lien);
+    requestAnimationFrame(() => b.classList.add('on'));
+  }
 
+  function placerBulle(b, lien) {
     /* ⚠️ `body.pg` porte `zoom: .8` (ui-theme). Un enfant du body posé en
        `position: fixed` voit ses coordonnées MULTIPLIÉES par ce zoom, alors
        que `getBoundingClientRect()` les rend déjà en pixels d'écran : la bulle
@@ -231,7 +238,21 @@
     if (y < marge) y = r.bottom + 8;
     b.style.left = (x / z) + 'px';
     b.style.top = (y / z) + 'px';
-    requestAnimationFrame(() => b.classList.add('on'));
+  }
+
+  // ⚠️ Au clavier, le navigateur FAIT DÉFILER jusqu'à la case qui prend le
+  // focus — et ce défilement arrive APRÈS `focusin`. Fermer sur tout
+  // défilement effaçait donc aussitôt la bulle qu'on venait d'ouvrir pour
+  // une case hors de l'écran : en tabulant dans la grille, rien ne
+  // s'affichait. Une bulle ouverte au clavier SUIT sa case ; seule celle du
+  // survol se ferme (la souris, elle, n'est plus dessus).
+  function auDefilement() {
+    const b = document.getElementById('rhc-bulle');
+    if (b && ancreFocus && document.activeElement === ancreFocus) {
+      placerBulle(b, ancreFocus);
+      return;
+    }
+    fermerBulle();
   }
 
   function brancherBulle() {
@@ -251,12 +272,12 @@
     // Au clavier, sans attendre : le survol n'existe pas.
     zone.addEventListener('focusin', (e) => {
       const lien = e.target.closest('.rhc-cel');
-      if (lien) ouvrirBulle(lien);
+      if (lien) ouvrirBulle(lien, true);
     });
     zone.addEventListener('focusout', fermerBulle);
     // Tout ce qui déplace ce qu'il y a dessous laisserait la bulle en l'air.
-    window.addEventListener('scroll', fermerBulle, true);
-    window.addEventListener('resize', fermerBulle);
+    window.addEventListener('scroll', auDefilement, true);
+    window.addEventListener('resize', auDefilement);
     document.addEventListener('click', fermerBulle);
   }
 
@@ -267,6 +288,12 @@
       <span class="rhc-cov-barre"><i style="width:${cov === null ? 0 : Math.min(100, cov)}%"></i></span>
       <span class="rhc-cov-sur">${esc(P('evaluated', p.n_evaluated, { m: p.n_activities }))}</span>
     </td>`;
+  }
+
+  // ⚠️ `('')[0]` vaut `undefined`, que la concaténation écrit EN TOUTES
+  // LETTRES : sans nom de famille, l'avatar affichait « AUNDEFINED ».
+  function initiales(p) {
+    return ((p.prenom || '?').charAt(0) + (p.nom || '').charAt(0)).toUpperCase();
   }
 
   function teinte(p) {
@@ -323,7 +350,7 @@
     const corps = gens.map((p) => `
       <tr>
         <th class="rhc-pers" scope="row"><span class="rhc-pers-in">
-          <span class="rhc-av" style="--h:${teinte(p)}">${esc(((p.prenom || '?')[0] + (p.nom || '')[0]).toUpperCase())}</span>
+          <span class="rhc-av" style="--h:${teinte(p)}">${esc(initiales(p))}</span>
           <span class="rhc-nom">${esc(`${p.prenom} ${p.nom}`.trim() || p.email)}</span>
         </span></th>
         ${roles.map(({ r, carto }) => cellule(p, r, carto)).join('')}
