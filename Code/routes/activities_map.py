@@ -447,6 +447,13 @@ def activities_map_page():
     # ⚠️ Cette valeur vient d'un fichier Visio et part dans un attribut `style`
     # du gabarit : seul un hexadécimal passe. Jinja protège de la sortie
     # d'attribut, PAS de l'injection d'une propriété CSS (« red;background:… »).
+    # La bande des couleurs de la liste : les BANDES de la carto, dans leur
+    # ordre (haut -> bas). C'est la legende des pastilles numerotees — sans
+    # elle, rien ne dit d'ou vient la couleur d'une activite.
+    # ⚠️ Elle vivait dans la carte d'identite de la barre du haut, et elle est
+    # partie avec elle le 22/12. Sa place est ici : c'est la liste qui porte
+    # les pastilles qu'elle explique.
+    bandes_carto = []
     couleurs_activites = {}
     if active_entity and getattr(active_entity, 'optiqcarto_data', None):
         try:
@@ -454,6 +461,17 @@ def activities_map_page():
             import re as _re
             _hex = _re.compile(r'#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\Z')
             carto = _json.loads(active_entity.optiqcarto_data)
+            for b in (carto.get('bands') or []):
+                if not isinstance(b, dict) or b.get('hidden'):
+                    continue
+                c = (b.get('color') or '').strip()
+                # ⚠️ Meme garde que les pastilles : cette valeur vient d'un
+                # fichier Visio et part dans un attribut `style`. Jinja protege
+                # de la sortie d'attribut, PAS de l'injection d'une propriete
+                # CSS (« red;background:url(…) »).
+                if not _hex.match(c):
+                    continue
+                bandes_carto.append({'nom': (b.get('label') or '').strip(), 'couleur': c})
             par_forme, par_nom = {}, {}
             for sh in carto.get('shapes', []):
                 c = (sh.get('color') or '').strip()
@@ -489,6 +507,7 @@ def activities_map_page():
         has_optiqcarto=has_optiqcarto,
         extco_activity_ids=extco_activity_ids,
         couleurs_activites=couleurs_activites,
+        bandes_carto=bandes_carto,
         active_calque_id=active_calque_id,
         is_admin=_map_is_admin(),
         # Qui ouvre quelles cartos : le bouton n'apparaît que pour qui règle

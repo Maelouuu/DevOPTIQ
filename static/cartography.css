@@ -6738,8 +6738,13 @@ body.a-carto-scene {
    de l'ouvrir et de le fermer au survol sans que la carto bouge a chaque
    passage de souris. Son recadrage disparait avec — il n'y a plus rien a
    recadrer. */
+/* ⚠️⚠️ Le haut du tiroir est MESURE : il se pose sur toute la hauteur du
+   conteneur, bandeau de gouvernance compris, et ses deux premieres lignes
+   passaient dessous (mesure : la ligne 01 a 142 px, le bandeau finissant a
+   211). Le bandeau n'a pas de hauteur fixe — c'est carto_scene.js qui pose
+   `--cs-haut`, comme il pose deja la hauteur de la scene. */
 .carto-scene .carto-right {
-  position: absolute; right: 0; top: 0; bottom: 0;
+  position: absolute; right: 0; top: var(--cs-haut, 0px); bottom: 0;
   width: var(--cs-tiroir-w);
   z-index: 16;
   transform: none;
@@ -6810,4 +6815,168 @@ body.a-carto-scene {
   .carto-scene .cs-actions .cs-pliable-in { flex-direction: row; flex-wrap: wrap; }
   .carto-scene .cs-actions .cs-tw,
   .carto-scene .cs-actions .cs-tw--prim { transform: none; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   LE STYLE DU PROTOTYPE : le dock, l'en-tete de la liste, la languette
+   ════════════════════════════════════════════════════════════════════════
+   « La section deroulante elle est bonne », mais le BOUTON gardait l'ancien
+   visuel ; et tout ce qui vient avant la liste (titre, sous-titre) etait
+   « definitivement trop discret ». (22/12)
+   ⚠️ Les LIGNES de la liste ne bougent pas : « autant pour la liste
+   intrinseque cela ne me derange pas de ne pas avoir des couleurs flashy et
+   le nom de chaque activite ecrit en enorme ».
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1 · LE DOCK revient au coin BAS-GAUCHE ───────────────────────────
+   ⚠️⚠️ La mini map lui rend la place : elle est passee en haut a droite le
+   22/12, justement pour degager ce coin. Le decalage de 238 px qui
+   l'evitait n'a plus d'objet. */
+.carto-scene .cs-actions {
+  left: 22px;
+}
+
+/* Le bouton : le vocabulaire POP du reste de la page — contour d'encre et
+   ombre dure — et non plus le verre liquide vert de l'ancienne barre.
+   ⚠️ CYAN : c'est la couleur de l'action dans cette page, celle des pilules
+   qu'il deplie. Le vert y dit l'etat actif (le mode Connexions), et ce
+   bouton n'en porte aucun. */
+/* ⚠️⚠️ Le selecteur porte .is-plie : la regle d'origine du bouton replie
+   est `.cs-actions.is-plie .cs-plier` — TROIS classes, (0,3,0) — et elle
+   battait `.carto-scene .cs-plier` (0,2,0) quelle que soit sa place dans le
+   fichier. Mesure : le bouton restait vert (son verre liquide d'origine). */
+.carto-scene .cs-actions .cs-plier,
+.carto-scene .cs-actions.is-plie .cs-plier {
+  width: 54px; height: 54px;
+  background: linear-gradient(135deg, #22d3ee, #0891b2);
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2.5px var(--fo-encre, #0f2a1d),
+              4px 4px 0 0 var(--fo-encre, #0f2a1d);
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.carto-scene .cs-actions .cs-plier::before,
+.carto-scene .cs-actions .cs-plier::after { display: none; }
+.carto-scene .cs-actions .cs-plier > i {
+  font-size: 22px;
+  /* ⚠️ Le PLUS tourne en CROIX quand les pilules sont sorties : le meme
+     signe dit « il y a plus » et « rangez-les ». */
+  transform: rotate(45deg);
+  transition: transform .25s cubic-bezier(.3, 1.3, .5, 1);
+}
+.carto-scene .cs-actions.is-plie .cs-plier > i { transform: none; }
+.carto-scene .cs-actions .cs-plier:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 0 0 0 2.5px var(--fo-encre, #0f2a1d),
+              6px 6px 0 0 var(--fo-encre, #0f2a1d);
+}
+.carto-scene .cs-actions .cs-plier:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 2.5px var(--fo-encre, #0f2a1d),
+              1px 1px 0 0 var(--fo-encre, #0f2a1d);
+}
+/* ⚠️ Deplie, il passe a l'ENCRE : il ferme, il n'ouvre plus. Pose APRES la
+   regle de base, donc il gagne a specificite egale. */
+.carto-scene .cs-actions:not(.is-plie) .cs-plier {
+  background: var(--fo-encre, #0f2a1d);
+}
+
+/* ── 2 · L'EN-TETE DE LA LISTE : le chiffre porte la carte ────────────
+   Il etait en Fraunces noir sous un « ACTIVITES » de 10 px : le prototype
+   le pose en CYAN, en grand, avec son mot a cote. */
+.carto-scene .activities-panel-header {
+  align-items: flex-start;
+}
+.carto-scene .cs-tiroir-tete {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.carto-scene .cs-tiroir-n {
+  font: 800 40px/1 "Fraunces", Georgia, serif;
+  color: #0891b2;
+  letter-spacing: -1px;
+}
+.carto-scene .cs-tiroir-mots {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.carto-scene .activities-panel-title {
+  font: 800 12.5px/1.1 "DM Sans", system-ui, sans-serif;
+  letter-spacing: 1.3px;
+  text-transform: uppercase;
+  color: var(--fo-encre, #0f2a1d);
+  margin: 0;
+}
+.carto-scene .activities-panel-count {
+  font: 600 12px/1.1 "DM Sans", system-ui, sans-serif;
+  color: #5b7566;
+}
+
+/* L'epingle : un bouton CARRE a contour d'encre, pas un chevron efface. */
+.carto-scene .cs-tiroir-x {
+  flex: none;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  border: 0;
+  border-radius: 11px;
+  background: #fff;
+  color: var(--fo-encre, #0f2a1d);
+  box-shadow: 0 0 0 2px var(--fo-encre, #0f2a1d),
+              2px 2px 0 0 var(--fo-encre, #0f2a1d);
+  cursor: pointer;
+  transition: transform .14s ease, background .14s ease, box-shadow .14s ease;
+}
+.carto-scene .cs-tiroir-x > i { font-size: 14px; transition: transform .2s ease; }
+.carto-scene .cs-tiroir-x:hover { transform: translate(-1px, -1px); }
+/* ⚠️ Epinglee, elle est PLEINE et son clou se redresse : l'etat se lit sans
+   survoler le bouton pour en lire l'info-bulle. */
+.carto-scene.est-epinglee .cs-tiroir-x {
+  background: #22d3ee;
+  color: var(--fo-encre, #0f2a1d);
+}
+.carto-scene.est-epinglee .cs-tiroir-x > i { transform: rotate(-35deg); }
+
+/* ── 3 · LA BANDE DES COULEURS ────────────────────────────────────────
+   La legende des pastilles numerotees : les bandes de la carto, dans leur
+   ordre. ⚠️ Les noms sont au SURVOL — dix-huit libelles ne tiendraient dans
+   aucune largeur. */
+.carto-scene .cs-bd {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0 2px;
+  flex-wrap: wrap;
+}
+.carto-scene .cs-bd-p {
+  flex: 1 1 14px;
+  min-width: 14px;
+  max-width: 34px;
+  height: 11px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1.5px var(--fo-encre, #0f2a1d);
+}
+
+/* ── 4 · LA LANGUETTE : le CHIFFRE d'abord ────────────────────────────
+   Elle portait un pictogramme de liste au-dessus de son mot ; le prototype
+   met le NOMBRE en grand — c'est lui qu'on vient lire de loin.
+   ⚠️ En CYAN, le meme que le chiffre de l'en-tete : on reconnait la liste
+   ouverte dans la languette fermee. */
+.carto-scene .cs-languette-n {
+  font: 800 26px/1 "Fraunces", Georgia, serif;
+  color: #67e8f9;
+  letter-spacing: -.5px;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  min-width: 0;
+}
+.carto-scene .cs-languette-t {
+  font: 800 10.5px/1 "DM Sans", system-ui, sans-serif;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, .82);
 }

@@ -174,11 +174,14 @@ class TestLaCartoPrendToutePlace:
         assert 'class="cs-flottants"' not in html
         assert 'carto-no-carto-card' in html
 
-    def test_une_seule_porte_pour_ouvrir_la_liste_et_une_pour_la_fermer(self, app, client, scene):
+    def test_une_seule_porte_pour_ouvrir_la_liste(self, app, client, scene):
         """Il y en avait TROIS : la languette, le chevron du tiroir, et un
-        bouton « afficher la liste » au coin du dessin. Le troisième ne
-        servait à rien — on l'a retiré, et le coin du dessin ne porte plus
-        que l'aide et le recadrage."""
+        bouton « afficher la liste » au coin du dessin. Le troisieme ne
+        servait a rien, et le chevron non plus depuis le 22/12 — la liste se
+        referme SEULE des qu'on s'en va. Il ne reste que la languette, et le
+        bouton du tiroir est devenu une EPINGLE, qui fait autre chose.
+
+        ⚠️ Le coin du dessin ne porte que l'aide et le recadrage."""
         html = _page(client, app, scene["u"], scene["avec"])
         assert 'id="cs-panneau"' not in html
         d = html.index('class="cs-flottants"')
@@ -186,8 +189,8 @@ class TestLaCartoPrendToutePlace:
         assert bloc.count("<button") == 2, bloc.count("<button")
         assert 'data-cs="fit"' in bloc
         assert 'data-cs="panneau"' not in bloc
-        # Les deux vraies portes, elles, sont toujours là.
-        assert 'class="cs-tiroir-x" data-cs="panneau"' in html
+        # La seule porte qui OUVRE, et elle est unique.
+        assert html.count('data-cs="panneau"') == 1, html.count('data-cs="panneau"')
         assert 'class="cs-languette" data-cs="panneau"' in html
 
     def test_le_repli_se_joue_en_OPACITE(self, app, client, scene):
@@ -649,6 +652,117 @@ class TestLaListeSOuvreAuSURVOL:
         zt = re.search(r"z-index:\s*(\d+)", tiroir)
         assert zc and zt, (cva, tiroir)
         assert int(zc.group(1)) > int(zt.group(1)), (zc.group(1), zt.group(1))
+
+
+class TestLeStyleDuPrototype:
+    """« Le bouton a encore le visuel de l'ancien […] il faut lui donner le
+    nouveau style et remplacer par un + », « il manque la ligne de bande de
+    couleur », « tout ce qui vient avant la liste c'est definitivement trop
+    discret ». (22/12)"""
+
+    def test_la_mini_map_passe_en_HAUT_A_DROITE(self):
+        """⚠️ Elle occupait le coin bas-gauche depuis le 11/12 — et c'est la
+        que le prototype pose le bouton des actions, qui la recouvrait de
+        159 px. Les quatre coins se repartissent."""
+        v = _lire("Code/routes/templates/cartography_viewer.html")
+        i = v.index("#carto-minimap {")
+        bloc = v[i:v.index("}", i)]
+        assert "right: var(--corner-gap)" in bloc, bloc
+        assert "top: var(--corner-gap)" in bloc, bloc
+        assert "bottom: auto" in bloc, bloc
+
+    def test_le_dock_revient_au_coin_BAS_GAUCHE(self):
+        """Le decalage de 238 px qui evitait la mini map n'a plus d'objet."""
+        corps = _corps(_css_nu(), ".carto-scene .cs-actions")
+        assert "left: 22px" in corps, corps
+
+    def test_le_bouton_prend_le_vocabulaire_POP(self):
+        """⚠️⚠️ Le selecteur DOIT porter `.is-plie` : la regle d'origine du
+        bouton replie est `.cs-actions.is-plie .cs-plier` — TROIS classes,
+        (0,3,0) — et elle bat `.carto-scene .cs-plier` (0,2,0) quelle que
+        soit sa place dans le fichier. Mesure : le bouton restait vert."""
+        css = _css_nu()
+        corps = _corps(css, ".carto-scene .cs-actions.is-plie .cs-plier")
+        assert corps, "le selecteur ne porte pas .is-plie : la regle d'origine gagne"
+        assert "box-shadow" in corps and "22d3ee" in corps, corps
+
+    def test_l_icone_du_bouton_est_un_PLUS(self):
+        """Un chevron demandait de deviner quelle direction il montrait."""
+        h = _lire("Code/routes/templates/activities_map.html")
+        i = h.index('id="cs-plier"')
+        j = h.index("</button>", i)
+        assert "fa-plus" in h[i:j], h[i:j]
+        assert "fa-chevron" not in h[i:j], h[i:j]
+
+    def test_l_en_tete_de_la_liste_porte_le_CHIFFRE(self):
+        """Il etait en Fraunces noir sous un « ACTIVITES » de 10 px."""
+        corps = _corps(_css_nu(), ".carto-scene .cs-tiroir-n")
+        assert "Fraunces" in corps, corps
+        assert "0891b2" in corps, corps      # le cyan du prototype
+        import re
+        t = re.search(r"font:[^;]*?(\d+)px", corps)
+        assert t and int(t.group(1)) >= 32, corps
+
+    def test_la_BANDE_des_couleurs_est_servie(self, app, client, scene):
+        """La legende des pastilles numerotees : les bandes de la carto, dans
+        leur ordre. Elle vivait dans la barre du haut et est partie avec elle
+        — sa place est ici, avec les pastilles qu'elle explique."""
+        src = _lire("Code/routes/activities_map.py")
+        assert "bandes_carto" in src
+        i = src.index("bandes_carto = []")
+        j = src.index("par_forme, par_nom", i)
+        bloc = src[i:j]
+        # ⚠️ Meme garde que les pastilles : la couleur vient d'un fichier
+        # Visio et part dans un attribut `style`. Jinja protege de la sortie
+        # d'attribut, PAS de l'injection d'une propriete CSS.
+        assert "_hex.match(c)" in bloc, bloc
+
+    def test_l_epingle_remplace_la_croix(self, app, client, scene):
+        """⚠️ Fermer la liste ne sert a rien : elle se referme seule des
+        qu'on s'en va. Ce qui manquait, c'est de la GARDER ouverte."""
+        html = _page(client, app, scene["u"], scene["avec"])
+        i = html.index('class="cs-tiroir-x"')
+        j = html.index("</button>", i)
+        assert "fa-thumbtack" in html[i:j], html[i:j]
+        assert 'data-cs="epingle"' in html[i:j], html[i:j]
+        assert 'aria-pressed' in html[i:j], html[i:j]
+
+    def test_l_epingle_GARDE_la_liste_ouverte(self):
+        js = _lire("static/js/carto_scene.js")
+        assert "poserEpingle" in js
+        # ⚠️ Epingler OUVRE : on ne coche pas « garder ouverte » pour
+        # regarder une liste fermee.
+        i = js.index("function poserEpingle")
+        j = js.index("function survolOuvre", i)
+        assert "poserTiroir(false, false)" in js[i:j], js[i:j]
+        # ⚠️ Et le survol ne ferme plus tant qu'elle est epinglee.
+        k = js.index("function survolFerme")
+        assert "if (_epinglee) return;" in js[k:k + 400], js[k:k + 400]
+
+    def test_la_languette_porte_le_CHIFFRE_d_abord(self, app, client, scene):
+        """Elle portait un pictogramme de liste : le prototype met le NOMBRE
+        en grand — c'est lui qu'on vient lire de loin."""
+        html = _page(client, app, scene["u"], scene["avec"])
+        i = html.index('class="cs-languette"')
+        j = html.index("</button>", i)
+        bloc = html[i:j]
+        assert "fa-list-check" not in bloc, bloc
+        assert bloc.index("cs-languette-n") < bloc.index("cs-languette-t"), bloc
+        corps = _corps(_css_nu(), ".carto-scene .cs-languette-n")
+        assert "Fraunces" in corps and "67e8f9" in corps, corps
+
+    def test_le_haut_du_tiroir_est_MESURE(self):
+        """⚠️ Il se pose sur toute la hauteur du conteneur, bandeau de
+        gouvernance compris, et ses deux premieres lignes passaient dessous.
+        Le bandeau n'a pas de hauteur fixe : une constante devinee la
+        raterait des que son texte passe sur deux lignes."""
+        corps = _corps(_css_nu(), ".carto-scene .carto-right")
+        assert "var(--cs-haut" in corps, corps
+        js = _lire("static/js/carto_scene.js")
+        i = js.index("function ajusterHauteur")
+        j = js.index("\n  }", i)
+        assert "--cs-haut" in js[i:j], js[i:j]
+        assert "carto-viewer-card" in js[i:j], js[i:j]
 
 
 class TestLaCelluleFLOTTE:

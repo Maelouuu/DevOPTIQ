@@ -349,18 +349,24 @@ class TestLaPageDitSiElleVeutUnPlan:
 
 
 class TestOuElleSePose:
-    def test_le_viewer_la_pose_au_coin_bas_GAUCHE(self):
-        """⚠️ La page Carte pose SES deux boutons (aide, recadrer) au coin
-        bas-droit, HORS de l'iframe : une iframe ne s'empile pas au-dessus de ce
-        que sa page parente lui pose dessus, donc la mini map y serait
-        recouverte."""
+    def test_le_viewer_la_pose_au_coin_haut_DROIT(self):
+        """⚠️⚠️ RENVERSEMENT du 11/12, et il est demande. Elle etait au coin
+        bas-GAUCHE parce que la page Carte pose SES deux boutons (aide,
+        recadrer) au coin bas-droit, HORS de l'iframe — et une iframe ne
+        s'empile pas au-dessus de ce que sa page parente lui pose dessus.
+
+        Mais le prototype pose le bouton des actions au coin BAS-GAUCHE, et
+        il la recouvrait de 159 px (mesure du 22/12). Les quatre coins se
+        repartissent donc : le dock en bas a gauche, les deux gestes en bas
+        a droite, la mini map en haut a droite.
+        ⚠️ Le haut-GAUCHE reste libre : la cellule d'identite y flotte."""
         css = _lire(VIEWER).split("<style>", 1)[1].split("</style>", 1)[0]
         css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
         regle = re.search(r"#carto-minimap\s*\{([^}]*)\}", css)
         assert regle, "le viewer ne repositionne pas la mini map"
         corps = regle.group(1)
-        assert "left:" in corps and "right: auto" in corps, corps
-        assert "bottom:" in corps, corps
+        assert "right:" in corps and "left: auto" in corps, corps
+        assert "top:" in corps and "bottom: auto" in corps, corps
 
     def test_la_regle_PARTAGEE_n_est_pas_touchee(self):
         """Elle sert l'éditeur, où la pastille de zoom occupe ce coin — et elle

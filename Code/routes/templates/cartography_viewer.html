@@ -75,10 +75,18 @@
        en-tête.
        ⚠️ Pas de !important : cette feuille est lue APRÈS style.css, donc à
        spécificité égale c'est elle qui gagne. */
+    /* ⚠️⚠️ EN HAUT A DROITE. Elle occupait le coin bas-gauche depuis le
+       11/12 — et c'est la que le prototype pose le bouton des actions, qui
+       la recouvrait de 159 px. Les quatre coins du plan se repartissent
+       donc : le dock en bas a gauche, les deux gestes de l'ecran en bas a
+       droite, la mini map en haut a droite.
+       ⚠️ Le coin haut-GAUCHE reste libre, et c'est voulu : la cellule
+       d'identite y flotte juste au-dessus. */
     #carto-minimap {
-      left: var(--corner-gap);
-      right: auto;
-      bottom: var(--corner-gap);
+      left: auto;
+      right: var(--corner-gap);
+      top: var(--corner-gap);
+      bottom: auto;
     }
     /* L'en-tête de la mini map est le chrome de l'ÉDITEUR : sombre, encre
        rose. Posé tel quel sur la feuille presque blanche de la page Carte,

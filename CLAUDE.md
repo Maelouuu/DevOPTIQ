@@ -18448,6 +18448,137 @@ souris : le cycle complet du survol, le dock qui se deplie, zero
 chevauchement avec la mini map, zero debordement horizontal, zero erreur
 console.
 
+### LE STYLE DU PROTOTYPE, jusqu'au bout (2026-12-22, seconde passe)
+
+Six points, tous mesures. « Le bouton + marche tres bien mais a encore le
+visuel de l'ancien », « il manque la ligne de bande de couleur », « tout ce
+qui vient avant la liste c'est definitivement trop discret ».
+
+#### ① Les quatre coins du plan se repartissent
+
+La **mini map passe en HAUT A DROITE**. Elle occupait le coin bas-gauche
+depuis le 11/12 — et c'est la que le prototype pose le bouton des actions,
+qui la recouvrait de 159 px. Le dock y revient, le decalage de 238 px qui
+l'evitait n'a plus d'objet.
+
+| coin | ce qui s'y trouve |
+|---|---|
+| haut-gauche | **libre** — la cellule d'identite y flotte juste au-dessus |
+| haut-droite | la mini map |
+| bas-gauche | le dock des actions |
+| bas-droite | l'aide et le recadrage |
+
+⚠️⚠️ C est un RENVERSEMENT du 11/12, ou elle avait ete posee en bas a
+gauche *parce que* la page Carte pose ses deux boutons au coin bas-droit,
+hors de l iframe — et qu une iframe ne s empile pas au-dessus de ce que sa
+page parente lui pose dessus. L argument tient toujours ; c est le coin
+bas-gauche qui a change de locataire.
+
+#### ② ⚠️⚠️ Le bouton restait VERT : (0,3,0) bat (0,2,0)
+
+« Il a encore le visuel de l'ancien (bouton fleche verte). » La regle du
+bouton replie est `.cs-actions.is-plie .cs-plier` — **TROIS classes** — et
+elle battait `.carto-scene .cs-plier` (deux classes) **quelle que soit sa
+place dans le fichier**. Le selecteur porte donc `.is-plie`.
+
+Il prend le vocabulaire POP : cyan plein, contour d'encre, ombre dure.
+⚠️ **CYAN** et non vert : c'est la couleur de l'action dans cette page,
+celle des pilules qu'il deplie — le vert y dit l'etat actif (le mode
+Connexions), et ce bouton n'en porte aucun.
+⚠️ Et un **PLUS** qui tourne en croix, plutot qu'un chevron : le meme signe
+dit « il y a plus » et « rangez-les », sans demander de deviner une
+direction.
+
+#### ③ La nav prend le style du prototype
+
+- la **page ouverte porte une PILULE PLEINE** dans sa couleur, avec son
+  ombre dure. Elle avait un fond gris translucide, qui ne la designait pas.
+  ⚠️ Le voile gris de l'etat actif vient d'un `::before` herite : pose sur
+  la couleur, il la ternit ;
+- le **pied devient RECTANGULAIRE** (13 px de rayon) : les deux boutons
+  prenaient le rayon plein de la barre et se lisaient comme deux galets.
+
+⚠️ **Sans les sigles du prototype** (« Ca », « Ac »…) : « je n'aime pas les
+petites lettres du modele proto ». Ce sont les NOMS qui restent, et le sigle
+n'apparait qu'au survol, comme depuis le 21/12.
+
+#### ④ L'en-tete de la liste, et la BANDE qui revient
+
+Le chiffre etait en Fraunces noir sous un « ACTIVITES » de 10 px : il passe
+en **CYAN, 40 px**, avec son mot a cote.
+
+⚠️ **La bande des couleurs revient — dans la LISTE.** Les bandes de la
+carto, dans leur ordre : c'est la LEGENDE des pastilles numerotees, et sans
+elle rien ne dit d'ou vient la couleur d'une activite. Elle vivait dans la
+carte d'identite de la barre du haut, et elle est **partie avec elle le
+22/12 au matin** ; sa place est ici, avec les pastilles qu'elle explique.
+⚠️ Meme garde que les pastilles : la couleur vient d'un fichier Visio et
+part dans un attribut `style`. Jinja protege de la sortie d'attribut, PAS de
+l'injection d'une propriete CSS.
+⚠️ Les noms sont au SURVOL — dix-huit libelles ne tiendraient dans aucune
+largeur.
+
+ℹ️ **Les LIGNES de la liste ne bougent pas** : « autant pour la liste
+intrinseque cela ne me derange pas de ne pas avoir des couleurs flashy et le
+nom de chaque activite ecrit en enorme ».
+
+#### ⑤ L'EPINGLE remplace la croix
+
+⚠️ Fermer la liste ne servait a rien : elle se referme seule des qu'on s'en
+va. Ce qui manquait, c'est de la **GARDER ouverte** pendant qu'on travaille
+dedans — le survol la reprend des qu'on desepingle.
+
+- ⚠️ **Epingler OUVRE** : on ne coche pas « garder ouverte » pour regarder
+  une liste fermee. **Desepingler ne ferme PAS** — la souris est encore
+  dessus, et c'est elle qui decide desormais.
+- ⚠️ Le clic ne remonte pas au repartiteur : l'epingle vit DANS le tiroir,
+  dont le clic ouvre une activite.
+- Epinglee, elle est **pleine et son clou se redresse** : l'etat se lit sans
+  survoler le bouton pour en lire l'info-bulle.
+- Le choix est memorise : c'est un choix pose a la main.
+
+#### ⑥ La languette porte le CHIFFRE
+
+Elle portait un pictogramme de liste au-dessus de son mot ; le prototype met
+le **NOMBRE en grand** — c'est lui qu'on vient lire de loin. ⚠️ En CYAN, le
+meme que le chiffre de l'en-tete : on reconnait la liste ouverte dans la
+languette fermee.
+
+#### ⚠️⚠️ Le haut du tiroir est MESURE
+
+Il se pose sur toute la hauteur du conteneur, bandeau de gouvernance
+compris, et ses deux premieres lignes passaient dessous — mesure, la ligne
+01 a 142 px quand le bandeau finit a 211. Le bandeau n'a pas de hauteur
+fixe : une constante devinee la raterait des que son texte passe sur deux
+lignes. C'est `carto_scene.js` qui pose `--cs-haut`, a cote de la hauteur de
+la scene qu'il mesure deja.
+
+#### ⚠️ Trois pieges, tous deja ecrits ici
+
+- ⚠️⚠️ **Un script qui touche deux fichiers verifie ses DEUX ancres avant
+  d'ecrire le premier.** Paye deux fois dans la meme passe : la seconde
+  fois, le script est sorti sur une ancre fausse APRES avoir ecrit le
+  premier fichier, et mon filtre de sortie (`grep -E '…passed|failed'`)
+  masquait le message d'erreur parti sur stderr. Les deux cliquets de la nav
+  ont alors paru « verts » — ils ne tournaient pas du tout.
+- ⚠️ **Un cliquet qui verifie un pattern CSS doit lire la regle qui
+  GAGNE** : le selecteur a trois classes de l'etat replie battait le mien,
+  et la mesure disait « vert » quand l'ecran disait « encore ».
+- ⚠️ **Une injection vise un fragment UNIQUE** : `fa-plus` apparait trois
+  fois dans ce gabarit, donc l'injection du cliquet de l'icone frappait la
+  mauvaise.
+
+#### Mesures
+
+`test_94` passe de 42 a **52 cas**, `test_191` de 37 a **39**, plus un cas
+REECRIT (la croix du tiroir, devenue une epingle, n'est plus une « porte »).
+**12 defauts remis un par un, 12 cliquets tombes** — dont trois qui ne
+gardaient rien au premier essai. Eprouve au banc
+(`tools/devrun_import.py`) a 1440 et 1000 px, **sur capture** : les 18
+pastilles de la bande, l'epingle qui garde la liste ouverte puis la rend au
+survol, la nav en pilule teal, la languette a 42 en cyan — zero
+debordement, zero erreur console.
+
 ---
 
 ## Notes importantes (suite)

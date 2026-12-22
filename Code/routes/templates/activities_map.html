@@ -82,6 +82,8 @@
     sc_actions_plier:   {{ t('map.sc_actions_plier')|tojson }},
     sc_actions_deplier: {{ t('map.sc_actions_deplier')|tojson }},
     sc_panneau_fermer: {{ t('map.sc_panneau_fermer')|tojson }},
+    epingler: {{ t('map.epingler')|tojson }},
+    desepingler: {{ t('map.desepingler')|tojson }},
     sc_panneau_ouvrir: {{ t('map.sc_panneau_ouvrir')|tojson }},
     et_confier:      {{ t('map.et_confier')|tojson }},
     et_cours:        {{ t('map.et_cours')|tojson }},
@@ -776,7 +778,10 @@
         <button type="button" class="cs-plier" id="cs-plier" data-cs="actions"
                 title="{{ t('map.sc_actions_plier') }}" aria-label="{{ t('map.sc_actions_plier') }}"
                 aria-expanded="true" aria-controls="cs-pliable">
-          <i class="fa-solid fa-chevron-right"></i>
+          {# ⚠️ Un PLUS, et non un chevron : c est le signe de « il y a plus », et
+             il pivote en croix quand les pilules sont sorties. Un chevron
+             demandait de deviner quelle direction il montrait. #}
+          <i class="fa-solid fa-plus"></i>
         </button>
 
         <span class="cs-tw cs-tw--prim">
@@ -793,18 +798,40 @@
     <aside class="carto-right cs-tiroir" id="carto-right">
       <div class="activities-panel-header">
         <div class="cs-tiroir-tete">
-          <h3 class="activities-panel-title">{{ t('map.panel_title') }}</h3>
           <!-- ⚠️ Le nombre et son mot sont DEUX éléments : activities_map.js
                écrit dans `.activities-panel-count` par `textContent`, ce qui
                effacerait un `<strong>` niché dedans. -->
           <span class="cs-tiroir-n" id="cs-tiroir-n">{{ activities|length }}</span>
-          <span class="activities-panel-count">{{ t('map.count_activities') if activities|length != 1 else t('map.count_activity') }}</span>
+          <span class="cs-tiroir-mots">
+            <h3 class="activities-panel-title">{{ t('map.panel_title') }}</h3>
+            <span class="activities-panel-count">{{ t('map.count_activities') if activities|length != 1 else t('map.count_activity') }}</span>
+          </span>
         </div>
-        <button type="button" class="cs-tiroir-x" data-cs="panneau"
-                title="{{ t('map.sc_panneau_fermer') }}" aria-label="{{ t('map.sc_panneau_fermer') }}">
-          <i class="fa-solid fa-chevron-right"></i>
+        {# ⚠️⚠️ UNE EPINGLE, et non une croix. Fermer la liste ne sert a rien :
+           elle se referme seule des qu'on s'en va. Ce qu'il manquait, c'est
+           de la GARDER ouverte pendant qu'on travaille dedans — le survol la
+           reprend des qu'on la deepingle. #}
+        <button type="button" class="cs-tiroir-x" id="cs-epingle" data-cs="epingle"
+                aria-pressed="false"
+                title="{{ t('map.epingler') }}" aria-label="{{ t('map.epingler') }}">
+          <i class="fa-solid fa-thumbtack"></i>
         </button>
       </div>
+      {% if bandes_carto %}
+      {# ⚠️ LA BANDE DES COULEURS : les bandes de la carto, dans leur ordre.
+         C'est la LEGENDE des pastilles numerotees — sans elle, rien ne dit
+         d'ou vient la couleur d'une activite. Elle vivait dans la carte
+         d'identite de la barre du haut, et elle est partie avec elle le
+         22/12 ; sa place est ici, avec les pastilles qu'elle explique.
+         ⚠️ Les noms sont au SURVOL : dix-huit libelles ne tiendraient dans
+         aucune largeur. #}
+      <div class="cs-bd" aria-hidden="true">
+        {% for b in bandes_carto %}
+        <span class="cs-bd-p" style="background: {{ b.couleur }}"
+              {%- if b.nom %} title="{{ b.nom }}"{% endif %}></span>
+        {% endfor %}
+      </div>
+      {% endif %}
       {% if activities %}
         <div class="carto-activity-search">
           <i class="fa-solid fa-magnifying-glass"></i>
@@ -836,9 +863,11 @@
 
     <button type="button" class="cs-languette" data-cs="panneau" id="cs-languette"
             title="{{ t('map.sc_panneau_ouvrir') }}" aria-label="{{ t('map.sc_panneau_ouvrir') }}">
-      <span class="cs-languette-ic"><i class="fa-solid fa-list-check"></i></span>
-      <span class="cs-languette-t">{{ t('map.panel_title') }}</span>
+      {# ⚠️ Le CHIFFRE d'abord et en gros, le mot dessous : c'est le nombre
+         d'activites qu'on vient lire, pas un pictogramme de liste. Le logo
+         qui l'ouvrait ne disait rien que le mot ne dise mieux. #}
       <span class="cs-languette-n">{{ activities|length }}</span>
+      <span class="cs-languette-t">{{ t('map.panel_title') }}</span>
     </button>
   </div>
 

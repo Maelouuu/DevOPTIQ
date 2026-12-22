@@ -958,6 +958,36 @@
   }
   body.a-carto-scene .card-nav .logout-btn span { display: none; }
 
+/* ── LE STYLE DU PROTOTYPE, jusqu'au bout ──────────────────────
+     « La nav bar n'est pas la meme que celle du proto […] le style lui est
+     parfait, le bouton en bas retravaille et un peu plus rectangle que le
+     notre qui fait plus ovale. » (22/12)
+
+     ⚠️ Sans les sigles du prototype (« Ca », « Ac »…) : « je n'aime pas les
+     petites lettres du modele proto ». Ce sont les NOMS qui restent, et le
+     sigle n'apparait qu'au survol, comme depuis le 21/12. */
+
+  /* La page ouverte porte une PILULE PLEINE dans sa couleur, posee avec son
+     ombre dure — le vocabulaire pop du reste de la page. Elle avait un fond
+     gris translucide, qui ne la designait pas. */
+  body.a-carto-scene .nav-card.active {
+    background: var(--ic-c, #0d9488);
+    border-radius: 14px;
+    box-shadow: 0 3px 0 0 rgba(0, 0, 0, .34);
+  }
+  /* ⚠️ Le voile gris de l'etat actif vient d'un `::before` herite : pose sur
+     la couleur, il la ternit. */
+  body.a-carto-scene .nav-card.active::before { opacity: 0; }
+
+  /* ⚠️ Le PIED : plus RECTANGULAIRE. Les deux boutons prenaient le rayon
+     plein de la barre et se lisaient comme deux galets ; le prototype les
+     pose en rectangles arrondis, qui repondent a la pilule de la page
+     active juste au-dessus. */
+  body.a-carto-scene .card-nav .nav-bienvenue,
+  body.a-carto-scene .card-nav .logout-btn {
+    border-radius: 13px;
+  }
+
   /* ── La cellule d'identite ────────────────────────────────────── */
   /* Elle vivait dans le coin a GAUCHE de la barre ; ce coin n'existe plus.
      Elle se pose en haut de la zone de page, a droite de la colonne, et

@@ -32,6 +32,7 @@
   // ⚠️ Assez long pour traverser un bord sans que la liste se derobe, assez
   // court pour qu'elle ne traine pas quand on repart vers le dessin.
   const DELAI_FERME = 280;
+  const CLE_EPINGLE = 'optiq_carto_epingle';
 
   document.body.classList.add('a-carto-scene');
 
@@ -81,12 +82,36 @@
   const tiroir = document.getElementById('carto-right');
   let _ferme = null;
 
+  // ⚠️⚠️ L'EPINGLE. Fermer la liste ne servait a rien : elle se referme
+  // seule des qu'on s'en va. Ce qui manquait, c'est de la GARDER ouverte
+  // pendant qu'on travaille dedans — le survol la reprend des qu'on
+  // desepingle.
+  const epingle = document.getElementById('cs-epingle');
+  let _epinglee = lire(CLE_EPINGLE) === '1';
+
+  function poserEpingle(on, memoriser) {
+    _epinglee = !!on;
+    scene.classList.toggle('est-epinglee', _epinglee);
+    if (epingle) {
+      const lib = L(_epinglee ? 'desepingler' : 'epingler');
+      epingle.title = lib;
+      epingle.setAttribute('aria-label', lib);
+      epingle.setAttribute('aria-pressed', String(_epinglee));
+    }
+    // ⚠️ Epingler OUVRE : on ne coche pas « garder ouverte » pour regarder
+    // une liste fermee. Desepingler ne ferme PAS — la souris est encore
+    // dessus, et c'est elle qui decide desormais.
+    if (_epinglee) { clearTimeout(_ferme); poserTiroir(false, false); }
+    if (memoriser) ecrire(CLE_EPINGLE, _epinglee ? '1' : '0');
+  }
+
   function survolOuvre() {
     clearTimeout(_ferme);
     if (scene.classList.contains('is-replie')) poserTiroir(false, false);
   }
   function survolFerme() {
     clearTimeout(_ferme);
+    if (_epinglee) return;
     _ferme = setTimeout(() => {
       // ⚠️ Le FOCUS retient la liste ouverte : on tape dans sa recherche, la
       // souris s'en va, et elle se refermerait sous les doigts.
@@ -99,6 +124,13 @@
   }
 
   if (bord) bord.addEventListener('mouseenter', survolOuvre);
+  // ⚠️ Le clic de l'epingle ne doit pas remonter au repartiteur qui ferme
+  // la liste : elle vit DANS le tiroir, dont le clic ouvre une activite.
+  if (epingle) epingle.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    poserEpingle(!_epinglee, true);
+  });
   if (tiroir) {
     tiroir.addEventListener('mouseenter', survolOuvre);
     tiroir.addEventListener('mouseleave', survolFerme);
@@ -184,6 +216,16 @@
   function ajusterHauteur() {
     const haut = Math.max(0, Math.round(scene.getBoundingClientRect().top));
     scene.style.setProperty('--cs-top', haut + 'px');
+    // ⚠️ Ou le tiroir commence : sous le bandeau de gouvernance quand il y
+    // en a un, en haut du plan sinon. Le bandeau n'a pas de hauteur fixe,
+    // et le borner en CSS demanderait une constante devinee.
+    const plan = document.querySelector('.carto-viewer-card');
+    const cont = document.querySelector('.carto-container');
+    if (plan && cont) {
+      const d = Math.max(0, Math.round(plan.getBoundingClientRect().top
+                                       - cont.getBoundingClientRect().top));
+      scene.style.setProperty('--cs-haut', d + 'px');
+    }
   }
 
   let _t = null;
@@ -201,6 +243,9 @@
   // carto, pas sur ses réglages. Seul un '0' explicite les déplie.
   const memoReglages = lire(CLE_REGLAGE);
   poserReglages(memoReglages === null ? true : memoReglages === '1', false);
+  // ⚠️ APRES poserTiroir : epingler OUVRE, donc l'ordre compte — epinglee,
+  // la liste doit l'emporter sur le '1' memorise de la veille.
+  poserEpingle(_epinglee, false);
   ajusterHauteur();
 
   // ⚠️ L'entrée en scène PART d'une opacité nulle : dans un onglet en

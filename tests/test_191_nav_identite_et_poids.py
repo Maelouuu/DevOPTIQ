@@ -731,6 +731,51 @@ class TestLaPastilleDitLePoids:
             assert _declare(css, ".grh-poids.n%d" % n, "var(--ch-%d)" % n)
 
 
+class TestLeStyleDuPrototype:
+    """« Le style lui est parfait, le bouton en bas retravaille et un peu plus
+    rectangle que le notre qui fait plus ovale. » (22/12)
+    ⚠️ Sans les sigles du prototype : « je n'aime pas les petites lettres »."""
+
+    @staticmethod
+    def _bloc(css, fragment):
+        """Le corps de la regle dont le selecteur PORTE ce fragment.
+
+        ⚠️ `_regles` est ancre sur le selecteur EXACT, en debut de ligne : il
+        ne voit pas une regle dont le selecteur tient sur deux lignes, et le
+        pied en est une (`.nav-bienvenue,` puis `.logout-btn {`). Mesure :
+        elle rendait zero regle, et le cliquet tombait sur son propre assert
+        au lieu de garder quoi que ce soit."""
+        import re
+        out = []
+        for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
+            if fragment in m.group(1):
+                out.append(m.group(2))
+        assert out, "regle introuvable : %s" % fragment
+        return " ".join(out)
+
+    def test_la_page_ouverte_porte_une_PILULE_pleine(self):
+        """Elle avait un fond gris translucide, qui ne la designait pas."""
+        css = _lire("static/cardnav.css")
+        corps = " ".join(_regles(css, "body.a-carto-scene .nav-card.active"))
+        assert "var(--ic-c" in corps, corps
+        assert "box-shadow" in corps, corps
+        # ⚠️ Le voile gris de l'etat actif vient d'un `::before` herite : pose
+        # sur la couleur, il la ternit.
+        voile = " ".join(_regles(css, "body.a-carto-scene .nav-card.active::before"))
+        assert "opacity: 0" in voile, voile
+
+    def test_le_pied_est_plus_RECTANGULAIRE(self):
+        """Les deux boutons prenaient le rayon plein de la barre et se
+        lisaient comme deux galets ; le prototype les pose en rectangles
+        arrondis, qui repondent a la pilule de la page active."""
+        import re
+        css = _lire("static/cardnav.css")
+        corps = self._bloc(css, "body.a-carto-scene .card-nav .nav-bienvenue")
+        m = re.findall(r"border-radius:\s*(\d+)px", corps)
+        assert m, corps
+        assert int(m[-1]) <= 16, corps
+
+
 class TestLesDeuxLangues:
 
     CLES_NAV = ["nav.me_change", "nav.me_no_carto", "nav.me_lecture",
