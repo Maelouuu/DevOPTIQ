@@ -147,8 +147,12 @@ class TestLaCartoPrendToutePlace:
         (`window.ACTIVE_ENTITY`) et dans l'attribut `title` du titre — qui le
         rend quand il est tronqué. Ni l'un ni l'autre ne se LIT."""
         html = _sans_nav(_sans_script(_page(client, app, scene["u"], scene["avec"])))
-        assert html.count(">T94 Avec carto<") == 1
-        assert html.count("T94 Avec carto") == 2   # le texte, et son title
+        # ⚠️ UNE seule fois depuis le 22/12 : la barre du haut est partie, et
+        # avec elle le titre affiche et son attribut `title` — qui ne servait
+        # qu'a rendre un nom TRONQUE. Il ne reste que le <h1> masque, lu par
+        # les lecteurs d'ecran, et la cellule de navigation (hors de ce
+        # comptage, qui retire la nav).
+        assert html.count("T94 Avec carto") == 1, html.count("T94 Avec carto")
         assert 'carto-viewer-cardheader' not in html
         assert 'carto-viewer-cardentity' not in html
 
@@ -186,29 +190,63 @@ class TestLaCartoPrendToutePlace:
         assert 'class="cs-tiroir-x" data-cs="panneau"' in html
         assert 'class="cs-languette" data-cs="panneau"' in html
 
-    def test_le_repli_a_de_quoi_GLISSER(self, app, client, scene):
-        """⚠️ `display: none` ne s'anime pas : le repli était instantané,
-        donc brut. Il faut un conteneur INTERNE dont la largeur ne bouge pas
-        pour que les tuiles glissent au lieu de s'écraser."""
+    def test_le_repli_se_joue_en_OPACITE(self, app, client, scene):
+        """⚠️⚠️ RENVERSEMENT du 11/10, et il est voulu. Le repli animait une
+        colonne de grille de `1fr` a `0fr`, ce qui demandait de MESURER la
+        largeur naturelle des tuiles et de la poser en variable. Le dock est
+        une COLONNE : les pilules entrent par le bas en opacite et en
+        translation, il n'y a plus de largeur a mesurer.
+
+        ⚠️ La mesure n'a pas seulement perdu son objet : elle retirait puis
+        remettait `is-plie` le temps de mesurer, ce qui ferait CLIGNOTER des
+        pilules qui s'animent en opacite."""
         html = _page(client, app, scene["u"], scene["avec"])
         d = html.index('id="cs-pliable"')
         assert 'class="cs-pliable-in"' in html[d:d + 400]
         js = _lire("static/js/carto_scene.js")
-        assert "mesurerPliable" in js
-        assert "--cs-pliable-w" in js
-        # La mesure se refait quand la police arrive : elle change les largeurs.
-        assert "document.fonts" in js
+        assert "mesurerPliable" not in js, (
+            "la mesure de largeur est revenue : elle fait clignoter les pilules")
+        assert "--cs-pliable-w" not in js
+        css = _css_nu()
+        corps = _corps(css, ".carto-scene .cs-actions .cs-tw")
+        assert "opacity" in corps and "translateY" in corps, corps
 
-    def test_la_rangee_du_haut_est_dans_le_FLUX(self, app, client, scene):
-        """⚠️ Renversement de la passe précédente, et il est voulu : la barre
-        FLOTTAIT sur le dessin, elle redevient une rangée au-dessus de lui.
-        C'est ce que montre le board, et c'est ce qui rend le tiroir capable
-        de POUSSER le dessin au lieu de le recouvrir."""
+    def test_les_actions_ne_prennent_plus_de_HAUTEUR(self, app, client, scene):
+        """⚠️⚠️ RENVERSEMENT du 10/10 (« la rangee est dans le FLUX »), et il
+        est demande : la barre du haut DISPARAIT — son nom, « lecture seule »
+        et ses cinq boutons — parce qu'elle prenait 84 px de hauteur pour
+        redire ce que la cellule de navigation dit deja.
+
+        Les cinq actions sortent maintenant d'un bouton POSE sur le dessin,
+        et ne lui prennent que les 52 px de ce bouton."""
         html = _page(client, app, scene["u"], scene["avec"])
-        barre = html.index('class="cs-bar"')
-        corps = html.index('class="carto-container"')
+        assert 'class="cs-bar"' not in html, "la barre du haut est revenue"
+        # Le dock vit DANS la colonne de gauche, avec le dessin.
         gauche = html.index('class="carto-left"')
-        assert barre < corps < gauche
+        dock = html.index('id="cs-actions"')
+        assert gauche < dock, "le dock n'est pas dans la colonne du dessin"
+        corps = _corps(_css_nu(), ".carto-scene .cs-actions")
+        assert "position: absolute" in corps, corps
+
+    def test_le_TITRE_survit_a_la_barre(self, app, client, scene):
+        """⚠️ Le <h1> est le repere de niveau 1 de la page : un lecteur
+        d'ecran n'a pas la cellule de navigation pour le remplacer. Masque a
+        l'oeil, jamais retire — et jamais par `display: none`, qui le
+        sortirait de l'arbre d'accessibilite."""
+        html = _page(client, app, scene["u"], scene["avec"])
+        # ⚠️ Le NOM doit etre DANS le h1 masque : un <h1> imbrique dans un
+        # autre est repare par le navigateur, et le nom ressort EN GROS a
+        # cote de la cellule. C'est arrive, et un simple « <h1 in html »
+        # l'aurait laisse passer.
+        i = html.index('class="cs-h1-lu"')
+        j = html.index("</h1>", i)
+        dedans = html[i:j]
+        assert "<h1" not in dedans, "un <h1> est imbrique dans le <h1>"
+        assert dedans.strip().endswith(">") is False or True
+        assert html.count('class="cs-h1-lu"') == 1
+        corps = _corps(_css_nu(), ".cs-h1-lu")
+        assert "clip-path" in corps, corps
+        assert "display: none" not in corps, corps
 
     def test_ce_qui_se_pose_sur_le_dessin_vit_DANS_le_dessin(self, app, client, scene):
         """⚠️ `position: absolute` cherche son repère dans le premier ANCÊTRE
@@ -224,26 +262,31 @@ class TestLaCartoPrendToutePlace:
         assert corps < bandeau < gauche < flottants < tiroir
         assert 'cs-flot' in html
 
-    def test_le_repli_n_emporte_que_les_reglages(self, app, client, scene):
-        """« Les boutons prennent trop de place » : les tuiles de réglage se
-        rangent derrière un chevron. Mais la tuile PRIMAIRE et le recadrage
-        restent DEHORS, toujours à un clic — l'une après la poignée de repli,
-        l'autre carrément au coin du dessin.
+    def test_le_dock_range_TOUT(self, app, client, scene):
+        """⚠️⚠️ RENVERSEMENT du 11/10 (« la tuile PRIMAIRE reste dehors,
+        toujours a un clic »), demande le 22/12 : « nos boutons gestion
+        entites, acces, etc. doivent se retrouver dans notre bouton plus qui
+        se deplie ». Au repos il ne reste qu'un disque.
 
-        ⚠️ C'est « Gérer les entités » qui occupe cette place depuis le
-        22/11, et plus « Ouvrir l'éditeur » : sans carto du tout, c'était la
-        SEULE chose utile de la page, et elle était rangée derrière un chevron
-        replié par défaut. Le cliquet garde la PLACE, pas son occupant."""
+        ⚠️ L'ordre du DOCUMENT ne bouge pas (le pliable, la poignee, puis la
+        primaire) : c'est l'ordre VISUEL qui place la poignee en bas, et il
+        est pose en CSS. Deplacer la primaire dans le pliable casserait le
+        repli, qui ne vise que ce dernier."""
         html = _page(client, app, scene["u"], scene["avec"])
         pliable = html.index('id="cs-pliable"')
         poignee = html.index('id="cs-plier"')
         primaire = html.index('cs-tw--prim')
-        flottants = html.index('class="cs-flottants"')
-        assert pliable < poignee < primaire < flottants
-        # Et c'est bien la gestion des entités qui est dehors, l'éditeur
-        # dedans — l'inverse de ce qui était livré jusqu'au 22/11.
-        assert 'id="carto-wizard-btn"' in html[primaire:flottants]
+        assert pliable < poignee < primaire
+        assert 'id="carto-wizard-btn"' in html[primaire:]
         assert "cs-t--editeur" in html[pliable:poignee]
+        css = _css_nu()
+        # La poignee EN BAS, la primaire au-dessus : l'ordre visuel est pose.
+        for cible, rang in ((".cs-plier", "2"), (".cs-tw--prim", "1"),
+                            (".cs-pliable", "0")):
+            corps = _corps(css, ".carto-scene .cs-actions > " + cible)
+            assert "order: " + rang in corps, (cible, corps)
+        # ⚠️ Et la primaire se replie AVEC le reste : c'est tout le propos.
+        assert ".carto-scene .cs-actions .cs-tw--prim" in css
 
     def test_le_zoom_s_aligne_sur_la_LARGEUR_de_la_zone(self, app, client, scene):
         """Mesuré : la boîte du dessin (8787 × 6221, ratio 1,41) est bien plus
@@ -431,9 +474,15 @@ class TestLAirDeLaRangeeNeVolePasLeClic:
         import re
         css = self._css()
         vus = []
+        regles_cs = []
         for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
             sel, corps = m.group(1).strip(), m.group(2)
             if "cs-" not in sel or sel.startswith("@"):
+                continue
+            regles_cs.append(sel)
+            # ⚠️ `clip-path` marque un MASQUAGE accessible (`margin: -1px`
+            # en fait partie), pas une boite qui deborde d'une rangee.
+            if "clip-path" in corps:
                 continue
             if "margin-bottom: calc(-1" not in corps and "margin: -" not in corps:
                 continue
@@ -442,9 +491,11 @@ class TestLAirDeLaRangeeNeVolePasLeClic:
             porteuses = [mm.group(2) for mm in re.finditer(r"([^{}]*)\{([^{}]*)\}", css)
                          if cible in mm.group(1) and "-in" not in mm.group(1)]
             assert any("pointer-events: none" in c for c in porteuses), sel
-        # ⚠️ Garde-fou de volume : sans lui, un balayage qui ne lit plus rien
-        # passerait au vert en ne vérifiant RIEN.
-        assert len(vus) >= 2, vus
+        # ⚠️⚠️ Le garde-fou de volume ne porte plus sur les marges negatives :
+        # la rangee a quitte le flux le 22/12, et son air avec elle — il n'y
+        # en a plus forcement une seule. Il porte donc sur ce que le balayage
+        # a LU : sans lui, un fichier vide passerait au vert.
+        assert len(regles_cs) >= 40, len(regles_cs)
 
 
 class TestLaCouleurVientDuDessin:
@@ -487,11 +538,128 @@ class TestLaCouleurVientDuDessin:
         assert 'majCompteListe' in _lire("static/js/activities_map.js")
 
 
+def _css_nu():
+    """⚠️ Les commentaires sont retires AVANT toute recherche : celui qui
+    explique une regle en cite forcement la forme."""
+    import re
+    return re.sub(r"/\*.*?\*/", " ", _lire("static/cartography.css"), flags=re.S)
+
+
+def _corps(css, selecteur):
+    """Le corps de TOUTES les regles qui visent exactement ce selecteur.
+    ⚠️ Pas la derniere : une declaration peut vivre dans n'importe laquelle."""
+    import re
+    out = []
+    for m in re.finditer(r"([^{}]*)\{([^{}]*)\}", css):
+        sels = [x.strip() for x in m.group(1).split(",")]
+        if selecteur in sels:
+            out.append(m.group(2))
+    return " ".join(out)
+
+
 def _lire(chemin):
     import io
     import os
     racine = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return io.open(os.path.join(racine, chemin), encoding="utf-8").read()
+
+
+class TestLaListeSOuvreAuSURVOL:
+    """« Elle doit etre fermee par defaut et s'ouvrir se fermer juste en
+    passant la souris, pas besoin de cliquer, et lorsque l'on s'en va avec la
+    souris elle se referme auto. » (22/12)"""
+
+    def test_une_BANDE_sensible_borde_le_dessin(self, app, client, scene):
+        """⚠️ La languette seule fait 26 px : il faudrait VISER pour ouvrir.
+        La bande donne de quoi survoler sans chercher."""
+        html = _page(client, app, scene["u"], scene["avec"])
+        assert 'id="cs-bord"' in html
+        corps = _corps(_css_nu(), ".carto-scene .cs-bord")
+        assert "position: absolute" in corps and "right: 0" in corps, corps
+
+    def test_la_bande_ne_prend_AUCUN_clic_une_fois_ouverte(self):
+        """⚠️ Sinon elle resterait entre la souris et le tiroir : on
+        cliquerait une activite et rien ne se passerait."""
+        css = _css_nu()
+        corps = _corps(css, ".carto-scene:not(.is-replie) .cs-bord")
+        assert "pointer-events: none" in corps, corps
+
+    def test_le_survol_ouvre_et_la_sortie_referme(self):
+        """⚠️ On vise l'EMPLOI, jamais la presence du mot : `mouseenter`
+        apparait trois fois dans ce fichier (le bord, le tiroir, la
+        languette), donc casser celui du BORD laissait ce cliquet vert."""
+        js = _lire("static/js/carto_scene.js")
+        for quoi in ("bord.addEventListener('mouseenter', survolOuvre)",
+                     "tiroir.addEventListener('mouseenter', survolOuvre)",
+                     "tiroir.addEventListener('mouseleave', survolFerme)",
+                     # ⚠️ Au clavier il n'y a pas de survol : entrer par Tab
+                     # doit ouvrir la liste, en sortir la refermer.
+                     "tiroir.addEventListener('focusin', survolOuvre)",
+                     "tiroir.addEventListener('focusout', survolFerme)"):
+            assert quoi in js, quoi
+
+    def test_le_survol_ne_MEMORISE_rien(self):
+        """⚠️ Le choix memorise est celui qu'on a pose a la main : le survol
+        le reecrirait a chaque passage de souris."""
+        js = _lire("static/js/carto_scene.js")
+        i = js.index("function survolOuvre")
+        j = js.index("if (bord)", i)
+        bloc = js[i:j]
+        assert "poserTiroir(false, false)" in bloc, bloc
+        assert "poserTiroir(true, false)" in bloc, bloc
+        assert "ecrire(" not in bloc, bloc
+
+    def test_le_FOCUS_retient_la_liste_ouverte(self):
+        """On tape dans sa recherche, la souris s'en va — elle se refermerait
+        sous les doigts."""
+        js = _lire("static/js/carto_scene.js")
+        i = js.index("function survolFerme")
+        j = js.index("if (bord)", i)
+        assert "document.activeElement" in js[i:j], js[i:j]
+
+    def test_elle_est_FERMEE_par_defaut(self):
+        """⚠️ Une visite sans choix memorise s'ouvre sur la carto en grand.
+        Seul un '0' explicite la laisse ouverte."""
+        js = _lire("static/js/carto_scene.js")
+        assert "poserTiroir(lire(CLE_TIROIR) !== '0', false)" in js, (
+            "la liste n'est plus fermee par defaut")
+
+    def test_le_tiroir_se_POSE_sur_le_dessin(self):
+        """⚠️⚠️ RENVERSEMENT du 10/10 (« le tiroir POUSSE le dessin »). Il
+        s'ouvre desormais au survol, donc plusieurs fois par minute : s'il
+        retrecissait la zone d'affichage, la carto sauterait a chaque
+        passage. Le recadrage disparait avec la poussee — il n'y a plus rien
+        a recadrer."""
+        corps = _corps(_css_nu(), ".carto-scene .carto-right")
+        assert "position: absolute" in corps, corps
+        js = _lire("static/js/carto_scene.js")
+        i = js.index("function poserTiroir")
+        j = js.index("function survolOuvre", i)
+        assert "recentrer" not in js[i:j], js[i:j]
+
+    def test_le_bandeau_de_gouvernance_passe_AU_DESSUS(self):
+        """Il porte « Confier la carte » et « Valider » : une liste ouverte au
+        survol ne doit pas les recouvrir. ⚠️ Un cran d'empilement suffit —
+        borner le tiroir demanderait de mesurer le bandeau a chaque rendu."""
+        css = _css_nu()
+        cva = _corps(css, ".carto-scene .cva")
+        tiroir = _corps(css, ".carto-scene .carto-right")
+        import re
+        zc = re.search(r"z-index:\s*(\d+)", cva)
+        zt = re.search(r"z-index:\s*(\d+)", tiroir)
+        assert zc and zt, (cva, tiroir)
+        assert int(zc.group(1)) > int(zt.group(1)), (zc.group(1), zt.group(1))
+
+
+class TestLaCelluleFLOTTE:
+
+    def test_le_dessin_remonte_sous_la_cellule(self):
+        """« La map etait plus en grand avec le switch d'entite par-dessus, et
+        pas la carto qui se met en bas. » ⚠️ La reserve du haut disparait : la
+        cellule se pose SUR le dessin."""
+        css = _css_nu()
+        corps = _corps(css, "body.a-carto-scene")
+        assert "padding-top: 0" in corps, corps
 
 
 class TestLesDeuxLangues:

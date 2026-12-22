@@ -6571,3 +6571,243 @@ body.a-carto-scene {
     box-shadow: 0 0 0 2.5px #0f2a1d, 7px 7px 0 0 #a3e635;
   }
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   LA STRUCTURE DU PROTOTYPE — le dock, la bande, la cellule qui flotte
+   ════════════════════════════════════════════════════════════════════════
+   La peau etait posee, la structure non. Quatre points, tous demandes :
+
+   1 · la barre du haut DISPARAIT (son nom, « lecture seule », ses cinq
+       boutons) — elle prenait 84 px de hauteur pour redire ce que la cellule
+       de navigation dit deja ;
+   2 · les cinq actions sortent d'un BOUTON pose au coin bas-gauche ;
+   3 · la liste de droite s'ouvre au SURVOL et se referme seule ;
+   4 · la cellule FLOTTE sur le dessin, qui remonte d'autant.
+   ════════════════════════════════════════════════════════════════════════ */
+
+/* ⚠️ Le <h1> reste dans le document pour les lecteurs d'ecran, masque a
+   l'oeil. `display: none` le retirerait de l'arbre d'accessibilite : on le
+   decoupe a un pixel, la technique qui le garde annonce. */
+.cs-h1-lu {
+  position: absolute; width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
+
+/* ⚠️ La cellule FLOTTE : plus de reserve en haut, le dessin remonte de 75 px.
+   C'est ce que montre le prototype — « la map etait plus en grand avec le
+   switch d'entite par-dessus ». */
+@media (min-width: 901px) {
+  body.a-carto-scene { padding-top: 0; }
+}
+
+/* ── 1 · LE DOCK ──────────────────────────────────────────────────────
+   Au repos : un disque. Deplie : cinq pilules qui sortent vers le haut.
+   ⚠️ Il est pose EN ABSOLU sur le dessin et ne lui prend que ses 52 px —
+   la rangee d'avant en prenait 84 de hauteur sur toute la largeur. */
+.carto-scene .cs-actions {
+  /* ⚠️⚠️ EN BAS, et DECALE : le prototype posait le bouton au coin
+     bas-gauche, mais la mini map y vit depuis le 11/12 (14 px du bord,
+     200 de large) — mesure, le dock la recouvrait de 159 px. Il se pose
+     donc a sa droite.
+     ⚠️ En BAS et non en haut, malgre le coin haut-gauche libre : la
+     reference est .carto-left, qui englobe le bandeau de gouvernance —
+     un "top" y tombe SUR ce bandeau, pas sur le plan. C est aussi pour
+     cela que les deux gestes de l ecran se posent en "bottom". */
+  position: absolute; left: 238px; bottom: 22px; z-index: 18;
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 9px;
+  width: auto; height: auto; min-height: 0;
+  margin: 0; padding: 0;
+  pointer-events: none;
+}
+/* ⚠️ L'ordre VISUEL, pas celui du document : la poignee doit etre en bas,
+   et elle est declaree au milieu (entre le pliable et la tuile primaire). */
+/* ⚠️ L ordre VISUEL, pas celui du document : la poignee doit etre EN HAUT,
+   et elle est declaree au milieu (entre le pliable et la tuile primaire). */
+.carto-scene .cs-actions > .cs-pliable { order: 0; }
+.carto-scene .cs-actions > .cs-tw--prim { order: 1; }
+.carto-scene .cs-actions > .cs-plier { order: 2; }
+.carto-scene .cs-actions > * { pointer-events: auto; }
+
+/* ⚠️⚠️ Le pliable perd TOUTE sa mecanique horizontale : elle animait une
+   colonne de grille de 1fr a 0fr pour faire glisser les tuiles dans la
+   poignee. En colonne, c'est l'opacite et la translation qui portent le
+   mouvement — et `display: none` ne s'anime pas, donc on ne s'en sert pas. */
+.carto-scene .cs-actions .cs-pliable,
+.carto-scene .cs-actions.a-mesure .cs-pliable,
+.carto-scene .cs-actions.is-plie .cs-pliable,
+.carto-scene .cs-actions.cs-glisse .cs-pliable {
+  display: block;
+  position: static;
+  width: auto; max-width: none; opacity: 1;
+  margin: 0; padding: 0;
+  overflow: visible;
+  transition: none;
+}
+.carto-scene .cs-actions .cs-pliable-in,
+.carto-scene .cs-actions.a-mesure .cs-pliable-in {
+  position: static;
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 9px;
+  width: auto;
+}
+
+/* Les pilules. ⚠️ Elles entrent du BAS, decalees : on lit la liste au lieu
+   de la decouvrir d'un bloc. */
+.carto-scene .cs-actions .cs-tw,
+.carto-scene .cs-actions .cs-tw--prim {
+  opacity: 0;
+  transform: translateY(14px) scale(.94);
+  transition: opacity .2s ease,
+              transform .24s cubic-bezier(.3, 1.3, .5, 1);
+  pointer-events: none;
+}
+.carto-scene .cs-actions:not(.is-plie) .cs-tw,
+.carto-scene .cs-actions:not(.is-plie) .cs-tw--prim {
+  opacity: 1; transform: none; pointer-events: auto;
+}
+/* ⚠️ La plus PROCHE du bouton sort en premier : les pilules se deroulent
+   depuis lui, pas vers lui. */
+.cs-pliable-in > .cs-tw:nth-child(1) { transition-delay: .12s; }
+.cs-pliable-in > .cs-tw:nth-child(2) { transition-delay: .09s; }
+.cs-pliable-in > .cs-tw:nth-child(3) { transition-delay: .06s; }
+.cs-pliable-in > .cs-tw:nth-child(4) { transition-delay: .03s; }
+
+/* Chaque action devient une PILULE : icone a gauche, libelle a droite. */
+.carto-scene .cs-actions .cs-t {
+  flex-direction: row; align-items: center; justify-content: flex-start;
+  gap: 10px;
+  width: auto; min-width: 0; height: auto; min-height: 0;
+  padding: 10px 17px 10px 10px;
+  border-radius: 13px;
+  white-space: nowrap;
+}
+.carto-scene .cs-actions .cs-t-lab {
+  font-size: 13px; font-weight: 700; line-height: 1;
+  max-width: none; text-align: left;
+}
+/* ⚠️ Le filigrane etait dessine pour une tuile haute : dans une pilule il
+   deborde et bave sous le libelle. */
+.carto-scene .cs-actions .cs-t-fil { display: none; }
+.carto-scene .cs-actions .cs-t--cx { padding-right: 56px; }
+
+/* La poignee : un DISQUE, et le chevron MONTRE LA DIRECTION — vers le haut
+   quand les pilules vont sortir, vers le bas quand il faut les ranger.
+   ⚠️ Un  + aurait demande de changer l icone du gabarit, et il ne dit pas
+   d ou sortent les pilules. */
+.carto-scene .cs-plier {
+  width: var(--cs-rond); height: var(--cs-rond);
+  border-radius: 999px;
+  display: grid; place-items: center;
+}
+.carto-scene .cs-plier > i {
+  transition: transform .25s cubic-bezier(.3, 1.3, .5, 1);
+  transform: rotate(90deg);
+}
+.carto-scene .cs-actions.is-plie .cs-plier > i { transform: rotate(-90deg); }
+/* ⚠️ Deplie, la poignee passe a l'ENCRE : elle ferme, elle n'ouvre plus. */
+.carto-scene .cs-actions:not(.is-plie) .cs-plier {
+  background: var(--fo-encre);
+  color: #fff;
+}
+
+/* ⚠️ Les bulles des tuiles pointaient vers le BAS, depuis une rangee posee
+   en haut. Dans le dock elles sortent a DROITE de leur pilule. */
+.carto-scene .cs-actions .cs-tt {
+  left: calc(100% + 13px); top: 50%; right: auto; bottom: auto;
+  transform: translate(0, -50%);
+  max-width: 260px; white-space: normal;
+}
+.carto-scene .cs-actions .cs-tw:hover .cs-tt,
+.carto-scene .cs-actions .cs-tw:focus-within .cs-tt { transform: translate(0, -50%); }
+.carto-scene .cs-actions .cs-tt::after { display: none; }
+
+/* ── 2 · LA BANDE DU BORD DROIT ───────────────────────────────────────
+   ⚠️ C'est elle qu'on survole pour ouvrir la liste : la languette seule fait
+   26 px et demanderait de viser. Elle ne prend aucun clic une fois la liste
+   ouverte, sinon elle resterait entre la souris et le tiroir. */
+.carto-scene .cs-bord {
+  position: absolute; right: 0; top: 0; bottom: 0;
+  width: 44px; z-index: 12;
+}
+.carto-scene:not(.is-replie) .cs-bord { pointer-events: none; }
+
+/* ── 3 · LE TIROIR GLISSE, il ne pousse plus ──────────────────────────
+   ⚠️ Il se POSE sur le dessin au lieu de le retrecir : c'est ce qui permet
+   de l'ouvrir et de le fermer au survol sans que la carto bouge a chaque
+   passage de souris. Son recadrage disparait avec — il n'y a plus rien a
+   recadrer. */
+.carto-scene .carto-right {
+  position: absolute; right: 0; top: 0; bottom: 0;
+  width: var(--cs-tiroir-w);
+  z-index: 16;
+  transform: none;
+  transition: transform .3s cubic-bezier(.22, 1, .36, 1),
+              opacity .22s ease;
+}
+.carto-scene.is-replie .carto-right {
+  transform: translateX(calc(100% + 18px));
+  opacity: 0;
+  pointer-events: none;
+  width: var(--cs-tiroir-w);
+  min-width: 0; padding: 15px; margin: 0; border-width: 0;
+}
+.carto-scene .carto-left { width: auto; }
+
+/* ⚠️ Le bandeau de gouvernance passe AU-DESSUS du tiroir. Celui-ci se pose
+   desormais sur toute la hauteur du conteneur, bandeau compris — et il porte
+   « Confier la carte » et « Valider », qu'une liste ouverte au survol ne doit
+   pas recouvrir. Le borner en hauteur demanderait de mesurer le bandeau a
+   chaque rendu ; un cran d'empilement suffit. */
+.carto-scene .cva {
+  position: relative;
+  z-index: 17;
+  /* ⚠️⚠️ L air de la cellule, et pour LUI SEUL. Elle flotte desormais sur la
+     scene : le premier element du flux passe dessous, et c est ce bandeau qui
+     y etait — sa premiere ligne se lisait a moitie. Le PLAN, lui, ne recoit
+     rien : sans bandeau le dessin monte jusqu en haut et la cellule flotte
+     dessus, ce qui est la demande. Et ce bandeau est transitoire — une carte
+     validee n en porte plus. */
+  margin-top: 62px;
+}
+
+/* ── 4 · LE REPLI ETROIT ──────────────────────────────────────────────
+   ⚠️⚠️ Sous 1100 px REELS, la scene passe en `height: auto; overflow:
+   visible` et le conteneur en colonne : le tiroir pose en absolu et translate
+   hors du cadre DEBORDE alors la page — mesure, 308 px de defilement
+   horizontal a 1000 px. Tout revient donc dans le flux, et la bande du bord
+   disparait avec le bord qu'elle gardait.
+   ⚠️ C'est aussi ce qui garde le survol honnete : empile, il n'y a plus de
+   bord droit a survoler, et une liste qui s'ouvrirait au passage de la souris
+   recouvrirait ce qu'on est en train de lire. */
+@media (max-width: 1100px) {
+  .carto-scene .carto-right,
+  .carto-scene.is-replie .carto-right {
+    position: static;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+    width: 100%;
+    min-width: 0;
+    border-width: 1.5px;
+  }
+  .carto-scene.is-replie .carto-right { display: none; }
+  .carto-scene .cs-bord { display: none; }
+
+  /* ⚠️ Le dock revient dans le flux, SOUS le dessin : le plan y est court
+     (344 px mesures a 1000) et les cinq pilules le depassaient par le haut. */
+  .carto-scene .cs-actions {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 10px;
+  }
+  .carto-scene .cs-actions > .cs-plier { order: 0; }
+  .carto-scene .cs-actions > .cs-tw--prim { order: 1; }
+  .carto-scene .cs-actions > .cs-pliable { order: 2; }
+  .carto-scene .cs-actions .cs-pliable-in { flex-direction: row; flex-wrap: wrap; }
+  .carto-scene .cs-actions .cs-tw,
+  .carto-scene .cs-actions .cs-tw--prim { transform: none; }
+}

@@ -18299,6 +18299,155 @@ qui a change quoi.
   l'indentation du viewer etait de six espaces, pas quatre, et le script a
   echoue APRES avoir deja ecrit l'autre fichier. Un script qui touche deux
   fichiers verifie ses deux ancres AVANT d'ecrire le premier.
+### LA STRUCTURE DU PROTOTYPE : la barre s'en va, le dock arrive (2026-12-22)
+
+« C'est deja bien bien mieux » — la PEAU etait posee le matin meme, la
+structure non. Quatre points demandes, tous mesures.
+
+| | avant | apres |
+|---|---|---|
+| le dessin, 1440 x 900 | 1315 x 566 — **57,5 %** | 1330 x 663 — **68 %** |
+| hauteur rendue au dessin | — | **+104 px** |
+| la barre du haut | 84 px + 10 de gap | partie |
+| la reserve de la cellule | 75 px | 0 — elle FLOTTE |
+| la liste de droite | ouverte, elle POUSSE | fermee, elle se POSE |
+
+#### ① La barre du haut DISPARAIT
+
+Son nom, « Lecture seule » et ses cinq boutons prenaient 84 px de hauteur
+sur toute la largeur pour redire ce que la cellule de navigation dit deja.
+
+⚠️⚠️ **RENVERSEMENT du 10/10** (« la rangee du haut est dans le FLUX »), et
+il est demande. Cette decision venait du board et tenait tant que le tiroir
+POUSSAIT le dessin ; il se pose desormais dessus (voir ③), et la rangee n'a
+plus de raison de lui prendre de la hauteur.
+
+⚠️ **Le `<h1>` survit**, masque a l'oeil : c'est le repere de niveau 1 de la
+page, et un lecteur d'ecran n'a pas la cellule de navigation pour le
+remplacer. Jamais par `display: none`, qui le sortirait de l'arbre
+d'accessibilite — `clip-path` le garde annonce.
+
+⚠️⚠️ **Et il ne faut qu'UN `<h1>`.** Le premier jet en imbriquait un second
+dedans : le navigateur REPARE l'imbrication en fermant le premier, donc le
+nom SORT du conteneur masquant et s'affiche **en gros a cote de la
+cellule**. Vu sur capture, pas a la mesure — le `<h1>` masque, lui, etait
+parfaitement conforme (1 x 1 px, `clip-path` pose) et son texte VIDE.
+Meme famille que « ne jamais envelopper un fragment qui traverse une
+balise » (guide.html).
+
+#### ② LE DOCK : cinq actions dans un bouton
+
+Au repos un disque ; deplie, cinq pilules qui sortent vers le haut.
+
+⚠️⚠️ **RENVERSEMENT du 11/10** (« la tuile PRIMAIRE reste dehors, toujours a
+un clic ») : « nos boutons gestion entites, acces, etc. doivent se retrouver
+dans notre bouton plus qui se deplie ». Tout y entre.
+⚠️ L'ordre du DOCUMENT ne bouge pas (le pliable, la poignee, puis la
+primaire) : c'est l'ordre VISUEL qui place la poignee en bas, pose en CSS.
+Deplacer la primaire DANS le pliable casserait le repli, qui ne vise que ce
+dernier.
+
+⚠️⚠️ **Il est EN BAS, et DECALE de 238 px.** Le prototype le posait au coin
+bas-gauche — mais la **mini map** y vit depuis le 11/12 (14 px du bord,
+200 de large) : mesure, le dock la recouvrait de 159 px. Il se pose a sa
+droite.
+⚠️ **Et en bas malgre le coin haut-gauche libre** : la reference d'un
+`position: absolute` est `.carto-left`, qui englobe le bandeau de
+gouvernance — un `top` y tombe SUR ce bandeau, pas sur le plan. Mesure, le
+bouton se posait au milieu du texte du bandeau. C'est aussi pour cela que
+les deux gestes de l'ecran se posent en `bottom` depuis toujours.
+
+⚠️ **La mecanique horizontale du repli DISPARAIT avec sa raison d'etre.**
+Elle animait une colonne de grille de `1fr` a `0fr`, ce qui demandait de
+MESURER la largeur naturelle des tuiles (`mesurerPliable`,
+`--cs-pliable-w`). En colonne, le repli se joue en opacite et en
+translation. Et la mesure ne faisait pas que perdre son objet : elle
+retirait puis remettait `is-plie` le temps de mesurer, ce qui ferait
+CLIGNOTER des pilules qui s'animent en opacite.
+
+⚠️ Le chevron **montre la direction** — vers le haut quand les pilules vont
+sortir, vers le bas quand il faut les ranger. Un « + » aurait demande de
+changer l'icone du gabarit, et il ne dit pas d'ou elles sortent.
+
+#### ③ La liste s'ouvre au SURVOL
+
+« Elle doit etre fermee par defaut et s'ouvrir se fermer juste en passant la
+souris, pas besoin de cliquer, et lorsque l'on s'en va avec la souris elle
+se referme auto. »
+
+- une **BANDE sensible** de 44 px borde le dessin (`#cs-bord`) : la
+  languette seule fait 26 px, il faudrait VISER pour ouvrir.
+  ⚠️ Elle ne prend **aucun clic** une fois la liste ouverte, sinon elle
+  resterait entre la souris et le tiroir.
+- ⚠️ **Le survol ne MEMORISE rien** : le choix memorise est celui qu'on a
+  pose a la main, et le survol le reecrirait a chaque passage.
+- ⚠️ **Le FOCUS retient la liste ouverte** : on tape dans sa recherche, la
+  souris s'en va, elle se refermerait sous les doigts. Une fenetre ouverte
+  par-dessus la retient aussi — on vient de cliquer une activite.
+- ⚠️ **Au clavier il n'y a pas de survol** : `focusin` / `focusout` ouvrent
+  et ferment quand on entre dans la liste par Tab.
+- **280 ms** avant de refermer : assez pour traverser un bord sans que la
+  liste se derobe, assez court pour qu'elle ne traine pas.
+
+⚠️⚠️ **RENVERSEMENT du 10/10** (« le tiroir POUSSE le dessin ») : il se POSE
+dessus. Il s'ouvre desormais plusieurs fois par minute — s'il retrecissait
+la zone d'affichage, la carto sauterait a chaque passage de souris. **Le
+recadrage disparait avec la poussee** : il n'y a plus rien a recadrer.
+
+⚠️ **Le bandeau de gouvernance passe AU-DESSUS** du tiroir (`z-index` 17
+contre 16) : il porte « Confier la carte » et « Valider », qu'une liste
+ouverte au survol ne doit pas recouvrir. Le borner en hauteur demanderait de
+mesurer le bandeau a chaque rendu ; un cran d'empilement suffit.
+
+#### ④ La cellule FLOTTE
+
+« La map etait plus en grand avec le switch d'entite par-dessus, et pas la
+carto qui se met en bas. » La reserve de 75 px disparait du corps.
+
+⚠️ **Le bandeau de gouvernance recoit l'air de la cellule, et lui seul**
+(62 px) : il est le premier element du flux, donc il passait dessous — sa
+premiere ligne se lisait a moitie. Le PLAN ne recoit rien : sans bandeau le
+dessin monte jusqu'en haut et la cellule flotte dessus, ce qui est la
+demande. Et ce bandeau est transitoire — une carte validee n'en porte plus.
+
+#### ⚠️⚠️ Le repli etroit : 308 px de debordement
+
+Sous **1100 px reels**, la scene passe en `height: auto; overflow: visible`
+et le conteneur en colonne. Le tiroir pose en absolu et translate hors du
+cadre DEBORDE alors la page — mesure, **308 px** de defilement horizontal a
+1000 px, soit exactement sa largeur. Tout revient donc dans le flux sous ce
+seuil, et la bande du bord disparait avec le bord qu'elle gardait : empile,
+il n'y a plus de bord droit a survoler, et une liste qui s'ouvrirait au
+passage de la souris recouvrirait ce qu'on est en train de lire.
+
+#### ⚠️ Trois pieges, tous deja ecrits ici
+
+- ⚠️⚠️ **Le shell evalue les backticks** d'une chaine passee a `node -e` :
+  trois mots cites entre backticks ont disparu d'un commentaire, et bash a
+  repondu « .carto-left: command not found » au milieu d'un script qui a par
+  ailleurs reussi. Tout code qui porte des backticks ou du texte francais
+  s'ecrit dans un FICHIER.
+- ⚠️ **Un `hover` en UN SAUT ne produit pas le `mouseleave`.** Mesure : le
+  compteur de `mousemove` reste a 1 pour trois `hover`, et la liste ne se
+  refermait pas — on cherche un defaut dans du code sain. Un geste de survol
+  s'eprouve en PLUSIEURS positions intermediaires.
+- ⚠️ **Un cliquet vise l'EMPLOI, jamais la presence du mot** :
+  `test_le_survol_ouvre_et_la_sortie_referme` cherchait `mouseenter`
+  n'importe ou — il apparait trois fois dans ce fichier (le bord, le tiroir,
+  la languette), donc casser celui du BORD le laissait VERT.
+
+#### Mesures
+
+`tests/test_94_page_carte_scene.py` passe de 32 a **42 cas** : quatre
+RÉÉCRITS sur la vérité neuve (le repli en opacite, les actions hors du flux,
+le dock qui range tout, le nom qui ne s'ecrit plus qu'une fois) et neuf
+ajoutes. **Treize defauts remis un par un, treize cliquets tombes** — dont
+un qui ne gardait rien au premier essai. Eprouve au banc
+(`tools/devrun_import.py`) a 1440 et 1000 px, **sur capture** et a la vraie
+souris : le cycle complet du survol, le dock qui se deplie, zero
+chevauchement avec la mini map, zero debordement horizontal, zero erreur
+console.
+
 ---
 
 ## Notes importantes (suite)

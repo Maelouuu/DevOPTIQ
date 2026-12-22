@@ -29,6 +29,10 @@
 
   const L = (cle) => (window.MAP_I18N || {})[cle] || cle;
 
+  // ⚠️ Assez long pour traverser un bord sans que la liste se derobe, assez
+  // court pour qu'elle ne traine pas quand on repart vers le dessin.
+  const DELAI_FERME = 280;
+
   document.body.classList.add('a-carto-scene');
 
   function lire(cle) {
@@ -50,7 +54,6 @@
   // ── Le tiroir ──────────────────────────────────────────────────────
   const btnPanneau = document.getElementById('cs-panneau');
   const languette = document.getElementById('cs-languette');
-  let _recadre = null;
 
   function poserTiroir(replie, memoriser) {
     scene.classList.toggle('is-replie', replie);
@@ -62,14 +65,49 @@
       btnPanneau.classList.toggle('is-on', replie);
     }
     if (languette) languette.setAttribute('aria-hidden', String(!replie));
-    if (memoriser) {
-      ecrire(CLE_TIROIR, replie ? '1' : '0');
-      // ⚠️ APRÈS la transition : plus tôt, le viewer se cadrerait sur une
-      // largeur qui n'est pas encore la bonne.
-      clearTimeout(_recadre);
-      _recadre = setTimeout(recentrer, DUREE_REPLI);
-    }
+    // ⚠️ PLUS DE RECADRAGE. Le tiroir se POSE sur le dessin au lieu de le
+    // retrecir : la zone d'affichage ne change plus de taille, donc recadrer
+    // ferait sauter la carto a chaque passage de souris — et elle s'ouvre
+    // desormais au survol, donc plusieurs fois par minute.
+    if (memoriser) ecrire(CLE_TIROIR, replie ? '1' : '0');
   }
+
+  // ── La liste s'ouvre au SURVOL ─────────────────────────────────────
+  // « Elle doit s'ouvrir se fermer juste en passant la souris, pas besoin de
+  // cliquer, et lorsque l'on s'en va avec la souris elle se referme auto. »
+  // ⚠️ On ne MEMORISE pas ce que le survol fait : le choix mémorisé est celui
+  // qu'on a pose a la main, et le survol le reecrirait a chaque passage.
+  const bord = document.getElementById('cs-bord');
+  const tiroir = document.getElementById('carto-right');
+  let _ferme = null;
+
+  function survolOuvre() {
+    clearTimeout(_ferme);
+    if (scene.classList.contains('is-replie')) poserTiroir(false, false);
+  }
+  function survolFerme() {
+    clearTimeout(_ferme);
+    _ferme = setTimeout(() => {
+      // ⚠️ Le FOCUS retient la liste ouverte : on tape dans sa recherche, la
+      // souris s'en va, et elle se refermerait sous les doigts.
+      if (tiroir && tiroir.contains(document.activeElement)) return;
+      // ⚠️ Une fenetre ouverte PAR-DESSUS la retient aussi : on vient de
+      // cliquer une activite, et la fiche s'ouvre hors du tiroir.
+      if (document.querySelector('.popup:not(.hidden), .modal:not(.hidden)')) return;
+      poserTiroir(true, false);
+    }, DELAI_FERME);
+  }
+
+  if (bord) bord.addEventListener('mouseenter', survolOuvre);
+  if (tiroir) {
+    tiroir.addEventListener('mouseenter', survolOuvre);
+    tiroir.addEventListener('mouseleave', survolFerme);
+    // ⚠️ Au clavier il n'y a pas de survol : entrer dans la liste par Tab
+    // doit l'ouvrir, en sortir la refermer.
+    tiroir.addEventListener('focusin', survolOuvre);
+    tiroir.addEventListener('focusout', survolFerme);
+  }
+  if (languette) languette.addEventListener('mouseenter', survolOuvre);
 
   // ── Les réglages ───────────────────────────────────────────────────
   // « Les boutons prennent trop de place » : les quatre tuiles de réglage se
@@ -79,26 +117,10 @@
   const btnPlier = document.getElementById('cs-plier');
   const pliable = document.getElementById('cs-pliable');
 
-  // ⚠️ On ne peut pas animer une largeur vers `auto` : on mesure la largeur
-  // naturelle des tuiles et on la pose en variable. Tant qu'elle n'est pas
-  // mesurée, le repli reste instantané — jamais cassé, juste sans glissé.
-  function mesurerPliable() {
-    if (!actions || !pliable) return;
-    const dedans = pliable.querySelector('.cs-pliable-in');
-    if (!dedans) return;
-    // La largeur naturelle n'existe que DÉPLIÉ. On retire d'abord `a-mesure`
-    // pour que rien ne s'anime pendant la mesure : tout se joue dans la même
-    // image, donc rien ne clignote.
-    const plie = actions.classList.contains('is-plie');
-    actions.classList.remove('a-mesure');
-    if (plie) actions.classList.remove('is-plie');
-    const w = Math.ceil(dedans.getBoundingClientRect().width);
-    if (plie) actions.classList.add('is-plie');
-    if (w > 0) {
-      actions.style.setProperty('--cs-pliable-w', w + 'px');
-      actions.classList.add('a-mesure');
-    }
-  }
+  // ⚠️⚠️ La mesure de largeur a disparu AVEC sa raison d'etre : le dock est
+  // une colonne, le repli s'y joue en opacite et en translation. Elle
+  // retirait puis remettait `is-plie` le temps de mesurer, ce qui ferait
+  // clignoter les pilules a chaque appel.
 
   let _glisse = null;
   function poserReglages(plie, memoriser) {
@@ -167,22 +189,19 @@
   let _t = null;
   window.addEventListener('resize', () => {
     clearTimeout(_t);
-    _t = setTimeout(() => { ajusterHauteur(); mesurerPliable(); }, 80);
+    _t = setTimeout(ajusterHauteur, 80);
   });
 
   // ── État initial ───────────────────────────────────────────────────
-  poserTiroir(lire(CLE_TIROIR) === '1', false);
+  // ⚠️ FERME par defaut : une visite sans choix memorise s'ouvre sur la
+  // carto en grand, et la liste vient au survol du bord droit. Seul un '0'
+  // explicite la laisse ouverte.
+  poserTiroir(lire(CLE_TIROIR) !== '0', false);
   // ⚠️ Repliés PAR DÉFAUT — une visite sans choix mémorisé s'ouvre sur la
   // carto, pas sur ses réglages. Seul un '0' explicite les déplie.
   const memoReglages = lire(CLE_REGLAGE);
   poserReglages(memoReglages === null ? true : memoReglages === '1', false);
   ajusterHauteur();
-  mesurerPliable();
-  // ⚠️ Une police qui arrive après coup change la largeur des libellés : la
-  // mesure d'avant ne vaudrait plus rien.
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(mesurerPliable).catch(() => {});
-  }
 
   // ⚠️ L'entrée en scène PART d'une opacité nulle : dans un onglet en
   // arrière-plan le navigateur met l'animation en pause, et la rangée

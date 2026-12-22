@@ -310,129 +310,16 @@
        glyphe en filigrane. Une seule action est pleine — ouvrir l'éditeur.
        ⚠️ Elle est dans le FLUX : le dessin commence sous elle, et le tiroir le
        pousse au lieu de le recouvrir. C'est ce que montre le board. -->
-  <header class="cs-bar">
-    <div class="cs-id">
-      <span class="cs-id-badge"><span class="cs-id-pt"></span>{{ t('map.title') }}</span>
-      {% if active_entity %}
-        <h1 title="{{ active_entity.name }}">{{ active_entity.name }}</h1>
-      {% else %}
-        <h1 class="is-vide">{{ t('map.no_entity') }}</h1>
-      {% endif %}
-      {% if has_optiqcarto %}
-      <span class="cs-lecture" title="{{ t('map.viewer_readonly') }}">
-        <i class="fa-solid fa-eye"></i>{{ t('map.viewer_readonly') }}
-      </span>
-      {% endif %}
-    </div>
-
-    {# ⚠⚠ Le bouton MARRON : la section de suivi, une fois réduite. Demandé
-       le 2026-12-06 — « même forme que le bouton expand the settings mais
-       marron pas vert, qui vient se placer entre le bouton vert et la
-       section à sa gauche ».
-       ⚠ Il vit ICI, hors de `cs-actions`, donc hors du pliable des réglages :
-       dedans, replier les réglages l'emporterait avec eux.
-       ⚠ Il est rendu MASQUÉ et non absent : le JS l'allume, et un bouton
-       créé à la volée n'aurait ni ses libellés traduits ni sa place. #}
-    {% if etat_carte %}
-    <button type="button" class="cva-rond" id="cva-rond" hidden
-            data-neuf="{{ '1' if etat_carte.nouveau else '0' }}"
-            title="{{ t('carte.b_deplier') }}"
-            aria-label="{{ t('carte.b_deplier') }}"
-            aria-expanded="true" aria-controls="cva-bandeau">
-      <i class="fa-solid fa-chevron-down"></i>
-      {# ⚠⚠ LA PASTILLE. La section est repliée par défaut une fois la carte
-         soumise : une décision qui attend le coordinateur — ou la validation
-         qu'on annonce au champion — ne se verrait donc nulle part.
-         ⚠ `aria-hidden` : un point n'a rien à dire tout seul. C'est le JS qui
-         remplace le libellé du BOUTON, sinon la nouveauté n'existerait que
-         pour l'œil. #}
-      <span class="cva-pastille" id="cva-pastille" hidden aria-hidden="true"></span>
-    </button>
-    {% endif %}
-
-    <div class="cs-actions" id="cs-actions">
-      <!-- ⚠️ Le conteneur INTERNE n'est pas décoratif : le repli s'anime
-           en faisant passer la colonne de grille de `1fr` à `0fr`, et il
-           faut un enfant à largeur propre pour que le contenu GLISSE au
-           lieu de s'écraser. `display: none` ne s'anime pas. -->
-      <span class="cs-pliable" id="cs-pliable">
-        <span class="cs-pliable-in">
-        {% if has_optiqcarto %}
-        <span class="cs-tw">
-          <a href="/cartography/editor" class="cs-t cs-t--editeur"
-             aria-label="{{ t('map.viewer_open_editor') }} — {{ t('map.tt_editor') }}">
-            <span class="cs-t-ic"><i class="fa-solid fa-pen-ruler"></i></span>
-            <span class="cs-t-lab">{{ t('map.viewer_open_editor') }}</span>
-            <i class="fa-solid fa-pen-ruler cs-t-fil" aria-hidden="true"></i>
-          </a>
-          <span class="cs-tt" aria-hidden="true"><b>{{ t('map.viewer_open_editor') }}</b>{{ t('map.tt_editor') }}</span>
-        </span>
-        {% endif %}
-        <span class="cs-tw">
-          <button type="button" id="btn-import-full" class="cs-t cs-t--import"
-                  aria-label="{{ t('map.btn_import_ia') }} — {{ t('map.tt_import_ia') }}">
-            <span class="cs-t-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
-            <span class="cs-t-lab">{{ t('map.btn_import_ia') }}</span>
-            <i class="fa-solid fa-wand-magic-sparkles cs-t-fil" aria-hidden="true"></i>
-          </button>
-          <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_import_ia') }}</b>{{ t('map.tt_import_ia') }}</span>
-        </span>
-        {% if peut_regler_acces %}
-        <span class="cs-tw">
-          <button type="button" id="btn-carto-acces" class="cs-t cs-t--acces"
-                  aria-label="{{ t('map.btn_acces') }} — {{ t('map.tt_acces') }}">
-            <span class="cs-t-ic"><i class="fa-solid fa-user-lock"></i></span>
-            <span class="cs-t-lab">{{ t('map.btn_acces') }}</span>
-            <i class="fa-solid fa-user-lock cs-t-fil" aria-hidden="true"></i>
-          </button>
-          <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_acces') }}</b>{{ t('map.tt_acces') }}</span>
-        </span>
-        {% endif %}
-        <!-- Un INTERRUPTEUR, pas une action : il porte un vrai bouton à
-             bascule, garde sa classe `.active` (posée par activities_map.js) et
-             s'allume en VERT — la couleur de l'état actif dans toute l'app. -->
-        <span class="cs-tw">
-          <button type="button" id="cross-carto-btn" class="cs-t cs-t--cx"
-                  aria-pressed="false"
-                  aria-label="{{ t('map.btn_connections') }} — {{ t('map.cross_carto_title') }}">
-            <span class="cs-t-ic"><i class="fa-solid fa-link cross-carto-icon"></i></span>
-            <span class="cs-t-lab" id="cross-carto-label">{{ t('map.btn_connections') }}</span>
-            <span class="cs-t-switch" aria-hidden="true"><span class="cs-t-switch-pt"></span></span>
-            <span class="cross-carto-dot"></span>
-            <i class="fa-solid fa-link cs-t-fil" aria-hidden="true"></i>
-          </button>
-          <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_connections') }}</b>{{ t('map.cross_carto_title') }}</span>
-        </span>
-        </span>
-      </span>
-
-      <!-- ⚠️ La poignée NE DOIT PAS ressembler aux tuiles qu'elle range :
-           on la prendrait pour un cinquième réglage. C'est une pastille
-           étroite. Et le repli n'emporte QUE ce qui est derrière elle : la
-           tuile PRIMAIRE reste dehors, toujours à un clic.
-           ⚠️ C'est « Gérer les entités » qui l'occupe, et plus « Ouvrir
-           l'éditeur » : sur une instance qui porte quinze cartos, choisir
-           celle qu'on regarde est le geste du quotidien — et sans carto du
-           tout, c'était la SEULE chose utile de la page, rangée derrière un
-           chevron replié par défaut. L'éditeur a pris sa place dans le
-           pliable. -->
-      <button type="button" class="cs-plier" id="cs-plier" data-cs="actions"
-              title="{{ t('map.sc_actions_plier') }}" aria-label="{{ t('map.sc_actions_plier') }}"
-              aria-expanded="true" aria-controls="cs-pliable">
-        <i class="fa-solid fa-chevron-right"></i>
-      </button>
-
-      <span class="cs-tw cs-tw--prim">
-        <button type="button" id="carto-wizard-btn" class="cs-t cs-t--prim"
-                aria-label="{{ t('map.btn_entities') }} — {{ t('map.tt_entities') }}">
-          <span class="cs-t-ic"><i class="fa-solid fa-building-columns"></i></span>
-          <span class="cs-t-lab">{{ t('map.btn_entities') }}</span>
-          <i class="fa-solid fa-building-columns cs-t-fil" aria-hidden="true"></i>
-        </button>
-        <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_entities') }}</b>{{ t('map.tt_entities') }}</span>
-      </span>
-    </div>
-  </header>
+  {# ⚠️ Le <h1> survit a la barre : c'est le repere de niveau 1 de la page.
+     Masque a l'oeil (la cellule de navigation porte le nom), il reste lu par
+     les lecteurs d'ecran — une page sans h1 n'a plus de point d'entree. #}
+  {# ⚠️⚠️ UN SEUL <h1>. Il en portait un second a l'interieur : le navigateur
+     repare l'imbrication en fermant le premier, donc le nom SORT du conteneur
+     masquant et s'affiche en gros a cote de la cellule. Meme famille que le
+     fragment qui traverse une balise dans guide.html. #}
+  <h1 class="cs-h1-lu">
+    {% if active_entity %}{{ active_entity.name }}{% else %}{{ t('map.no_entity') }}{% endif %}
+  </h1>
 
   <!-- CONTENU PRINCIPAL -->
   <div class="carto-container">
@@ -783,6 +670,25 @@
       <!-- Les gestes de l'ÉCRAN, posés au coin du dessin : ils ne parlent pas
            des données, et c'est là qu'on les cherche en regardant la carte.
            Recadrer est le plus utile des trois — il est le plus gros. -->
+      {# ⚠️ Le bouton marron suit la barre qui le portait. Il vit avec les
+         gestes de l'ecran, et toujours HORS de `cs-actions` : dedans,
+         replier les reglages l'emporterait avec eux. #}
+      {% if etat_carte %}
+      <button type="button" class="cva-rond" id="cva-rond" hidden
+              data-neuf="{{ '1' if etat_carte.nouveau else '0' }}"
+              title="{{ t('carte.b_deplier') }}"
+              aria-label="{{ t('carte.b_deplier') }}"
+              aria-expanded="true" aria-controls="cva-bandeau">
+        <i class="fa-solid fa-chevron-down"></i>
+        {# ⚠⚠ LA PASTILLE. La section est repliée par défaut une fois la carte
+           soumise : une décision qui attend le coordinateur — ou la validation
+           qu'on annonce au champion — ne se verrait donc nulle part.
+           ⚠ `aria-hidden` : un point n'a rien à dire tout seul. C'est le JS qui
+           remplace le libellé du BOUTON, sinon la nouveauté n'existerait que
+           pour l'œil. #}
+        <span class="cva-pastille" id="cva-pastille" hidden aria-hidden="true"></span>
+      </button>
+      {% endif %}
       <div class="cs-flottants">
         <button type="button" class="cs-f cs-f--aide"
                 title="{{ t('map.nav_hint') }} {{ t('map.nav_detail') }}"
@@ -796,6 +702,93 @@
         </button>
       </div>
       {% endif %}
+
+      {# ⚠️ LE DOCK. Les cinq actions ne sont plus une rangee dans le flux :
+         elles sortent d'un bouton pose au coin BAS-GAUCHE du dessin, et ne
+         lui prennent que les 52 px de ce bouton. `cs-plier` en est la
+         poignee — c'est lui qui les deplie. #}
+      <div class="cs-actions" id="cs-actions">
+        <!-- ⚠️ Le conteneur INTERNE n'est pas décoratif : le repli s'anime
+             en faisant passer la colonne de grille de `1fr` à `0fr`, et il
+             faut un enfant à largeur propre pour que le contenu GLISSE au
+             lieu de s'écraser. `display: none` ne s'anime pas. -->
+        <span class="cs-pliable" id="cs-pliable">
+          <span class="cs-pliable-in">
+          {% if has_optiqcarto %}
+          <span class="cs-tw">
+            <a href="/cartography/editor" class="cs-t cs-t--editeur"
+               aria-label="{{ t('map.viewer_open_editor') }} — {{ t('map.tt_editor') }}">
+              <span class="cs-t-ic"><i class="fa-solid fa-pen-ruler"></i></span>
+              <span class="cs-t-lab">{{ t('map.viewer_open_editor') }}</span>
+              <i class="fa-solid fa-pen-ruler cs-t-fil" aria-hidden="true"></i>
+            </a>
+            <span class="cs-tt" aria-hidden="true"><b>{{ t('map.viewer_open_editor') }}</b>{{ t('map.tt_editor') }}</span>
+          </span>
+          {% endif %}
+          <span class="cs-tw">
+            <button type="button" id="btn-import-full" class="cs-t cs-t--import"
+                    aria-label="{{ t('map.btn_import_ia') }} — {{ t('map.tt_import_ia') }}">
+              <span class="cs-t-ic"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+              <span class="cs-t-lab">{{ t('map.btn_import_ia') }}</span>
+              <i class="fa-solid fa-wand-magic-sparkles cs-t-fil" aria-hidden="true"></i>
+            </button>
+            <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_import_ia') }}</b>{{ t('map.tt_import_ia') }}</span>
+          </span>
+          {% if peut_regler_acces %}
+          <span class="cs-tw">
+            <button type="button" id="btn-carto-acces" class="cs-t cs-t--acces"
+                    aria-label="{{ t('map.btn_acces') }} — {{ t('map.tt_acces') }}">
+              <span class="cs-t-ic"><i class="fa-solid fa-user-lock"></i></span>
+              <span class="cs-t-lab">{{ t('map.btn_acces') }}</span>
+              <i class="fa-solid fa-user-lock cs-t-fil" aria-hidden="true"></i>
+            </button>
+            <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_acces') }}</b>{{ t('map.tt_acces') }}</span>
+          </span>
+          {% endif %}
+          <!-- Un INTERRUPTEUR, pas une action : il porte un vrai bouton à
+               bascule, garde sa classe `.active` (posée par activities_map.js) et
+               s'allume en VERT — la couleur de l'état actif dans toute l'app. -->
+          <span class="cs-tw">
+            <button type="button" id="cross-carto-btn" class="cs-t cs-t--cx"
+                    aria-pressed="false"
+                    aria-label="{{ t('map.btn_connections') }} — {{ t('map.cross_carto_title') }}">
+              <span class="cs-t-ic"><i class="fa-solid fa-link cross-carto-icon"></i></span>
+              <span class="cs-t-lab" id="cross-carto-label">{{ t('map.btn_connections') }}</span>
+              <span class="cs-t-switch" aria-hidden="true"><span class="cs-t-switch-pt"></span></span>
+              <span class="cross-carto-dot"></span>
+              <i class="fa-solid fa-link cs-t-fil" aria-hidden="true"></i>
+            </button>
+            <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_connections') }}</b>{{ t('map.cross_carto_title') }}</span>
+          </span>
+          </span>
+        </span>
+
+        <!-- ⚠️ La poignée NE DOIT PAS ressembler aux tuiles qu'elle range :
+             on la prendrait pour un cinquième réglage. C'est une pastille
+             étroite. Et le repli n'emporte QUE ce qui est derrière elle : la
+             tuile PRIMAIRE reste dehors, toujours à un clic.
+             ⚠️ C'est « Gérer les entités » qui l'occupe, et plus « Ouvrir
+             l'éditeur » : sur une instance qui porte quinze cartos, choisir
+             celle qu'on regarde est le geste du quotidien — et sans carto du
+             tout, c'était la SEULE chose utile de la page, rangée derrière un
+             chevron replié par défaut. L'éditeur a pris sa place dans le
+             pliable. -->
+        <button type="button" class="cs-plier" id="cs-plier" data-cs="actions"
+                title="{{ t('map.sc_actions_plier') }}" aria-label="{{ t('map.sc_actions_plier') }}"
+                aria-expanded="true" aria-controls="cs-pliable">
+          <i class="fa-solid fa-chevron-right"></i>
+        </button>
+
+        <span class="cs-tw cs-tw--prim">
+          <button type="button" id="carto-wizard-btn" class="cs-t cs-t--prim"
+                  aria-label="{{ t('map.btn_entities') }} — {{ t('map.tt_entities') }}">
+            <span class="cs-t-ic"><i class="fa-solid fa-building-columns"></i></span>
+            <span class="cs-t-lab">{{ t('map.btn_entities') }}</span>
+            <i class="fa-solid fa-building-columns cs-t-fil" aria-hidden="true"></i>
+          </button>
+          <span class="cs-tt" aria-hidden="true"><b>{{ t('map.btn_entities') }}</b>{{ t('map.tt_entities') }}</span>
+        </span>
+      </div>
     </div>
     <aside class="carto-right cs-tiroir" id="carto-right">
       <div class="activities-panel-header">
@@ -836,6 +829,11 @@
     </aside>
     <!-- Rouvrir le tiroir quand il est replié : une languette collée au bord,
          sinon rien ne dirait qu'il existe encore. -->
+    {# ⚠️ La bande sensible du bord droit : c'est elle qu'on survole pour
+       ouvrir la liste. La languette seule (26 px) demanderait de viser.
+       Elle ne prend AUCUN clic quand la liste est ouverte — voir le CSS. #}
+    <div class="cs-bord" id="cs-bord" aria-hidden="true"></div>
+
     <button type="button" class="cs-languette" data-cs="panneau" id="cs-languette"
             title="{{ t('map.sc_panneau_ouvrir') }}" aria-label="{{ t('map.sc_panneau_ouvrir') }}">
       <span class="cs-languette-ic"><i class="fa-solid fa-list-check"></i></span>
