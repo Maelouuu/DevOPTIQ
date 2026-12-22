@@ -18205,6 +18205,102 @@ pour qu'un debordement vertical ne les rallume pas.
   pages se fait page par page, jamais par `location.href` dans une boucle.
 ---
 
+### LA PEAU POP, et ce que la premiere livraison avait oublie (2026-12-22)
+
+« Cela n'a pas grand-chose a voir avec la version sur laquelle on s'etait mis
+d'accord — ou est passe notre style pop retouche, vert avec nos touches de
+bleu ? » Le reproche etait exact, et son diagnostic aussi.
+
+⚠️⚠️ **Je n'avais implante que la NAV.** Le prototype retenu portait une peau
+entiere — palette FORET, contours d'encre, ombres dures — et rien de tout cela
+n'avait ete pose : la page gardait son rose fuchsia, et la colonne s'ajoutait
+dessus. Une livraison qui ne prend qu'une moitie d'un accord ne se voit pas
+dans un diff ; elle se voit a l'ecran, et c'est l'utilisateur qui la trouve.
+
+#### Deux leviers, et le premier fait presque tout
+
+⚠️ **1 · LES JETONS.** Toute la rangee du haut est peinte par treize
+proprietes declarees sur `.carto-scene` (`--cs-r*` la famille principale,
+`--cs-v*` l'etat actif, les deux encres). Les redefinir repeint d'un coup les
+58 endroits qui les lisent, sans toucher a une regle de mise en page. La
+famille principale passe du rose fuchsia au **CYAN** (c'est la couleur
+d'action du prototype) et l'etat actif au **CITRON**.
+
+⚠️ **2 · Mais 121 valeurs etaient ecrites EN DUR**, sur douze familles —
+les jetons ne les atteignaient pas, et trois tuiles restaient fuchsia au
+milieu du reste. Repeintes **par REGLE** et non par substitution globale : une
+substitution globale toucherait aussi les commentaires qui citent une valeur,
+et les selecteurs qu'on epargne. Mesure : **154 valeurs repeintes, 9
+epargnees, 10 restantes — toutes dans `cross-*`**.
+
+⚠️ **`cross-*` est EPARGNE, et ce n'est pas un oubli** : le badge rose
+inter-cartos est une couleur SEMANTIQUE, que le design system conserve au meme
+titre que les feux d'evaluation. Une peau de page ne repeint pas un signal.
+
+#### Le POP : des contours, pas des halos
+
+Contours d'ENCRE et ombres DURES (`Npx Npx 0 0`), jamais de flou — c'est ce
+qui distingue cette peau d'un habillage ordinaire.
+⚠️ Le contour se pose en `box-shadow: 0 0 0 2.5px`, jamais en `border` : une
+bordure change la taille de la boite et decalerait toute la rangee.
+
+#### ⚠️⚠️ Changer un fond, c'est changer son encre
+
+La cellule d'identite est devenue blanche, et son texte — ecrit en blanc parce
+qu'elle vivait sur le verre sombre de la barre — est devenu **invisible** :
+mesure, contraste **1** sur trois de ses quatre textes. Le defaut ne se voit
+pas en lisant la regle qu'on ecrit, il se voit en lisant celles qu'on ne
+touche pas.
+
+#### ⚠️⚠️ La reserve n'est peinte par PERSONNE
+
+La scene ne couvre pas les 82 px que la colonne prend au corps, ni les 75
+de la cellule. Le corps etant transparent, ces deux bandes montraient le
+fond du NAVIGATEUR : deux bandes noires autour d'une page claire. Le meme
+fond est donc pose sur le corps — deux declarations, donc un controle garde
+leur egalite. C'est la regle generale : un corps transparent montre le fond
+de son hote, jamais le sien.
+
+#### Ce qui vit AILLEURS, et qu'il faut aller chercher
+
+- **La mini map** : son en-tete et son cadre sont dans le viewer et dans
+  `optiqcarto/style.css`. ⚠️ Cette derniere est PARTAGEE avec l'editeur et
+  recopiee dans le depot OptiqCarto : on ne la touche pas. L'override vit dans
+  la feuille en ligne du viewer, lue APRES a specificite egale — elle gagne
+  ici sans rien changer la-bas.
+- **La cellule et la colonne** vivent dans la barre de navigation, hors de
+  `.carto-scene` : les jetons ne les atteignent pas, elles portent leurs
+  valeurs en clair.
+
+#### ⚠️ Le residu : 281 classes mortes, et ce qu'il n'explique PAS
+
+Question posee en meme temps : « n'y a-t-il pas du residu de structure qui
+emmele le tout ? » Mesure sur les 630 classes declarees dans
+`cartography.css` : **281 sont introuvables dans tout le depot**, dont six
+groupes entiers dont le prefixe n'existe nulle part (`cds-`, `access-`,
+`insights-`, `hub-`, `dropzone-`, `processing-`) — soit **121 regles, ~378
+lignes** mortes a coup sur. Ce sont les restes de l'ancien assistant VSDX, des
+panneaux SCS/VCM et de la modale d'acces retiree, que CLAUDE.md signale depuis
+des mois sans que personne les ait enleves.
+
+⚠️ **Mais il n'explique RIEN de ce qui se voyait** : une regle dont aucun
+element ne porte la classe n'a aucun effet. Le menage reste a faire, et il se
+fait a part — pas au milieu d'une passe de style, ou l'on ne saurait plus ce
+qui a change quoi.
+
+#### ⚠️ Deux pieges d'outillage
+
+- ⚠️⚠️ **Le shell evalue les backticks d'une chaine passee a `node -e`** : un
+  commentaire qui citait `--t-*` entre backticks est ressorti ampute, et bash
+  a repondu « --t-*: command not found » au milieu d'un script qui a par
+  ailleurs reussi. Tout code qui porte des backticks ou du texte francais
+  s'ecrit dans un FICHIER, jamais inline.
+- ⚠️ **Une ancre de remplacement se releve sur le fichier**, pas de memoire :
+  l'indentation du viewer etait de six espaces, pas quatre, et le script a
+  echoue APRES avoir deja ecrit l'autre fichier. Un script qui touche deux
+  fichiers verifie ses deux ancres AVANT d'ecrire le premier.
+---
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

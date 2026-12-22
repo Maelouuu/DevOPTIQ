@@ -900,10 +900,18 @@ class TestLEnTeteDuVisuelSeVOIT:
     def test_elle_est_ASSORTIE_au_cadre(self):
         """Les deux seuls éléments colorés du panneau. ⚠️ On garde l'ÉGALITÉ,
         jamais une couleur épinglée : une valeur épinglée tombe à la première
-        palette, une égalité survit."""
-        css = _lire(os.path.join(STATIC, "style.css"))
-        cadre = css[css.index("#carto-minimap .mini-frame"):]
-        cadre = cadre[:cadre.index("}")]
+        palette, une égalité survit.
+
+        ⚠️⚠️ On lit la règle qui GAGNE. Le cadre est déclaré deux fois : dans
+        `optiqcarto/style.css`, PARTAGÉE avec l'éditeur et recopiée dans le
+        dépôt OptiqCarto — donc qu'on ne touche pas — et dans la feuille en
+        ligne du viewer, lue après à spécificité égale. Lire la première
+        faisait accuser une page dont le rendu est juste."""
+        cadre = _bloc_viewer("#carto-minimap .mini-frame")
+        if not cadre.strip():
+            css = _lire(os.path.join(STATIC, "style.css"))
+            cadre = css[css.index("#carto-minimap .mini-frame"):]
+            cadre = cadre[:cadre.index("}")]
         teinte = re.search(r"stroke:\s*#([0-9a-fA-F]{6})", cadre)
         assert teinte, cadre
         entete = _bloc_viewer("#carto-minimap .mini-header")

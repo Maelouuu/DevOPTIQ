@@ -93,12 +93,28 @@
        l'ensemble se lit comme une pièce. 200 × 22 px ne crie pas — c'est la
        même place que prend l'en-tête sombre dans l'éditeur. */
     #carto-minimap {
-      border-color: #fbcfe8;
+      border-color: #0f2a1d;
     }
     #carto-minimap .mini-header {
-      background: linear-gradient(135deg, #ec4899, #be185d);
-      border-bottom: 1px solid #be185d;
+      background: linear-gradient(135deg, #06b6d4, #0e7490);
+      border-bottom: 1px solid #0f2a1d;
       color: #fff;
+    }
+    /* Le cadre et les poignees : roses dans optiqcarto/style.css, qui est
+       PARTAGE avec l'editeur et recopie dans le depot OptiqCarto. On ne le
+       touche pas : la feuille en ligne du viewer est lue apres, a
+       specificite egale, donc elle gagne ici sans rien changer la-bas. */
+    #carto-minimap .mini-frame {
+      fill: rgba(6, 182, 212, 0.14);
+      stroke: #0e7490;
+    }
+    #carto-minimap .mini-boite {
+      fill: rgba(6, 182, 212, 0.10);
+      stroke: #0e7490;
+    }
+    #carto-minimap .mini-handle {
+      fill: #06b6d4;
+      stroke: #0f2a1d;
     }
     #carto-minimap .mini-grip {
       background-image: radial-gradient(rgba(255, 255, 255, 0.85) 1px, transparent 1px);
