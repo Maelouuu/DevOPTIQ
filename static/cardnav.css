@@ -316,17 +316,24 @@
   height: 42px;
   padding: 0;
   margin-left: 6px;
+  /* ⚠️ PLUS DE CERCLE : « enleve le cercle transparent au tour, garde
+     juste la loupe » (22/12). Un anneau vide autour d'une icone ne dit rien
+     de plus qu'elle, et dans cette barre il se lisait comme une pastille de
+     page a moitie effacee. Le rayon reste pour la pastille de ce qui attend,
+     qui se pose a son coin. */
   border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.40);
+  border: 0;
   background: transparent;
   color: #ffffff;
-  font-size: 13px;
+  /* L'icone porte seule, donc elle grandit. */
+  font-size: 15px;
   cursor: pointer;
-  transition: background .14s, border-color .14s;
+  transition: color .14s, transform .14s;
 }
+/* Le survol n'allume plus un fond : l'icone s'eclaire et se leve d'un pixel. */
 .nav-bienvenue:hover {
-  background: rgba(255, 255, 255, 0.10);
-  border-color: rgba(255, 255, 255, 0.55);
+  color: #d7fff0;
+  transform: translateY(-1px);
 }
 
 /* ⚠️⚠️ LA PASTILLE DE CE QUI ATTEND (09/12). Le rappel vivait dans la fenêtre
@@ -344,7 +351,11 @@
    ⚠️ AMBRE, la couleur de la gouvernance — et un anneau sombre pour qu'elle
    se détache du verre de la nav, qui est clair par transparence. */
 .nav-bienvenue { position: relative; }
-.nav-bienvenue.a-du-neuf { border-color: rgba(245, 158, 11, 0.75); }
+/* ⚠️ ROUGE, et non plus ambre : « le orange pour le bouton qui affiche
+   la popup c'est pas beau, met autre chose (rouge par exemple) » (22/12).
+   ⚠️ Le cercle etant parti, `a-du-neuf` ne peint plus de bordure : c'est
+   la PASTILLE qui porte desormais seule le signal. */
+.nav-bienvenue.a-du-neuf { color: #ffffff; }
 .nav-bienvenue-n {
   position: absolute;
   top: -3px;
@@ -356,8 +367,8 @@
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: #f59e0b;
-  color: #3f2504;
+  background: #ef4444;
+  color: #ffffff;
   border: 2px solid rgba(40, 40, 40, 0.65);
   font-size: 10.5px;
   font-weight: 800;
@@ -480,7 +491,7 @@
   flex-shrink: 0;
   display: flex; align-items: center;
   gap: 4px;
-  height: 54px;
+  height: 56px;
   padding: 0 6px;
   border-radius: 999px;
   border: 1.5px solid #49e8a4;
@@ -577,13 +588,17 @@
   flex-shrink: 0;
   background: #49e8a4;
   color: #06331f;
-  font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em;
+  font-size: 13.5px; font-weight: 700; letter-spacing: 0.02em;
   box-shadow: 0 1px 5px rgba(0, 0, 0, 0.3);
 }
 
 .nav-moi-nom {
   color: #ffffff;
-  font-size: 13.5px; font-weight: 700;
+  /* ⚠️ 15 px et non 13,5 : « intenssifie la taille du nom user et de
+     l'entite, c'est ecrit en un peu trop petit » (22/12). Sur une page qui
+     porte `zoom: .8`, 13,5 px etaient rendus a 10,8 px REELS — sous le
+     plancher de 11 de l'echelle typographique. */
+  font-size: 15px; font-weight: 700;
   white-space: nowrap;
   max-width: 150px;
   overflow: hidden; text-overflow: ellipsis;
@@ -594,15 +609,16 @@
    à sa gauche par son fond et son chevron — on voit qu'il se clique. */
 .nav-moi-carto {
   display: flex; align-items: center; gap: 7px;
-  height: 36px;
-  padding: 0 11px;
+  height: 38px;
+  padding: 0 12px;
   border: 0;
   /* Pilule elle aussi : un rectangle arrondi DANS une pilule se voit. */
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.13);
   color: #ffffff;
   font-family: inherit;
-  font-size: 12.5px; font-weight: 600;
+  /* Meme raison : 12,5 px tombaient a 10 px reels. */
+  font-size: 14px; font-weight: 600;
   cursor: pointer;
   min-width: 0;
   transition: background .16s ease;
@@ -998,6 +1014,13 @@
     width: auto; max-width: min(420px, calc(100vw - var(--nav-col) - 36px));
     z-index: 1001;
   }
+
+  /* ⚠️ Le FOND de la cellule sur la page Carte se regle dans
+     `static/cartography.css` (section « LA CELLULE D'IDENTITE ET LA
+     COLONNE ») : cette feuille-la est chargee APRES celle-ci, donc a
+     specificite egale c'est elle qui gagne. Une regle posee ICI ne
+     s'appliquerait pas du tout, et on la lirait en croyant qu'elle decide —
+     c'est exactement ce qui vient d'arriver. */
 }
 
 @media (min-width: 901px) and (max-width: 1180px) {

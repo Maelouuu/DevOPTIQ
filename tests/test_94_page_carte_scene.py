@@ -672,9 +672,16 @@ class TestLeStyleDuPrototype:
         assert "bottom: auto" in bloc, bloc
 
     def test_le_dock_revient_au_coin_BAS_GAUCHE(self):
-        """Le decalage de 238 px qui evitait la mini map n'a plus d'objet."""
+        """Le decalage de 238 px qui evitait la mini map n'a plus d'objet.
+
+        ⚠️ REECRIT le 22/12 au soir : il affirmait 22 px. « le bouton +
+        n'est pas assez a gauche dans l'angle » — le dock s'aligne desormais
+        sur les 14 px des deux gestes de l'ecran (`.cs-flottants`, coin
+        bas-droit). Deux coins du meme dessin ne se posent pas a deux
+        distances differentes du bord.
+        """
         corps = _corps(_css_nu(), ".carto-scene .cs-actions")
-        assert "left: 22px" in corps, corps
+        assert "left: 14px" in corps and "bottom: 14px" in corps, corps
 
     def test_le_bouton_prend_le_vocabulaire_POP(self):
         """⚠️⚠️ Le selecteur DOIT porter `.is-plie` : la regle d'origine du

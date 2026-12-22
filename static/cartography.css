@@ -6553,16 +6553,31 @@ body.a-carto-scene {
      elle vivait sur le verre sombre de la barre. Pose sur du blanc sans
      toucher a l'encre, il devient invisible : mesure, contraste 1 sur
      trois des quatre textes. Changer un fond, c'est changer son encre. */
+  /* ⚠️⚠️ LE VERT-NUIT, et c'est un RENVERSEMENT du 22/12 au matin. La peau
+     pop l'avait passee au BLANC, avec son encre retournee — « changer un
+     fond, c'est changer son encre ». Mais ce blanc-la se pose sur une
+     feuille deja presque blanche : « change le fond blanc stp cela ne vas
+     pas avec le fond de page deja blanc » (22/12 au soir). Elle prend donc
+     le fond de la COLONNE — meme vert-nuit, meme opacite — et les deux
+     objets de cette barre se lisent enfin comme une famille. L'encre
+     reclaircit avec lui, dans l'autre sens cette fois. */
   body.a-carto-scene .nav-moi {
-    background: #fff;
-    color: var(--fo-encre);
+    background: rgba(9, 24, 17, 0.94);
+    backdrop-filter: blur(18px) saturate(1.5);
+    -webkit-backdrop-filter: blur(18px) saturate(1.5);
+    color: #ffffff;
     box-shadow: 0 0 0 2.5px #0f2a1d, 4px 4px 0 0 #a3e635;
   }
   body.a-carto-scene .nav-moi-nom,
   body.a-carto-scene .nav-moi-carto-n,
   body.a-carto-scene .nav-moi-ch,
-  body.a-carto-scene .nav-moi-carto { color: var(--fo-encre); }
-  body.a-carto-scene .nav-moi-carto:hover { background: var(--fo-champ); }
+  body.a-carto-scene .nav-moi-carto { color: #ffffff; }
+  /* Sur ce fond-la, le bouton de carto doit remonter : a 13 % de blanc il
+     disparaissait. */
+  body.a-carto-scene .nav-moi-carto { background: rgba(255, 255, 255, 0.10); }
+  body.a-carto-scene .nav-moi-carto:hover,
+  body.a-carto-scene .nav-moi-carto.est-ouvert { background: rgba(255, 255, 255, 0.20); }
+  body.a-carto-scene .nav-moi-av { background: #a3e635; color: #0f2a1d; }
   body.a-carto-scene .nav-moi:hover {
     box-shadow: 0 0 0 2.5px #0f2a1d, 6px 6px 0 0 #a3e635;
   }
@@ -6628,6 +6643,13 @@ body.a-carto-scene {
 .carto-scene .cs-actions > .cs-pliable { order: 0; }
 .carto-scene .cs-actions > .cs-tw--prim { order: 1; }
 .carto-scene .cs-actions > .cs-plier { order: 2; }
+/* ⚠️⚠️ `align-self: flex-start`, et c'est une correction de FOND :
+   `.cs-plier` porte `align-self: center` depuis l'ancienne barre
+   HORIZONTALE, ou centrer voulait dire VERTICALEMENT. Dans une colonne, la
+   meme declaration centre HORIZONTALEMENT : le bouton derivait de la moitie
+   de la largeur des pilules — mesure, 83 px du bord au lieu de 14, soit
+   69 px. Le dock, lui, etait bien pose dans l'angle. */
+.carto-scene .cs-actions > .cs-plier { align-self: flex-start; }
 .carto-scene .cs-actions > * { pointer-events: auto; }
 
 /* ⚠️⚠️ Le pliable perd TOUTE sa mecanique horizontale : elle animait une
@@ -6832,8 +6854,12 @@ body.a-carto-scene {
    ⚠️⚠️ La mini map lui rend la place : elle est passee en haut a droite le
    22/12, justement pour degager ce coin. Le decalage de 238 px qui
    l'evitait n'a plus d'objet. */
+/* ⚠️ DANS L'ANGLE, aux memes 14 px que les deux gestes de l'ecran
+   (`.cs-flottants`, coin bas-droit) : a 22 px il flottait, et deux coins du
+   meme dessin ne se posent pas a deux distances differentes du bord. */
 .carto-scene .cs-actions {
-  left: 22px;
+  left: 14px;
+  bottom: 14px;
 }
 
 /* Le bouton : le vocabulaire POP du reste de la page — contour d'encre et

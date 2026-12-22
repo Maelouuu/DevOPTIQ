@@ -300,6 +300,30 @@ def bienvenue_vue():
                     "signature": signature})
 
 
+@changelog_bp.route('/api/bienvenue/profil', methods=['GET'])
+def bienvenue_profil():
+    """Vos rôles, vos niveaux et vos rendez-vous — pour la fenêtre d'accueil.
+
+    ⚠️⚠️ Une route à part, et c'est la règle de `Code/bienvenue.py` : tout ce
+    que la fenêtre rend se paie à CHAQUE page, puisque le gabarit la rend même
+    fermée. `profil()` fait une dizaine de requêtes ; elle n'est donc appelée
+    qu'à l'OUVERTURE, et la fenêtre s'affiche sans l'attendre.
+
+    ⚠️ En GET, et sur SOI : il n'y a pas de `user_id` à passer. La fenêtre
+    parle de la personne qui la lit, et rien d'autre.
+    """
+    from Code.bienvenue import profil
+    from Code.permissions import current_user
+
+    if current_user() is None:
+        return jsonify({"ok": False, "error": "Non connecté"}), 401
+    try:
+        d = profil()
+    except Exception as e:  # noqa: BLE001 — jamais bloquant pour la fenêtre
+        return jsonify({"ok": False, "error": str(e)}), 200
+    return jsonify(d or {"ok": False}), 200
+
+
 @changelog_bp.route('/api/changelog', methods=['GET'])
 def get_changelog():
     global _changelog_cache

@@ -18581,6 +18581,232 @@ debordement, zero erreur console.
 
 ---
 
+
+### LA FENÊTRE D'ACCUEIL REFONDUE, et cinq détails de la page Carte (2026-12-22)
+
+Six points d'un coup. Les cinq premiers sont des détails — dont deux cachaient
+un vrai défaut — le sixième est la refonte de la fenêtre de bienvenue.
+
+#### ⚠️⚠️ Le bouton + : `align-self: center` le décalait de 69 px
+
+« Le bouton + n'est pas assez à gauche dans l'angle. » Le DOCK, lui, était bien
+posé à 14 px du bord — mesuré. C'est le BOUTON qui dérivait : `.cs-plier` porte
+`align-self: center` depuis l'ancienne barre HORIZONTALE, où « centrer » voulait
+dire VERTICALEMENT. Dans la colonne du dock, la même déclaration centre
+HORIZONTALEMENT, et le bouton se posait à la moitié de la largeur des pilules —
+relevé **83 px du bord au lieu de 14**, soit exactement la moitié des 192 px de
+leur largeur, moins son propre rayon.
+
+⚠️ Un sélecteur hérité d'une mise en page retirée ne « ne fait rien » : il fait
+autre chose. Le dock et les deux gestes de l'écran se posent désormais aux
+mêmes 14 px, et c'est symétrique.
+
+#### ⚠️⚠️ La cellule était peinte par UNE AUTRE FEUILLE
+
+« Change le fond blanc stp cela ne vas pas avec le fond de page déjà blanc. »
+Ma première correction, posée dans `cardnav.css`, **ne s'appliquait pas du
+tout** : la peau pop du matin même pose `background: #fff` sur
+`body.a-carto-scene .nav-moi` dans **`cartography.css`**, qui est chargé APRÈS —
+à spécificité égale, c'est lui qui gagne.
+
+Elle prend donc le vert-nuit de la COLONNE (`rgba(9, 24, 17, .94)`), dans la
+feuille qui décide, et son encre reclaircit avec elle. ⚠️ **Changer un fond,
+c'est changer son encre — dans les deux sens** : la peau du matin avait fait le
+trajet inverse (blanche sur verre sombre → encre d'encre sur blanc), et il faut
+le refaire à l'envers.
+
+⚠️ Le bloc mort de `cardnav.css` est remplacé par un RENVOI, pas effacé en
+silence : une règle qui ne s'applique jamais est pire qu'absente — on la lit et
+on croit qu'elle décide. C'est exactement ce qui vient d'arriver.
+
+#### La typographie de la cellule, et le bouton d'accueil
+
+« Intensifie la taille du nom user et de l'entité, c'est écrit en un peu trop
+petit. » Mesuré : sur une page qui porte `zoom: .8`, « 13,5 px » est rendu à
+**10,8 px RÉELS**, sous le plancher de 11 de l'échelle typographique. Nom
+13,5 → 15, carto 12,5 → 14, avatar 12,5 → 13,5, et la cellule grandit avec eux
+(54 → 56 px).
+
+Le bouton qui rouvre la fenêtre perd son cercle (« enlève le cercle transparent
+au tour, garde juste la loupe ») — un anneau vide autour d'une icône ne dit rien
+de plus qu'elle, et dans cette barre il se lisait comme une pastille de page à
+moitié effacée. Son icône grandit (13 → 15 px) puisqu'elle porte seule, et le
+survol n'allume plus un fond : elle s'éclaire et se lève d'un pixel.
+⚠️ `a-du-neuf` ne peint donc plus de bordure : c'est la **pastille** qui porte
+seule le signal, et elle passe de l'ambre au **rouge `#ef4444`** (« le orange
+pour le bouton qui affiche la popup c'est pas beau »).
+
+#### La mini map : le PANNEAU gardait l'ancienne DA
+
+« Le bleu est bien mais du coup visuellement elle colle à l'ancienne DA. »
+L'en-tête était cyan depuis le matin ; c'est le panneau qui gardait son contour
+gris pâle de 1 px et son ombre FLOUE — exactement ce que la peau pop remplace
+partout ailleurs par un contour d'encre de 2,5 px et une ombre dure.
+⚠️ L'override vit dans le `<style>` en ligne du viewer :
+`static/optiqcarto/style.css` est PARTAGÉE avec l'éditeur et recopiée dans le
+dépôt OptiqCarto. Elle est lue APRÈS, donc elle gagne ici sans rien changer
+là-bas.
+
+---
+
+#### LA FENÊTRE D'ACCUEIL : six sections, deux colonnes
+
+« On garde le bonjour, on doit avoir l'affichage des différents rôles du user,
+de son niveau dans chaque si dispo, on doit avoir ce qu'il l'attend, avec
+l'affichage de notre calendrier mais dans une section. »
+
+| colonne | ce qu'elle porte |
+|---|---|
+| **gauche — ce qui appelle un geste** | propositions reçues · ce qui attend · **vos prochains rendez-vous** · les nouveautés |
+| **droite — vous** | **vos rôles et votre niveau dans chacun** · ce que votre compte ouvre |
+
+⚠️ Les rendez-vous sont à GAUCHE, et c'est une décision mesurée : chez un
+collaborateur sans proposition ni attente, la colonne gauche faisait **362 px**
+et la droite **771**. Et c'est plus juste — un rendez-vous EST une attente,
+simplement datée. Mesuré après : **712 / 712** chez ce collaborateur,
+**790 / 790** chez un administrateur.
+
+⚠️ Les nouveautés restent AVANT les portes dans l'ordre du DOM : c'est leur
+changement qui FAIT apparaître la fenêtre, et c'est l'ordre que retrouvent un
+lecteur d'écran, le clavier et le repli en colonne unique.
+
+#### ⚠️⚠️ Les deux sections neuves se chargent À L'OUVERTURE, jamais au rendu
+
+C'est la règle même de `Code/bienvenue.py` : le gabarit rend la fenêtre **même
+fermée** (pour que sa réouverture n'ait pas besoin d'une seconde voie de rendu),
+donc tout ce qu'`etat()` calcule se paie sur **CHAQUE page**. `profil()` fait une
+dizaine de requêtes — elle n'est appelée que par
+**`GET /api/bienvenue/profil`**, à l'ouverture, une seule fois.
+
+C'est la leçon de `/panel`, qui retenait son HTML le temps d'un appel
+inter-services et annonçait ensuite une panne : le squelette part tout de suite,
+les valeurs arrivent. ⚠️ Et les **LIBELLÉS restent dans le gabarit** — le JS n'y
+pose que des chiffres, des noms et des dates, donc il n'y a toujours qu'un seul
+jeu de libellés à tenir. Un petit catalogue (`WP_I18N`) porte les quelques
+libellés que le JS compose, et son accesseur rend la **CLÉ** quand elle manque,
+jamais un repli français : un repli en dur ne se voit pas.
+
+⚠️ Un échec du profil **RETIRE** les deux sections : une section qui reste sur
+« Chargement… » se lit comme un défaut. Vérifié au banc — plus aucun
+« Chargement… », et la fenêtre reste équilibrée.
+
+#### ⚠️⚠️ La ligne « séances » a quitté `attentes()`
+
+Elle aurait dit la même chose que la section qui les NOMME avec leur date —
+exactement pourquoi « propositions à arbitrer » en est partie le 08/11.
+**Bénéfice net : un COUNT de moins sur CHAQUE page de l'application**, et
+`welcome.wait.sessions` quitte le catalogue avec son dernier lecteur.
+
+#### Vos rôles : le MINIMUM, et NULL ≠ 0
+
+Le niveau d'un rôle est le minimum de ses activités, et il n'existe QUE si
+toutes les activités évaluables sont notées — la règle de tout le module. Une
+moyenne partielle laisserait croire qu'un rôle à moitié noté est tenu.
+
+- ⚠️ On passe par **`apercu_competences.apercu`**, qui sert la vue d'ensemble de
+  la page Compétences : deux calculs d'un même niveau finiraient par afficher
+  deux chiffres, et c'est une enquête qu'on a déjà payée ici. Lui tient en un
+  nombre FIXE de requêtes.
+- ⚠️ **La jauge à quatre pas** est le device de l'application pour un niveau
+  0 → 4 : rien à inventer. Un rôle au niveau 0 a une jauge **VIDE** — c'est
+  exactement ce que 0 veut dire — et un rôle sans verdict une jauge
+  **HACHURÉE**. ⚠️ Mesurées sur CAPTURE, les deux premières versions se
+  ressemblaient trait pour trait : la hachure a été contrastée
+  (`#c3d4c6` sur `#eef3ee`), et le trait de l'attendu épaissi.
+- ⚠️ **Le requis d'un rôle est le PLUS EXIGEANT** de ses activités : c'est la
+  barre à franchir partout pour qu'il soit tenu.
+- ⚠️ Un rôle **sans activité** le DIT (« aucune activité ») : il n'a pas un
+  niveau zéro, il n'a rien à mesurer. C'est le cas du rôle système.
+- ⚠️⚠️ **Le JS pose une CLASSE, jamais `--c`** : `color_for` rend un NOM
+  sémantique (« red », « green »…) et non un hexadécimal — posé dans une
+  variable CSS, « red » rendrait le rouge PUR du navigateur au lieu de la prune
+  de l'application. C'est ainsi que la page Compétences le peint.
+- ⚠️ Et les quatre verdicts sont écrits **EN CLAIR** dans la feuille : les
+  jetons `--cv-*` vivent dans `competences.css`, qui n'est chargé que sur SA
+  page — cette fenêtre s'affiche partout. Même raison qui interdit
+  `--pg-accent` ici.
+
+#### Vos rendez-vous : le calendrier, en SECTION de rappel
+
+« Actuellement notre calendrier fait une page entière dans la page Compétences,
+ici je veux un adapté pour une section de rappel. » Le mois courant en
+miniature — les jours qui portent une séance en cyan plein, aujourd'hui cerclé
+d'encre — puis les trois prochaines nommées, et le lien vers l'agenda complet.
+
+- ⚠️ **Les miennes DES DEUX CÔTÉS** : celles que je tiens et celles où je suis
+  évalué. Un collaborateur n'en tient aucune, et sa section serait vide alors
+  qu'il a des rendez-vous — c'est précisément le rappel demandé.
+- ⚠️ **JAMAIS `_sessions_lisibles`** : celui-là rend
+  `SessionEvaluation.query.all()` pour un statut élevé. Une fenêtre BORNÉE sur
+  `date_prevue` (31 jours en arrière pour les retards, 62 en avant), même
+  appelée à l'ouverture, ne charge pas la table entière.
+- ⚠️ **« Aujourd'hui » vient du SERVEUR** : le navigateur peut être à un autre
+  fuseau, et c'est lui qui décide de ce qui est en retard.
+- ⚠️ Les noms de mois et de jours viennent d'**`Intl`**, dans la langue de la
+  page : douze clés de catalogue seraient douze occasions de divergence pour ce
+  qu'une bibliothèque standard fait déjà (la règle du mini calendrier de la page
+  Temps). Et la semaine commence le LUNDI — `getDay()` rend 0 pour dimanche.
+
+#### La peau : FORÊT, contours d'encre, ombres dures
+
+La fenêtre était indigo→violet. Elle prend le vocabulaire de la page Carte : un
+en-tête de nuit forêt avec ses halos citron et cyan, le **cyan** pour l'action,
+des contours d'encre et des ombres **dures** (`Npx Npx 0 0`, jamais de flou).
+**26 valeurs repeintes** par règle avant la section de peau — jamais par
+substitution globale, qui toucherait aussi les commentaires citant une valeur.
+
+⚠️ **L'ambre des PROPOSITIONS ne bouge pas** : c'est la couleur de la
+gouvernance dans toute l'application, pas un habillage. Les niveaux non plus —
+le tilleul et la prune sont sémantiques. Une peau de page ne repeint pas un
+signal.
+
+⚠️ La carte s'élargit de 1000 à **1080 px** : « avant d'ajouter de la hauteur,
+regarder s'il reste de la largeur ». Mesuré, le défilement d'un administrateur
+tombe de 90 à 61 px à 1600 × 1000, et un collaborateur n'en a aucun.
+
+#### ⚠️ Cinq pièges, tous déjà écrits ici
+
+- ⚠️⚠️ **Un cliquet vise un fragment qui n'est la sous-chaîne de rien d'autre** :
+  `#fff` est contenu dans `#ffffff`, qui est désormais l'ENCRE de la cellule —
+  le cas accusait sa propre correction. On vise `background: #fff`.
+- ⚠️⚠️ **Les DOCSTRINGS comptent comme des commentaires.** Le cas qui vérifie
+  que la route ne prend pas d'identifiant s'est attrapé sur la docstring de
+  cette route, qui explique justement qu'elle n'en prend pas. **Quatorzième
+  occurrence** de cette famille dans ce dépôt.
+- ⚠️ **Un compteur de chaînes naïf attrape du CODE** : `? k + '_1' : k + '_n'`
+  laisse « : k + » entre deux apostrophes consécutives. Le contrôle des phrases
+  en dur vise donc les ACCENTS, pas les chaînes — un contrôle qui crie à tort
+  n'est plus lu. Et pas les mots français nus : les noms de CLASSES en portent
+  les mêmes (`wp-roles`, `est-retard`).
+- ⚠️ **`_mes_roles` lit la session** (par `level_label`) et LÈVE hors requête :
+  il faut `test_request_context`, pas `app_context` — le piège déjà payé par
+  `_domaines_en_ecart`.
+- ⚠️ **Un script qui touche deux fichiers vérifie ses DEUX ancres avant
+  d'écrire le premier.** Payé une fois de plus ici.
+
+#### Mesures
+
+`tests/test_127_fenetre_bienvenue.py` passe de 57 à **98 cas** ; **six cas
+EXISTANTS sont RÉÉCRITS**, jamais supprimés — un cas qui affirme une règle
+remplacée ne garde plus rien, et le supprimer ne garde rien non plus :
+- « un seul `fetch` » → **aucun `fetch` ne décide de l'affichage** (il y en a
+  deux, le second ne touche pas `style.display`) ;
+- « aucun `innerHTML` » → **aucun HTML posé par le script**, et aucun accent ;
+- « les séances sont comptées dans les attentes » → **elles remontent par la
+  section**, et ne sont plus comptées deux fois ;
+- « jamais toute la table » → mesuré sur `_mes_seances`, là où la lecture a
+  lieu ;
+- la liste figée des libellés perd `welcome.wait.sessions` ;
+- `TestAucunLienMort` relève AUSSI les `href` du gabarit — les deux sections
+  neuves y portent leur propre lien.
+
+Éprouvé au banc (`tools/devrun_competences.py` et `tools/devrun_import.py`) à
+1280 × 800 et 1600 × 1000, dans les deux langues, **sur capture** : les trois
+états de rôle présents en même temps, les séances des deux côtés, le cas
+entièrement vide, l'échec du profil, **zéro fuite française sur l'écran
+anglais** (90 textes relevés, attributs compris), zéro débordement horizontal,
+zéro erreur console.
+
 ## Notes importantes (suite)
 
 - `main` = ancienne branche de production, figée depuis mai 2026.

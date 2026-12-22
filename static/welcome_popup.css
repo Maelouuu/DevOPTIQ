@@ -46,7 +46,7 @@
   justify-content: center;
   padding: 24px;
   font-family: var(--pg-font, 'DM Sans', -apple-system, sans-serif);
-  background: rgba(23, 10, 58, .55);
+  background: rgba(8, 22, 15, .55);
   backdrop-filter: blur(8px) saturate(1.2);
   -webkit-backdrop-filter: blur(8px) saturate(1.2);
   opacity: 0;
@@ -60,7 +60,7 @@
 #welcome-popup-card {
   position: relative;
   width: 100%;
-  max-width: 1000px;
+  max-width: 1080px;
   /* ⚠️ PAS de `vh` : les unités de fenêtre passent elles aussi par le `zoom`
      du body, ce qui bornait la carte à 76 % de la hauteur réelle et faisait
      passer les nouveautés sous le pli. On se mesure sur le VOILE, qui couvre
@@ -72,8 +72,8 @@
   background: var(--card, #ffffff);
   border-radius: 18px;
   box-shadow:
-    0 0 0 1px rgba(79, 70, 229, .14),
-    0 24px 60px -12px rgba(49, 20, 110, .42),
+    0 0 0 1px rgba(15, 42, 29, .14),
+    0 24px 60px -12px rgba(6, 26, 17, .42),
     0 8px 20px -8px rgba(15, 23, 42, .25);
   transform: translateY(16px) scale(.98);
   opacity: 0;
@@ -108,9 +108,9 @@ body:has(.pg-root) #welcome-popup-card {
   padding: 22px 60px 22px 30px;
   color: #ffffff;
   background:
-    radial-gradient(ellipse at 88% 8%, rgba(167, 139, 250, .55) 0%, transparent 58%),
-    radial-gradient(ellipse at 6% 92%, rgba(56, 189, 248, .30) 0%, transparent 55%),
-    linear-gradient(135deg, #2e1065 0%, #4c1d95 42%, #5b21b6 70%, #4338ca 100%);
+    radial-gradient(ellipse at 88% 8%, rgba(163, 230, 53, .26) 0%, transparent 58%),
+    radial-gradient(ellipse at 6% 92%, rgba(34, 211, 238, .30) 0%, transparent 55%),
+    linear-gradient(135deg, #0f2a1d 0%, #163a27 42%, #14453a 70%, #0e3f42 100%);
 }
 /* Un rai de lumière en diagonale : du relief sans une couleur de plus. */
 .wp-rayon {
@@ -201,7 +201,7 @@ body:has(.pg-root) #welcome-popup-card {
   border-radius: 12px;
   font-size: 14px;
   line-height: 1.5;
-  color: rgba(237, 233, 254, .96);
+  color: rgba(226, 250, 232, .96);
 }
 .wp-tier strong {
   font-weight: 700;
@@ -222,18 +222,18 @@ body:has(.pg-root) #welcome-popup-card {
   align-items: start;
   padding: 24px 30px 20px;
   scrollbar-width: thin;
-  scrollbar-color: #ddd6fe transparent;
+  scrollbar-color: #cfe6d4 transparent;
 }
 #welcome-popup-body::-webkit-scrollbar {
   width: 10px;
 }
 #welcome-popup-body::-webkit-scrollbar-thumb {
-  background: #ddd6fe;
+  background: #cfe6d4;
   border: 3px solid #ffffff;
   border-radius: var(--r-pill, 999px);
 }
 #welcome-popup-body::-webkit-scrollbar-thumb:hover {
-  background: #c4b5fd;
+  background: #a9d4b6;
 }
 
 .wp-col {
@@ -241,10 +241,10 @@ body:has(.pg-root) #welcome-popup-card {
 }
 /* Le filet sépare les deux colonnes sur toute la hauteur de la plus grande :
    `stretch` prime sur le `align-items: start` de la grille. */
-.wp-col--portes {
+.wp-col--vous {
   align-self: stretch;
   padding-left: 30px;
-  border-left: 1px solid #ede9fe;
+  border-left: 1px solid #e4efe5;
 }
 
 .wp-bloc {
@@ -263,17 +263,17 @@ body:has(.pg-root) #welcome-popup-card {
   font-weight: 700;
   letter-spacing: .10em;
   text-transform: uppercase;
-  color: #6d28d9;
+  color: #2f6b4f;
 }
 .wp-compte {
   padding: 1px 9px;
-  background: #f5f3ff;
-  border: 1px solid #ddd6fe;
+  background: #f1f8f2;
+  border: 1px solid #cfe6d4;
   border-radius: var(--r-pill, 999px);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0;
-  color: #6d28d9;
+  color: #2f6b4f;
 }
 
 /* ---- Ce qui attend ---- */
@@ -397,7 +397,7 @@ body:has(.pg-root) #welcome-popup-card {
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid #ede9fe;
+  border: 1px solid #e4efe5;
   border-radius: 12px;
   overflow: hidden;
   background: #fdfcff;
@@ -407,7 +407,7 @@ body:has(.pg-root) #welcome-popup-card {
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border-bottom: 1px solid #ede9fe;
+  border-bottom: 1px solid #e4efe5;
 }
 .wp-new:last-child {
   border-bottom: 0;
@@ -421,9 +421,9 @@ body:has(.pg-root) #welcome-popup-card {
   justify-content: center;
   border-radius: 9px;
   font-size: 13px;
-  color: #6d28d9;
-  background: #f5f3ff;
-  border: 1px solid #ddd6fe;
+  color: #2f6b4f;
+  background: #f1f8f2;
+  border: 1px solid #cfe6d4;
 }
 .wp-new-txt {
   flex: 1 1 auto;
@@ -457,7 +457,7 @@ body:has(.pg-root) #welcome-popup-card {
   gap: 14px;
   padding: 15px 30px 17px;
   background: #faf9ff;
-  border-top: 1px solid #ede9fe;
+  border-top: 1px solid #e4efe5;
   /* Le pied flotte au-dessus du contenu qui défile dessous. */
   box-shadow: 0 -10px 18px -12px rgba(49, 20, 110, .35);
 }
@@ -468,7 +468,7 @@ body:has(.pg-root) #welcome-popup-card {
 #welcome-popup-cta {
   flex: none;
   padding: 11px 24px;
-  background: linear-gradient(135deg, #6d28d9, #4c1d95);
+  background: linear-gradient(135deg, #2f6b4f, #163a27);
   border: 0;
   border-radius: 10px;
   color: #ffffff;
@@ -497,7 +497,7 @@ body:has(.pg-root) #welcome-popup-card {
   .wp-col--actu {
     margin-bottom: 22px;
   }
-  .wp-col--portes {
+  .wp-col--vous {
     padding-left: 0;
     border-left: 0;
   }
@@ -647,3 +647,376 @@ body:has(.pg-root) #welcome-popup-card {
 @media (max-width: 900px) {
   .wp-props-portee { margin-left: 0; }
 }
+
+
+/* ════════════════════════════════════════════════════════════════════════
+   LA NOUVELLE DA — palette FORET, contours d'encre, ombres dures (22/12)
+   « concernant la pop up d'accueil, j'aimerais que tu me la remprenne en
+   changeant completement le style on lui applique notre nouvelle DA et en
+   retravaillant le sections de la pop up. »
+
+   Elle garde sa STRUCTURE (en-tete sur une ligne, deux colonnes, le pied) :
+   c'est elle qui lui evite de passer sous le pli d'un portable, et elle a ete
+   payee deux fois. Ce qui change, c'est la PEAU — le meme vocabulaire que la
+   page Carte depuis le 22/12 : un fond de nuit, des contours d'ENCRE et des
+   ombres DURES (`Npx Npx 0 0`, jamais de flou).
+
+   ⚠️ L'ambre des PROPOSITIONS ne bouge pas : c'est la couleur de la
+   gouvernance dans toute l'application, pas un habillage. Les niveaux non
+   plus — le tilleul et la prune de la page Competences sont semantiques.
+   ⚠️ Cette section vient APRES tout le reste : a specificite egale, c'est
+   l'ordre du fichier qui tranche, et il n'y a donc aucun `!important`.
+   ════════════════════════════════════════════════════════════════════════ */
+
+#welcome-popup-overlay {
+  /* Le voile prend le vert-nuit de la DA, plus le violet d'avant. */
+  background: rgba(8, 22, 15, .58);
+}
+
+#welcome-popup-card {
+  border-radius: 20px;
+  /* Le contour d'ENCRE, et une ombre DURE : la signature pop. */
+  box-shadow:
+    0 0 0 2.5px #0f2a1d,
+    10px 12px 0 0 rgba(15, 42, 29, .22),
+    0 30px 70px -20px rgba(6, 26, 17, .45);
+}
+
+/* ---- L'en-tete : nuit foret, halos citron et cyan ---- */
+#welcome-popup-header {
+  background:
+    radial-gradient(ellipse at 86% 6%, rgba(163, 230, 53, .26) 0%, transparent 56%),
+    radial-gradient(ellipse at 6% 94%, rgba(34, 211, 238, .30) 0%, transparent 55%),
+    linear-gradient(135deg, #0f2a1d 0%, #163a27 45%, #14453a 72%, #0e3f42 100%);
+  border-bottom: 2.5px solid #0f2a1d;
+}
+.wp-logo {
+  background: rgba(163, 230, 53, .16);
+  border: 1.5px solid rgba(163, 230, 53, .42);
+}
+.wp-brand-name { color: rgba(214, 248, 220, .82); }
+.wp-tier {
+  background: rgba(255, 255, 255, .09);
+  border: 1.5px solid rgba(163, 230, 53, .30);
+  color: rgba(226, 250, 232, .96);
+}
+#welcome-popup-close {
+  border: 1.5px solid rgba(255, 255, 255, .28);
+}
+#welcome-popup-close:hover {
+  background: rgba(239, 68, 68, .85);
+  border-color: rgba(255, 255, 255, .6);
+}
+
+/* ---- Le corps ---- */
+#welcome-popup-body {
+  scrollbar-color: #bfe3d4 transparent;
+}
+#welcome-popup-body::-webkit-scrollbar-thumb {
+  background: #bfe3d4;
+}
+#welcome-popup-body::-webkit-scrollbar-thumb:hover {
+  background: #8ed3b8;
+}
+/* ⚠️ Le filet suit le renommage de la colonne : elle ne porte plus seulement
+   les portes, mais tout ce qui parle de VOUS. */
+.wp-col--vous {
+  border-left: 1.5px solid #d8ead9;
+}
+
+/* Ce qui attend : le cyan de l'action remplace l'indigo. */
+.wp-attente {
+  border: 1.5px solid #cfe9ee;
+  background: #f1fbfd;
+}
+.wp-attente:hover {
+  border-color: #0e7490;
+  box-shadow: 3px 3px 0 0 rgba(14, 116, 144, .22);
+}
+.wp-attente-n {
+  background: linear-gradient(135deg, #22d3ee, #0e7490);
+  color: #ffffff;
+}
+.wp-attente-fleche { color: #0e7490; }
+
+#welcome-popup-cta {
+  background: linear-gradient(135deg, #22d3ee, #0891b2);
+  border: 2px solid #0f2a1d;
+  box-shadow: 3px 3px 0 0 rgba(15, 42, 29, .30);
+}
+#welcome-popup-cta:hover {
+  box-shadow: 5px 5px 0 0 rgba(15, 42, 29, .34);
+  transform: translateY(-1px);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   ④ VOS ROLES, et votre niveau dans chacun
+   « on doit avoir l'affichage des differents roles du user, de son niveau
+   dans chaque si dispo. »
+
+   ⚠️ La JAUGE A QUATRE PAS est le device de l'application pour un niveau
+   0 → 4 (page Competences, page RH) : rien a inventer ici, et un second
+   dessin du meme niveau finirait par ne plus dire la meme chose.
+   ⚠️ NULL ≠ 0 : un role dont une activite n'est pas notee n'a PAS de niveau,
+   et sa jauge est HACHUREE — pas vide, qui voudrait dire « non demontre ».
+   ════════════════════════════════════════════════════════════════════════ */
+.wp-role {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 0;
+  border-top: 1px solid #eef3ee;
+}
+.wp-role:first-child { border-top: 0; padding-top: 2px; }
+
+.wp-jauge {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 20px;
+}
+.wp-pas {
+  position: relative;
+  width: 9px;
+  height: 100%;
+  border-radius: 2px;
+  background: #e2eae3;
+  box-shadow: inset 0 0 0 1px rgba(15, 42, 29, .14);
+}
+.wp-pas.est-plein {
+  background: #cbd5e1;
+  box-shadow: inset 0 0 0 1px rgba(15, 42, 29, .18);
+}
+/* Les quatre verdicts (`mastery.color_for`, CDC 3.5), ECRITS EN CLAIR.
+   ⚠️ Les jetons `--cv-*` vivent dans `competences.css`, qui n'est charge
+   que sur SA page : cette fenetre s'affiche partout, elle ne peut pas les
+   lire — c'est la meme raison qui interdit `--pg-accent` ici.
+   Les valeurs sont celles de la palette prune & tilleul du 23/11. */
+.wp-role--green  .wp-pas.est-plein { background: #9ccb45; }
+.wp-role--orange .wp-pas.est-plein { background: #f59e0b; }
+.wp-role--red    .wp-pas.est-plein { background: #d9477a; }
+.wp-role--grey   .wp-pas.est-plein { background: #cbd5e1; }
+.wp-role--green  .wp-role-meta { color: #557c18; }
+.wp-role--orange .wp-role-meta { color: #b45309; }
+.wp-role--red    .wp-role-meta { color: #b02a58; }
+/* Le trait de l'attendu, pose APRES son pas : « la jauge doit atteindre ce
+   trait ». Un tiret SOUS le pas avait ete essaye d'abord — a cette densite
+   il disparaissait. */
+.wp-pas.est-cible::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  right: -3px;
+  width: 2.5px;
+  border-radius: 1.5px;
+  background: #0f2a1d;
+}
+/* Sans verdict : on ne remplit rien, on HACHURE — « pas encore regarde »
+   n'est pas « non demontre ». */
+/* ⚠️ La HACHURE doit se distinguer d'une jauge VIDE : un rôle au niveau 0
+   est exactement cela — vide — et « pas encore regardé » n'est pas « non
+   démontré ». Mesurée sur capture, la première version des deux se
+   ressemblait trait pour trait. */
+.wp-jauge.est-flou .wp-pas {
+  background: repeating-linear-gradient(
+    135deg, #c3d4c6 0 2.5px, #eef3ee 2.5px 5.5px);
+  box-shadow: inset 0 0 0 1px rgba(15, 42, 29, .10);
+}
+
+.wp-role-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.wp-role-nom {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wp-role-meta {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   ⑤ VOS PROCHAINS RENDEZ-VOUS — le calendrier, en SECTION de rappel
+   « avec l'affichage de notre calendrier mais dans une section (actuellement
+   notre calendrier fait une page entiere dans la page competences, ici je
+   veux un adapte pour une section de rappel). »
+
+   ⚠️ Pas la page entiere : celle-la montre tout un mois pour TOUT LE MONDE,
+   avec ses quatre tuiles de filtre et son panneau de seance. Ici : le mois
+   courant en miniature, les jours qui portent un rendez-vous marques, et les
+   quatre prochains nommes. Le lien mene a l'agenda complet.
+   ════════════════════════════════════════════════════════════════════════ */
+.wp-mois {
+  margin-bottom: 9px;
+  padding: 7px 9px 6px;
+  border: 1.5px solid #d8ead9;
+  border-radius: 12px;
+  background: #f6fbf7;
+}
+.wp-mois-t {
+  margin-bottom: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: #2f6b4f;
+  text-align: center;
+}
+.wp-mois-g {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.wp-mois-h {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--faint, #94a3b8);
+  text-align: center;
+  text-transform: uppercase;
+}
+.wp-mois-c {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 16px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+}
+.wp-mois-c.est-vide { visibility: hidden; }
+/* Aujourd'hui : un anneau d'encre, pas un aplat — il situe, il ne designe pas
+   un rendez-vous. */
+.wp-mois-c.est-auj {
+  box-shadow: inset 0 0 0 1.5px #0f2a1d;
+  color: #0f2a1d;
+  font-weight: 800;
+}
+/* Un jour qui porte un rendez-vous : le cyan plein. C'est la seule chose
+   qu'on vient lire dans cette grille. */
+.wp-mois-c.a-seance {
+  background: #22d3ee;
+  color: #04323a;
+  font-weight: 800;
+  box-shadow: 0 1.5px 0 0 rgba(15, 42, 29, .25);
+}
+.wp-mois-c.a-seance.est-auj {
+  box-shadow: inset 0 0 0 1.5px #0f2a1d, 0 1.5px 0 0 rgba(15, 42, 29, .25);
+}
+
+.wp-rdvs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.wp-rdv {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid #eef3ee;
+}
+.wp-rdv:first-child { border-top: 0; padding-top: 0; }
+.wp-rdv-d {
+  flex: none;
+  min-width: 48px;
+  padding: 3px 7px;
+  border: 1.5px solid #cfe9ee;
+  border-radius: 8px;
+  background: #f1fbfd;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0e7490;
+  text-align: center;
+  white-space: nowrap;
+}
+/* En retard : la prune de l'application, celle des verdicts. */
+.wp-rdv.est-retard .wp-rdv-d {
+  border-color: #f0c2d2;
+  background: #fdf1f5;
+  color: #b02a58;
+}
+.wp-rdv-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.wp-rdv-qui {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink, #0f172a);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wp-rdv-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted, #64748b);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wp-rdv-reste {
+  margin: 7px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--faint, #94a3b8);
+}
+
+/* Le lien de section : discret, il ne doit pas se disputer le regard avec le
+   bouton du pied — c'est une porte, pas l'action de la fenetre. */
+.wp-mini-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+  padding: 6px 12px;
+  border: 1.5px solid #cfe9ee;
+  border-radius: 999px;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  color: #0e7490;
+  text-decoration: none;
+  transition: border-color .14s ease, box-shadow .14s ease;
+}
+.wp-mini-cta:hover {
+  border-color: #0e7490;
+  box-shadow: 2px 2px 0 0 rgba(14, 116, 144, .22);
+}
+.wp-mini-cta i { font-size: 10.5px; }
+
+/* L'attente : « Chargement… » pendant l'aller-retour du profil.
+   ⚠️ Pas de roue qui tourne : deux sections de 150 px qui tournent pendant
+   trois cents millisecondes font plus de bruit que de sens. */
+.wp-charge {
+  min-height: 34px;
+  display: flex;
+  align-items: center;
+}
+.wp-charge-txt {
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--faint, #94a3b8);
+}
+
+/* ⚠️ `[hidden]` est une regle du NAVIGATEUR : toute classe d'auteur qui pose
+   un `display` l'emporte. Dixieme fois que ce piege se presente — on declare
+   donc chaque `[hidden]` a la main. */
+.wp-mini-cta[hidden],
+.wp-role[hidden],
+.wp-vide[hidden],
+.wp-compte[hidden] { display: none; }

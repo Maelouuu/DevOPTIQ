@@ -100,9 +100,21 @@
        surplombe : les deux seuls éléments colorés du panneau sont assortis, et
        l'ensemble se lit comme une pièce. 200 × 22 px ne crie pas — c'est la
        même place que prend l'en-tête sombre dans l'éditeur. */
+    /* ⚠⚠ LE PANNEAU LUI-MEME, et c'est ce qui restait de l'ancienne DA.
+       « le bleu est bien mais dcp visuellement elle colle a l'ancienne DA et
+       pas a la nouvelle » (22/12) : l'en-tete etait cyan depuis le matin,
+       mais le panneau gardait son contour gris pale de 1 px et son ombre
+       FLOUE — exactement ce que la peau pop remplace partout ailleurs par un
+       contour d'encre et une ombre dure. */
     #carto-minimap {
-      border-color: #0f2a1d;
+      border: 2.5px solid #0f2a1d;
+      border-radius: 14px;
+      box-shadow: 4px 4px 0 0 rgba(15, 42, 29, 0.28);
     }
+    #carto-minimap.moving { box-shadow: 6px 6px 0 0 rgba(15, 42, 29, 0.38); }
+    /* Le fond du plan : le creme-vert de la page, pas le gris-bleu de
+       l'editeur — c'est la feuille qu'elle represente. */
+    #carto-minimap .mini-bg { fill: #eef5ee; }
     #carto-minimap .mini-header {
       background: linear-gradient(135deg, #06b6d4, #0e7490);
       border-bottom: 1px solid #0f2a1d;

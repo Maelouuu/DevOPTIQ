@@ -35,6 +35,19 @@ def _lire(chemin):
     return io.open(chemin, encoding="utf-8").read()
 
 
+def _sans_commentaires_py(src):
+    """Le source sans ses commentaires NI ses docstrings.
+
+    ⚠️ Un commentaire qui explique pourquoi on n'appelle pas telle
+    fonction en CITE forcement le nom — et un controle qui cherche ce nom
+    s'attrape alors sur sa propre explication. Treizieme fois que ce piege se
+    presente dans ce depot.
+    """
+    src = re.sub(r'"""[\s\S]*?"""', "", src)
+    src = re.sub(r"'''[\s\S]*?'''", "", src)
+    return re.sub(r"#[^\n]*", "", src)
+
+
 # ══════════════════════════════════════════════════════════════════════════
 #  Outillage : quatre comptes, un par palier
 # ══════════════════════════════════════════════════════════════════════════
@@ -274,8 +287,14 @@ def test_le_voile_est_display_none_au_repos_dans_la_feuille():
 
 def test_le_voile_ne_depend_plus_du_reseau(app, client, comptes):
     """RATCHET : remettre un `fetch` dont dépend l'affichage fait virer ce
-    test au ROUGE. Le gabarit ne doit appeler le réseau QUE pour annoncer la
-    lecture — jamais pour décider."""
+    test au ROUGE.
+
+    ⚠️ Il exigeait UN SEUL appel réseau. Depuis le 22/12 il y en a deux — le
+    second remplit « vos rôles » et « vos rendez-vous » APRÈS coup, et ne
+    décide de rien. Ce que ce cas garde est donc énoncé autrement, et plus
+    précisément : aucun `fetch` ne touche `style.display`, et le voile est
+    posé AVANT qu'aucun ne parte.
+    """
     # ⚠️ Les commentaires d'abord : celui en tête du gabarit CITE l'ancien
     # appel pour expliquer pourquoi il est parti. Le lire comme du code
     # ferait échouer ce test sur sa propre explication.
@@ -283,10 +302,22 @@ def test_le_voile_ne_depend_plus_du_reseau(app, client, comptes):
     src = re.sub(r"//[^\n]*", "", src)
     assert "/api/changelog" not in src, (
         "le gabarit réinterroge le changelog : la décision redevient une course")
-    appels = [ligne for ligne in src.splitlines() if "fetch(" in ligne]
-    assert len(appels) == 1 and "/api/bienvenue/vue" in appels[0], (
-        "un seul appel réseau est attendu, et seulement pour annoncer la "
-        "lecture — trouvé : %r" % (appels,))
+
+    appels = [l.strip() for l in src.splitlines() if "fetch(" in l]
+    permis = ("/api/bienvenue/vue", "/api/bienvenue/profil")
+    for a in appels:
+        assert any(p in a for p in permis), (
+            "appel réseau inattendu dans la fenêtre : %r" % a)
+
+    # ⚠️ Le cœur : rien de ce qui touche `display` ne vit dans un `then`.
+    for m in re.finditer(r"style\.display\s*=", src):
+        avant = src[:m.start()]
+        # La fonction englobante, prise à son `function …(` le plus proche.
+        i = avant.rindex("function ")
+        corps = src[i:m.start()]
+        assert "fetch(" not in corps and ".then(" not in corps, (
+            "l'affichage du voile passe par une réponse réseau : %s"
+            % corps.splitlines()[0])
 
 
 def test_la_chaine_des_popups_reste_intacte():
@@ -492,18 +523,42 @@ def _fenetre_rendue(html):
 
 
 def test_le_script_ne_fabrique_aucun_texte():
-    """RATCHET : revenir à un contenu construit en JavaScript (ce que faisait
-    l'ancienne fenêtre, avec ses phrases françaises en dur dans des
-    `innerHTML`) fait virer ce test au ROUGE."""
+    """RATCHET : revenir à un contenu construit en JavaScript avec ses phrases
+    en dur (ce que faisait l'ancienne fenêtre) fait virer ce test au ROUGE.
+
+    ⚠️ Il interdisait `innerHTML` tout court. Depuis le 22/12 le script en
+    emploie pour VIDER une zone avant de la remplir ; ce qu'il ne fait jamais,
+    c'est y poser du HTML. Le texte passe par `textContent`, et les libellés
+    par `WP_I18N` — c'est cela qu'on garde, et c'est plus précis.
+    """
     src = re.sub(r"<!--.*?-->", "", _lire(GABARIT), flags=re.S)
     debut = src.find("<script")
     script = src[debut:] if debut >= 0 else ""
-    assert "innerHTML" not in script, (
-        "la fenêtre refabrique du contenu en JavaScript : les libellés "
-        "échapperaient au catalogue")
+    script = _sans_commentaires_js(script)
+
+    # 1 · `innerHTML` ne sert qu'à vider.
+    for m in re.finditer(r"innerHTML\s*=\s*([^;\n]+)", script):
+        valeur = m.group(1).strip()
+        assert valeur in ("''", '""'), (
+            "du HTML est posé par le script : %r" % valeur)
+
+    # 2 · aucune PHRASE en dur. Le script a perdu ses commentaires : tout
+    #     caractère accentué qui y reste est forcément du texte d'écran, et
+    #     il doit passer par `WP_I18N`.
+    #     ⚠️ Un compteur de chaînes naïf attrape du CODE entre deux
+    #     apostrophes consécutives (`? k + '_1' : k + '_n'` laisse « : k + »).
+    #     Un contrôle qui crie à tort n'est plus lu.
+    accents = re.findall(r"[^\x00-\x7f]", script)
+    assert not accents, (
+        "le script porte du texte accentué : des phrases y sont écrites en "
+        "dur au lieu de passer par le catalogue — %s" % sorted(set(accents)))
+    # ⚠️ On ne cherche PAS de mots français nus : les noms de CLASSES en
+    #     portent les mêmes (`wp-roles`, `est-retard`), et un contrôle qui
+    #     crie à tort cesse d'être lu. Ce qu'un libellé anglais sans accent
+    #     laisserait passer est tenu par `test_les_cles_du_JS_sont_INJECTEES`.
 
 
-#: Longueur minimale d'un fragment cherché dans le HTML.
+#: Longueur minimale d'un fragment cherché dans le HTML.#: Longueur minimale d'un fragment cherché dans le HTML.
 #: ⚠️ Un fragment court est un FAUX POSITIF garanti : « et %s de plus » laissait
 #: le morceau « et », qu'on retrouve dans n'importe quel texte anglais. Six
 #: signes est le seuil où un fragment cesse d'apparaître par hasard.
@@ -954,7 +1009,11 @@ def test_un_brouillon_VIDE_ne_s_annonce_pas(app, comptes, decor_props):
     assert "brouillon" not in cles, cles
 
 
-def test_les_seances_a_tenir_sont_annoncees(app, comptes):
+def test_les_seances_a_tenir_sont_annoncees(app, client, comptes):
+    """RÉÉCRIT le 22/12 : elles ne sont plus COMPTÉES dans `attentes()` — elles
+    ont leur propre section, qui les NOMME avec leur date. La garantie reste la
+    même, par l'autre chemin : une séance à tenir ne doit pas se perdre.
+    """
     from datetime import date, timedelta
 
     from Code.extensions import db
@@ -968,8 +1027,14 @@ def test_les_seances_a_tenir_sont_annoncees(app, comptes):
         db.session.commit()
         sid = s.id
     try:
-        att = {a["cle"]: a["n"] for a in _attentes(app, comptes["coordinateur"])}
-        assert att.get("seances") == 1, att
+        _connecter(app, client, comptes["coordinateur"])
+        d = client.get("/api/bienvenue/profil").get_json()
+        assert sid in [x["id"] for x in d["seances"]], (
+            "une séance à tenir dans deux jours ne remonte pas : %s" % d["seances"])
+        # ⚠️ Et elle n'est PLUS comptée deux fois : la ligne a quitté les
+        # attentes, sinon la fenêtre dirait la même chose à deux endroits.
+        cles = [a["cle"] for a in _attentes(app, comptes["coordinateur"])]
+        assert "seances" not in cles, cles
     finally:
         with app.app_context():
             obj = db.session.get(SessionEvaluation, sid)
@@ -980,27 +1045,29 @@ def test_les_seances_a_tenir_sont_annoncees(app, comptes):
 
 def test_la_fenetre_ne_charge_JAMAIS_toute_la_table_des_seances(app, comptes):
     """⚠️ `_sessions_lisibles` rend `SessionEvaluation.query.all()` pour un
-    statut élevé — et cette fenêtre est rendue à CHAQUE page. Il faut un COUNT
-    filtré, jamais ce chargement.
+    statut élevé. Il faut une fenêtre BORNÉE sur `date_prevue`, jamais ce
+    chargement — même pour une section qui n'arrive qu'à l'ouverture.
 
     ⚠️ Ce cliquet lisait d'abord la SOURCE de `bienvenue.py` : vert en local,
     ROUGE à chaque exécution dans l'arbre d'image, qui est compilé en bytecode
     (le piège de `repet_image`, déjà payé par `test_65`, `test_107` et
-    `test_111`). Il regarde désormais les REQUÊTES envoyées — portable, et plus
-    fort : il mordrait aussi sur un chargement écrit autrement.
+    `test_111`). Il regarde le RÉSULTAT — portable, et plus fort.
 
-    RATCHET : remplacer le COUNT par `_sessions_lisibles` fait virer ce test au
-    ROUGE.
+    ⚠️ RÉÉCRIT le 22/12 : il espionnait les requêtes d'`attentes()`, qui n'en
+    envoie plus aucune sur cette table depuis que la section les nomme. On
+    mesure donc là où la lecture a lieu désormais.
+
+    RATCHET : remplacer la fenêtre bornée par `_sessions_lisibles` fait virer
+    ce test au ROUGE.
     """
     from datetime import date, timedelta
 
-    from sqlalchemy import event
-
+    from Code.bienvenue import _mes_seances
     from Code.extensions import db
-    from Code.models.models import SessionEvaluation
+    from Code.models.models import SessionEvaluation, User
 
     # Deux séances qui ne regardent PAS l'acteur : un chargement global les
-    # verrait, un COUNT filtré ne les compte pas.
+    # verrait, une fenêtre filtrée ne les rend pas.
     with app.app_context():
         pour_autrui = [
             SessionEvaluation(user_id=comptes["user"],
@@ -1014,49 +1081,25 @@ def test_la_fenetre_ne_charge_JAMAIS_toute_la_table_des_seances(app, comptes):
         ]
         db.session.add_all(pour_autrui)
         db.session.commit()
-        ids = [s.id for s in pour_autrui]
-
+        ids = [x.id for x in pour_autrui]
     try:
-        with app.app_context():
-            moteur = db.engine
-            vues = []
-
-            def espion(conn, cur, stmt, params, ctx, many):
-                vues.append(" ".join(str(stmt).split()).lower())
-
-            event.listen(moteur, "before_cursor_execute", espion)
-            try:
-                with app.test_request_context("/"):
-                    from flask import session
-                    session["user_id"] = comptes["coordinateur"]
-                    from Code import bienvenue
-                    bienvenue.attentes()
-            finally:
-                event.remove(moteur, "before_cursor_execute", espion)
-
-        sur_seances = [q for q in vues if "sessions_evaluation" in q]
-        assert sur_seances, "les séances ne sont pas lues du tout"
-        for q in sur_seances:
-            assert "count(" in q, (
-                "la fenêtre CHARGE les séances au lieu de les compter : %r" % q)
-            # ⚠️ On lit la clause WHERE, pas la requête entière : `count()`
-            # enveloppe la sélection, et sa sous-requête liste TOUTES les
-            # colonnes de la table — `developpeur_user_id` y figurait donc même
-            # sans aucun filtre, et cette assertion ne pouvait pas mordre
-            # (vérifié : le cas restait vert en retirant le filtre).
-            assert " where " in q, (
-                "le compte des séances n'est pas filtré du tout : %r" % q)
-            ou = q.split(" where ", 1)[1]
-            assert "developpeur_user_id" in ou, (
-                "le compte des séances n'est pas filtré sur son porteur : %r" % ou)
+        # ⚠️ `test_request_context` et non `app_context` : `nom_affiche` lit la
+        # session, et il LÈVE hors requête (le piège de `_domaines_en_ecart`).
+        with app.test_request_context():
+            acteur = db.session.get(User, comptes["admin"])
+            seances, _jours = _mes_seances(acteur)
+        vus = [x["id"] for x in seances]
+        for i in ids:
+            assert i not in vus, (
+                "une séance qui ne me regarde pas remonte : la lecture n'est "
+                "pas filtrée")
     finally:
         with app.app_context():
-            for sid in ids:
-                obj = db.session.get(SessionEvaluation, sid)
+            for i in ids:
+                obj = db.session.get(SessionEvaluation, i)
                 if obj is not None:
                     db.session.delete(obj)
             db.session.commit()
-
 
 def test_les_auteurs_sont_lus_en_UNE_requete(app, comptes, decor_props):
     """⚠️ `cr.author` dans la boucle ferait un aller par proposition, sur une
@@ -1115,7 +1158,10 @@ def test_les_libelles_neufs_existent_dans_LES_DEUX_langues():
     neuves = ["welcome.props", "welcome.props_open", "welcome.props_more",
               "welcome.props_cartos", "welcome.props_carto",
               "welcome.props_fiche", "welcome.props_anon",
-              "welcome.wait.draft", "welcome.wait.sessions"]
+              # ⚠️ `welcome.wait.sessions` est partie le 22/12 AVEC son
+              # dernier lecteur : les séances ont leur propre section, qui les
+              # nomme. Une clé gardée sans lecteur pourrit.
+              "welcome.wait.draft"]
     for langue in ("fr", "en"):
         manquantes = [c for c in neuves if c not in TRANSLATIONS[langue]]
         assert not manquantes, (langue, manquantes)
@@ -1141,7 +1187,7 @@ def test_la_section_vit_dans_la_colonne_DE_GAUCHE():
     existante — une troisième colonne ne tiendrait pas la largeur »."""
     g = _lire(GABARIT)
     debut = g.index('class="wp-col wp-col--actu"')
-    fin = g.index('class="wp-col wp-col--portes"')
+    fin = g.index('class="wp-col wp-col--vous"')
     colonne = g[debut:fin]
     assert "wp-bloc--props" in colonne, (
         "la section des propositions n'est pas dans la colonne de gauche")
@@ -1232,6 +1278,11 @@ class TestAucunLienMort:
         # On relève les chemins écrits en dur dans le module, plutôt que de
         # monter un décor pour chaque ligne : c'est l'écriture qu'on garde.
         hrefs = self._chemins(bienvenue)
+        # ⚠️ Et ceux du GABARIT : deux sections y portent leur propre lien
+        # depuis le 22/12 (« Voir mes compétences », « Ouvrir le calendrier »),
+        # et un lien mort s'y lirait sur CHAQUE page comme ailleurs.
+        for m in re.finditer(r'href="(/[^"{]*)"', _lire(GABARIT)):
+            hrefs.add(m.group(1))
         assert len(hrefs) >= 3, "on doit en relever plusieurs (%d)" % len(hrefs)
         with app.test_request_context():
             cartes = app.url_map.bind("localhost")
@@ -1243,3 +1294,557 @@ class TestAucunLienMort:
                     pass                      # une redirection mène quelque part
                 except Exception as e:
                     raise AssertionError("lien mort : %s (%s)" % (h, e))
+
+
+# ══════════════════════════════════════════════════════════════════════════
+#  LA REFONTE DU 22/12 : la nouvelle DA, vos rôles, vos rendez-vous
+#
+#  « j'aimerais que tu me la remprenne en changeant completement le style on
+#  lui applique notre nouvelle DA et en retravaillant le sections de la pop
+#  up, on garde le bounjour, on doit avoir l'affichage des différents roles du
+#  user, de son niveau dans chaque si dispo, on doit avoir ce qu'il l'attends,
+#  avec l'affichage de notre calendrier mais dans une section. »
+# ══════════════════════════════════════════════════════════════════════════
+
+CARTO_CSS = os.path.join(RACINE, "static", "cartography.css")
+NAV_CSS = os.path.join(RACINE, "static", "cardnav.css")
+VIEWER = os.path.join(RACINE, "Code", "routes", "templates",
+                      "cartography_viewer.html")
+
+
+def _sans_commentaires_css(css):
+    """⚠️ Un commentaire qui explique une règle en CITE forcément la forme.
+    Treizième fois que ce piège se présente dans ce dépôt."""
+    return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+
+
+def _sans_commentaires_js(js):
+    out, i, n = [], 0, len(js)
+    while i < n:
+        if js.startswith("//", i):
+            j = js.find("\n", i)
+            i = n if j < 0 else j
+        elif js.startswith("/*", i):
+            j = js.find("*/", i)
+            i = n if j < 0 else j + 2
+        else:
+            out.append(js[i])
+            i += 1
+    return "".join(out)
+
+
+class TestLeProfilNeSePaiePasAChaquePage:
+    """⚠️⚠️ La règle de `Code/bienvenue.py` : le gabarit rend la fenêtre même
+    FERMÉE, donc tout ce qu'`etat()` calcule se paie sur CHAQUE page. `profil()`
+    fait une dizaine de requêtes — elle ne doit jamais être appelée là.
+
+    Se vérifie rouge en appelant `profil()` depuis `etat()`.
+    """
+
+    def test_etat_n_appelle_jamais_le_profil(self, app, client, comptes):
+        from Code import bienvenue
+
+        appels = []
+        vrai = bienvenue.profil
+        bienvenue.profil = lambda *a, **k: (appels.append(1), None)[1]
+        try:
+            _connecter(app, client, comptes["admin"])
+            _page(client)
+        finally:
+            bienvenue.profil = vrai
+        assert appels == [], (
+            "`profil()` est appelée au rendu d'une page : elle fait une "
+            "dizaine de requêtes, et la fenêtre est rendue partout")
+
+    def test_etat_n_appelle_ni_les_roles_ni_les_seances(self, app, client,
+                                                        comptes):
+        """La même garantie, par les deux aides — au cas où `profil()` serait
+        contournée."""
+        from Code import bienvenue
+
+        appels = []
+        vr, vs = bienvenue._mes_roles, bienvenue._mes_seances
+        bienvenue._mes_roles = lambda *a, **k: (appels.append("roles"), [])[1]
+        bienvenue._mes_seances = lambda *a, **k: (appels.append("seances"), ([], []))[1]
+        try:
+            _connecter(app, client, comptes["coordinateur"])
+            _page(client)
+        finally:
+            bienvenue._mes_roles, bienvenue._mes_seances = vr, vs
+        assert appels == [], "le rendu d'une page charge le profil : %s" % appels
+
+
+class TestLaRouteDuProfil:
+    """`GET /api/bienvenue/profil` — appelée à l'OUVERTURE, et sur SOI."""
+
+    def test_sans_compte_401(self, app):
+        anon = app.test_client()          # `client` est partagé et connecté
+        rep = anon.get("/api/bienvenue/profil")
+        assert rep.status_code == 401
+
+    def test_elle_rend_les_deux_sections(self, app, client, comptes):
+        _connecter(app, client, comptes["admin"])
+        d = client.get("/api/bienvenue/profil").get_json()
+        assert d["ok"] is True
+        assert isinstance(d["roles"], list)
+        assert isinstance(d["seances"], list)
+        # ⚠️ « Aujourd'hui » vient du SERVEUR : le navigateur peut être à un
+        # autre fuseau, et c'est lui qui décide de ce qui est en retard.
+        assert re.match(r"^\d{4}-\d{2}-\d{2}$", d["aujourdhui"])
+
+    def test_elle_est_en_GET_et_sur_soi(self):
+        """⚠️ Pas de `user_id` à passer : la fenêtre parle de qui la lit."""
+        src = _lire(os.path.join(RACINE, "Code", "routes", "changelog.py"))
+        i = src.index("def bienvenue_profil")
+        entete = src[src.rindex("@changelog_bp.route", 0, i):i]
+        assert re.search(r"methods=\[['\"]GET['\"]\]", entete), entete
+        # ⚠️ Les DOCSTRINGS comptent comme des commentaires : celle de la
+        # route EXPLIQUE qu'elle ne prend pas d'identifiant, donc elle en cite
+        # le nom. Quatorzième fois que ce piège se présente.
+        corps = _sans_commentaires_py(src[i:src.index("\n@", i)])
+        assert "user_id" not in corps, (
+            "la route prend un identifiant : elle ne parle plus de qui la lit")
+
+
+class TestLeNiveauDUnRole:
+    """⚠️ Le niveau d'un rôle est le MINIMUM de ses activités, et il n'existe
+    QUE si toutes les activités évaluables sont notées — la règle de tout le
+    module (NULL ≠ 0). Une moyenne partielle laisserait croire qu'un rôle à
+    moitié noté est tenu.
+
+    Se vérifie rouge en remplaçant le minimum par une moyenne, ou en rendant
+    un niveau sans exiger `complet`.
+    """
+
+    def _roles(self, monkeypatch, activites, roles):
+        from Code import bienvenue
+
+        monkeypatch.setattr(
+            "Code.apercu_competences.apercu",
+            lambda acteur, uid: {"roles": roles, "activites": activites})
+
+        class _Faux:
+            id = 1
+        # ⚠️ `test_request_context` : `level_label` lit la session, et il LÈVE
+        # hors requête — le piège déjà payé par `_domaines_en_ecart`.
+        from flask import current_app
+        with current_app.test_request_context():
+            return bienvenue._mes_roles(_Faux())
+
+    def test_le_minimum_et_non_la_moyenne(self, monkeypatch):
+        r = self._roles(
+            monkeypatch,
+            [{"role_ids": [7], "n_results": 1, "demonstrated_level": 1,
+              "required_level": 3, "etat": "gap"},
+             {"role_ids": [7], "n_results": 1, "demonstrated_level": 4,
+              "required_level": 3, "etat": "held"}],
+            [{"role_id": 7, "role_name": "Qualité"}])
+        assert len(r) == 1
+        assert r[0]["niveau"] == 1, (
+            "le niveau d'un rôle n'est pas le minimum de ses activités : %s"
+            % r[0]["niveau"])
+
+    def test_NULL_tant_qu_une_activite_evaluable_n_est_pas_notee(self, monkeypatch):
+        r = self._roles(
+            monkeypatch,
+            [{"role_ids": [7], "n_results": 1, "demonstrated_level": 3,
+              "required_level": 2, "etat": "held"},
+             {"role_ids": [7], "n_results": 2, "demonstrated_level": None,
+              "required_level": 2, "etat": "todo"}],
+            [{"role_id": 7, "role_name": "Qualité"}])
+        assert r[0]["niveau"] is None, (
+            "un rôle à moitié noté porte un niveau : NULL ≠ 0, et un rôle "
+            "n'est pas tenu à moitié")
+
+    def test_un_role_sans_activite_le_DIT(self, monkeypatch):
+        """Il n'a pas un niveau zéro : il n'a rien à mesurer."""
+        r = self._roles(monkeypatch, [],
+                        [{"role_id": 9, "role_name": "Développeur"}])
+        assert r[0]["n_act"] == 0 and r[0]["niveau"] is None
+
+    def test_le_requis_est_le_PLUS_EXIGEANT(self, monkeypatch):
+        """C'est la barre à franchir PARTOUT pour que le rôle soit tenu."""
+        r = self._roles(
+            monkeypatch,
+            [{"role_ids": [7], "n_results": 1, "demonstrated_level": 2,
+              "required_level": 2, "etat": "held"},
+             {"role_ids": [7], "n_results": 1, "demonstrated_level": 2,
+              "required_level": 4, "etat": "gap"}],
+            [{"role_id": 7, "role_name": "Qualité"}])
+        assert r[0]["requis"] == 4
+
+
+class TestLesSeances:
+    """⚠️ Les miennes DES DEUX CÔTÉS, et jamais toute la table."""
+
+    def test_jamais_sessions_lisibles(self):
+        """⚠️ Celui-là rend `SessionEvaluation.query.all()` pour un statut
+        élevé. Une fenêtre bornée sur `date_prevue`, même appelée à
+        l'ouverture, ne charge pas la table entière.
+
+        Se vérifie rouge en appelant `_sessions_lisibles` dans `_mes_seances`.
+        """
+        import inspect
+
+        from Code import bienvenue
+        src = _sans_commentaires_py(inspect.getsource(bienvenue._mes_seances))
+        assert "_sessions_lisibles" not in src, (
+            "`_mes_seances` charge toutes les sessions")
+
+    def test_la_fenetre_est_BORNEE(self):
+        """Sans borne, un agenda de trois ans remonterait d'un coup."""
+        from Code import bienvenue
+        assert 0 < bienvenue.CAL_AVANT <= 92
+        assert 0 < bienvenue.CAL_APRES <= 185
+
+    def test_les_deux_cotes(self, app, client, comptes):
+        """Celles que je TIENS et celles où je suis ÉVALUÉ.
+
+        Se vérifie rouge en ne filtrant que sur `developpeur_user_id` : un
+        collaborateur n'en tient aucune, et sa section serait vide alors qu'il
+        a des rendez-vous.
+        """
+        from datetime import date, timedelta
+
+        from Code.extensions import db
+        from Code.models.models import SessionEvaluation
+
+        with app.app_context():
+            s = SessionEvaluation(
+                user_id=comptes["user"], role_id=None,
+                developpeur_user_id=comptes["coordinateur"],
+                date_prevue=date.today() + timedelta(days=3), statut="prevue")
+            db.session.add(s)
+            db.session.commit()
+            sid = s.id
+        try:
+            _connecter(app, client, comptes["user"])
+            d = client.get("/api/bienvenue/profil").get_json()
+            vus = [x["id"] for x in d["seances"]]
+            assert sid in vus, (
+                "une séance où je suis ÉVALUÉ ne remonte pas : %s" % d["seances"])
+            assert d["seances"][vus.index(sid)]["je_tiens"] is False
+            # Et celui qui la tient la voit aussi.
+            _connecter(app, client, comptes["coordinateur"])
+            d2 = client.get("/api/bienvenue/profil").get_json()
+            v2 = [x for x in d2["seances"] if x["id"] == sid]
+            assert v2 and v2[0]["je_tiens"] is True
+        finally:
+            with app.app_context():
+                ligne = db.session.get(SessionEvaluation, sid)
+                if ligne is not None:
+                    db.session.delete(ligne)
+                    db.session.commit()
+
+
+class TestLaLigneSeancesAQuitteLesAttentes:
+    """⚠️ Elle a désormais sa propre section, qui les NOMME avec leur date : une
+    ligne « 3 séances à tenir » au-dessus redirait la même chose deux fois —
+    exactement pourquoi « propositions à arbitrer » est partie le 08/11.
+
+    Bénéfice net : un COUNT de moins sur CHAQUE page.
+    """
+
+    def test_attentes_ne_compte_plus_les_seances(self):
+        import inspect
+
+        from Code import bienvenue
+        src = _sans_commentaires_py(inspect.getsource(bienvenue.attentes))
+        assert "SessionEvaluation" not in src, (
+            "les séances sont encore comptées dans `attentes()`, alors que la "
+            "section les nomme")
+
+    def test_la_cle_part_avec_son_dernier_lecteur(self):
+        """⚠️ Une clé qu'on retire SANS retirer son lecteur s'affiche TELLE
+        QUELLE à l'écran, sans rien lever. L'inverse — la garder sans lecteur —
+        la fait pourrir."""
+        from Code.translations import TRANSLATIONS
+        for langue in ("fr", "en"):
+            assert "welcome.wait.sessions" not in TRANSLATIONS[langue]
+
+
+class TestLesDeuxSectionsNeuves:
+    """Leur squelette porte ses LIBELLÉS ; le JS n'y pose que des valeurs."""
+
+    def test_les_libelles_sont_dans_le_gabarit(self):
+        """⚠️ Sinon il faudrait un second jeu de libellés en JavaScript, et
+        c'est exactement par là que les phrases en dur rentrent."""
+        g = _lire(GABARIT)
+        for cle in ("welcome.roles", "welcome.roles_vide", "welcome.roles_open",
+                    "welcome.cal", "welcome.cal_vide", "welcome.cal_open"):
+            assert "t('%s')" % cle in g, "libellé absent du gabarit : %s" % cle
+
+    def test_les_cles_du_JS_sont_INJECTEES(self):
+        """Tout ce que le JS lit par `L(...)` doit être servi par `WP_I18N`.
+
+        ⚠️ L'accesseur rend la CLÉ quand elle manque, jamais un repli français :
+        un repli en dur ne se voit pas.
+        """
+        g = _lire(GABARIT)
+        i = g.index("window.WP_I18N = Object.assign(")
+        bloc = g[i:g.index("});", i)]
+        injectees = set(re.findall(r"^\s*(\w+):", bloc, flags=re.M))
+        js = _sans_commentaires_js(g[g.index("const L = (k) =>"):])
+        lues = set(re.findall(r"L\('([a-z_0-9]+)'\)", js))
+        # `nf(k, n)` lit `k_1` et `k_n`.
+        for k in re.findall(r"nf\('([a-z_0-9]+)'", js):
+            lues |= {k + "_1", k + "_n"}
+        manquantes = sorted(lues - injectees)
+        assert not manquantes, "clés lues et non injectées : %s" % manquantes
+        assert len(lues) >= 8, "le relevé ne trouve presque rien (%d)" % len(lues)
+
+    def test_les_cles_existent_dans_LES_DEUX_LANGUES(self):
+        from Code.translations import TRANSLATIONS
+        neuves = [c for c in TRANSLATIONS["fr"]
+                  if c.startswith(("welcome.role", "welcome.cal", "welcome.vous"))]
+        assert len(neuves) >= 15, "trop peu de clés relevées (%d)" % len(neuves)
+        for c in neuves:
+            assert c in TRANSLATIONS["en"], "clé absente de l'anglais : %s" % c
+            assert TRANSLATIONS["en"][c] != TRANSLATIONS["fr"][c] or "%" in TRANSLATIONS["fr"][c], (
+                "l'anglais recopie le français : %s" % c)
+
+    def test_un_echec_RETIRE_les_sections(self):
+        """⚠️ Une section qui reste sur « Chargement… » se lit comme un défaut.
+
+        Se vérifie rouge en retirant `echec()` du `catch`.
+        """
+        js = _sans_commentaires_js(_lire(GABARIT))
+        i = js.index("function charger()")
+        corps = js[i:js.index("function echec()")]
+        assert corps.count("echec()") >= 2, (
+            "l'échec du profil ne retire pas les sections : %s" % corps)
+        ech = js[js.index("function echec()"):]
+        ech = ech[:ech.index("function montrer")]
+        assert ".remove()" in ech
+
+    def test_le_profil_n_est_demande_QU_UNE_FOIS(self):
+        """Rouvrir la fenêtre ne rappelle pas le serveur."""
+        js = _sans_commentaires_js(_lire(GABARIT))
+        i = js.index("function charger()")
+        corps = js[i:js.index("fetch('/api/bienvenue/profil'")]
+        assert "if (profil) return;" in corps, corps
+
+    def test_le_JS_pose_une_CLASSE_et_non_une_variable(self):
+        """⚠️ `color_for` rend un NOM sémantique (« red », « green »…), pas un
+        hexadécimal : posé dans `--c`, « red » rendrait le rouge PUR du
+        navigateur au lieu de la prune de l'application.
+
+        Se vérifie rouge en remettant `style.setProperty('--c', r.couleur)`.
+        """
+        js = _sans_commentaires_js(_lire(GABARIT))
+        i = js.index("function poserRoles(")
+        corps = js[i:js.index("function jauge(")]
+        assert "wp-role--" in corps, corps
+        assert "--c" not in corps, (
+            "la couleur part dans une variable CSS : un nom sémantique y "
+            "rendrait la couleur brute du navigateur")
+
+    def test_les_quatre_verdicts_sont_peints(self):
+        """⚠️ Les jetons `--cv-*` vivent dans `competences.css`, qui n'est
+        chargé que sur SA page : cette fenêtre s'affiche partout."""
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        for couleur in ("green", "orange", "red", "grey"):
+            assert ".wp-role--%s" % couleur in css, couleur
+        assert "--cv-" not in css, (
+            "la feuille lit un jeton de `competences.css`, qui n'est pas "
+            "chargé sur les autres pages")
+
+    def test_NULL_et_ZERO_ne_se_ressemblent_pas(self):
+        """⚠️ Un rôle au niveau 0 a une jauge VIDE — c'est exactement ce que 0
+        veut dire — et un rôle SANS verdict une jauge HACHURÉE. Mesurées sur
+        capture, les deux premières versions se ressemblaient trait pour
+        trait."""
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        i = css.index(".wp-jauge.est-flou .wp-pas")
+        corps = css[i:css.index("}", i)]
+        assert "repeating-linear-gradient" in corps, corps
+        js = _sans_commentaires_js(_lire(GABARIT))
+        j = js.index("function jauge(")
+        assert "est-flou" in js[j:js.index("function metaRole")], (
+            "la jauge ne distingue pas NULL d'un zéro")
+
+
+class TestLaStructureDeLaFenetre:
+    """Deux colonnes, et l'ordre du DOM qui va avec."""
+
+    def test_toujours_DEUX_colonnes(self):
+        """⚠️ « une section de plus va dans une colonne existante — une
+        troisième colonne ne tiendrait pas la largeur »."""
+        g = _lire(GABARIT)
+        assert g.count('class="wp-col') == 2, (
+            "une troisième colonne est apparue dans la fenêtre")
+
+    def test_l_actionnable_est_a_GAUCHE(self):
+        """Propositions, attentes et rendez-vous : ce qui appelle un geste.
+
+        ⚠️ Les rendez-vous y sont passés le 22/12 : mesuré chez un
+        collaborateur sans proposition ni attente, la colonne gauche faisait
+        362 px et la droite 771. Et c'est plus juste — un rendez-vous EST une
+        attente, simplement datée.
+        """
+        g = _lire(GABARIT)
+        debut = g.index('class="wp-col wp-col--actu"')
+        fin = g.index('class="wp-col wp-col--vous"')
+        gauche = g[debut:fin]
+        for marqueur in ("wp-bloc--props", "welcome.waiting", "welcome.cal"):
+            assert marqueur in gauche, (
+                "%s n'est pas dans la colonne de gauche" % marqueur)
+        # Et dans cet ordre : ce qui attend une réponse d'abord.
+        assert (gauche.index("wp-bloc--props") < gauche.index("welcome.waiting")
+                < gauche.index("welcome.cal") < gauche.index("welcome.news")), gauche[:80]
+
+    def test_les_nouveautes_restent_AVANT_les_portes(self):
+        """⚠️ C'est leur changement qui FAIT apparaître la fenêtre, et c'est
+        l'ordre que retrouvent un lecteur d'écran, le clavier et le repli en
+        colonne unique."""
+        g = _lire(GABARIT)
+        assert g.index("welcome.news") < g.index("welcome.doors")
+
+    def test_le_bonjour_reste(self):
+        """« on garde le bounjour » (22/12)."""
+        g = _lire(GABARIT)
+        assert "welcome.hello" in g and 'id="wp-title"' in g
+
+    def test_le_voile_nait_DISPLAY_NONE(self):
+        """⚠️ La contrainte que la refonte ne doit pas casser : les deux
+        pop-ups suivantes lisent ce `display` pour savoir si leur tour est
+        venu."""
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        i = css.index("#welcome-popup-overlay {")
+        assert "display: none;" in css[i:css.index("}", i)]
+
+    def test_les_hidden_sont_declares(self):
+        """⚠️ `[hidden]` est une règle du NAVIGATEUR : toute classe d'auteur qui
+        pose un `display` l'emporte. Treizième fois que ce piège se présente.
+
+        Se vérifie rouge en retirant le bloc des `[hidden]`.
+        """
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        for classe in (".wp-mini-cta", ".wp-vide", ".wp-compte"):
+            assert "%s[hidden]" % classe in css, classe
+
+    def test_pas_de_vh_dans_la_carte(self):
+        """⚠️ Les unités de fenêtre passent elles aussi par le `zoom` du body :
+        `calc(100vh - 48px)` bornait la carte à 76 % de la hauteur réelle."""
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        i = css.index("#welcome-popup-card {")
+        assert "vh" not in css[i:css.index("}", i)]
+
+
+class TestLaPeauForet:
+    """La nouvelle DA : palette FORÊT, contours d'encre, ombres dures."""
+
+    def test_plus_aucun_violet(self):
+        """La fenêtre était indigo→violet : elle prend la palette de la page
+        Carte depuis le 22/12."""
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        violets = re.findall(
+            r"#(?:6d28d9|7c3aed|8b5cf6|a78bfa|c4b5fd|ddd6fe|ede9fe|f5f3ff"
+            r"|4c1d95|5b21b6|4338ca|2e1065|4f46e5|6366f1)", css, flags=re.I)
+        assert not violets, "violets restants : %s" % sorted(set(violets))
+
+    def test_l_ombre_est_DURE(self):
+        """⚠️ `Npx Npx 0 0`, jamais de flou : c'est la signature pop."""
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        i = css.rindex("#welcome-popup-card {")
+        corps = css[i:css.index("}", i)]
+        assert "0 0 0 2.5px #0f2a1d" in corps, corps
+        assert re.search(r"\d+px \d+px 0 0 ", corps), corps
+
+    def test_l_ambre_des_propositions_ne_bouge_PAS(self):
+        """⚠️ C'est la couleur de la GOUVERNANCE dans toute l'application, pas
+        un habillage. Une peau de page ne repeint pas un signal."""
+        css = _sans_commentaires_css(_lire(FEUILLE))
+        assert "#92400e" in css or "#b45309" in css, (
+            "l'ambre des propositions a été repeint")
+
+
+class TestLesCinqDetailsDu22Decembre:
+    """Le bouton dans l'angle, la cellule, le bouton d'accueil, la mini map."""
+
+    def test_le_dock_est_DANS_L_ANGLE(self):
+        """« le bouton + n'est pas assez a gauche dans l'angle » — les deux
+        gestes de l'écran sont à 14 px, le dock s'y aligne."""
+        css = _sans_commentaires_css(_lire(CARTO_CSS))
+        i = css.rindex(".carto-scene .cs-actions {")
+        corps = css[i:css.index("}", i)]
+        assert "left: 14px" in corps and "bottom: 14px" in corps, corps
+
+    def test_le_bouton_ne_se_CENTRE_pas_dans_la_colonne(self):
+        """⚠️⚠️ `.cs-plier` porte `align-self: center` depuis l'ancienne barre
+        HORIZONTALE, où centrer voulait dire VERTICALEMENT. En colonne, la même
+        déclaration centre HORIZONTALEMENT : mesuré, le bouton se posait à
+        83 px du bord au lieu de 14.
+
+        Se vérifie rouge en retirant la règle.
+        """
+        css = _sans_commentaires_css(_lire(CARTO_CSS))
+        i = css.index(".carto-scene .cs-actions > .cs-plier")
+        bloc = css[i:i + 400]
+        assert "align-self: flex-start" in bloc, bloc
+
+    def test_la_cellule_est_SOMBRE_sur_la_page_Carte(self):
+        """« change le fond blanc stp cela ne vas pas avec le fond de page déjà
+        blanc » — elle prend le vert-nuit de la colonne."""
+        css = _sans_commentaires_css(_lire(CARTO_CSS))
+        i = css.index("body.a-carto-scene .nav-moi {")
+        corps = css[i:css.index("}", i)]
+        assert "rgba(9, 24, 17" in corps, corps
+        # ⚠️ On vise la DÉCLARATION, pas la valeur : « #fff » est la
+        # sous-chaîne de « #ffffff », qui est désormais l'ENCRE du texte.
+        assert "background: #fff" not in corps, (
+            "la cellule est encore peinte en blanc : %s" % corps)
+
+    def test_l_encre_de_la_cellule_SUIT_son_fond(self):
+        """⚠️ Changer un fond, c'est changer son encre — dans les deux sens.
+        Elle était blanche sur verre sombre, noire sur blanc : elle redevient
+        blanche."""
+        css = _sans_commentaires_css(_lire(CARTO_CSS))
+        i = css.index("body.a-carto-scene .nav-moi-nom,")
+        corps = css[i:css.index("}", i)]
+        assert "#ffffff" in corps, corps
+
+    def test_la_regle_de_la_cellule_vit_dans_CARTOGRAPHY(self):
+        """⚠️ `cartography.css` est chargé APRÈS `cardnav.css` : à spécificité
+        égale, c'est lui qui gagne. Une règle posée dans l'autre ne
+        s'appliquerait pas — et on la lirait en croyant qu'elle décide."""
+        nav = _sans_commentaires_css(_lire(NAV_CSS))
+        assert "body.a-carto-scene .nav-moi {" not in nav, (
+            "`cardnav.css` repose le fond de la cellule : il perd de toute "
+            "façon contre `cartography.css`")
+
+    def test_le_bouton_d_accueil_n_a_PLUS_DE_CERCLE(self):
+        """« enlève le cercle transparent au tour, garde juste la loupe »."""
+        css = _sans_commentaires_css(_lire(NAV_CSS))
+        i = css.index(".nav-bienvenue {")
+        corps = css[i:css.index("}", i)]
+        assert "border: 0;" in corps, corps
+
+    def test_la_pastille_est_ROUGE(self):
+        """« le orange pour le bouton qui affiche la popup c'est pas beau, met
+        autre chose (rouge par exemple) »."""
+        css = _sans_commentaires_css(_lire(NAV_CSS))
+        i = css.index(".nav-bienvenue-n {")
+        corps = css[i:css.index("}", i)]
+        assert "#ef4444" in corps, corps
+        assert "#f59e0b" not in corps, "l'ambre est encore là : %s" % corps
+
+    def test_la_mini_map_prend_le_vocabulaire_POP(self):
+        """« le bleu est bien mais dcp visuellement elle colle a l'ancienne DA »
+        — l'en-tête était cyan, le PANNEAU gardait son contour gris de 1 px et
+        son ombre FLOUE."""
+        v = _lire(VIEWER)
+        i = v.rindex("#carto-minimap {")
+        corps = v[i:v.index("}", i)]
+        assert "2.5px solid #0f2a1d" in corps, corps
+        assert re.search(r"box-shadow:\s*\d+px \d+px 0 0 ", corps), corps
+
+    def test_la_regle_de_la_mini_map_ne_touche_PAS_la_feuille_partagee(self):
+        """⚠️ `optiqcarto/style.css` est PARTAGÉE avec l'éditeur et recopiée
+        dans le dépôt OptiqCarto : l'override vit dans la feuille en ligne du
+        viewer, lue après et à spécificité égale."""
+        partagee = _lire(os.path.join(RACINE, "static", "optiqcarto", "style.css"))
+        i = partagee.index("#carto-minimap {")
+        corps = partagee[i:partagee.index("}", i)]
+        assert "2.5px" not in corps, (
+            "la feuille partagée avec l'éditeur a été repeinte : %s" % corps)

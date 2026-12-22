@@ -24,6 +24,14 @@
      portes) dépassait l'écran d'un portable chez un administrateur. Une
      section de plus va dans une colonne existante — une troisième colonne ne
      tiendrait pas la largeur.
+
+     ⚠️⚠️ DEUX SECTIONS SE CHARGENT À L'OUVERTURE (22/12) : vos rôles avec
+     votre niveau dans chacun, et vos prochains rendez-vous. Elles passent par
+     `GET /api/bienvenue/profil` et NON par le processeur de contexte : ce
+     gabarit est rendu sur CHAQUE page de l'application, même fenêtre fermée, et
+     `profil()` fait une dizaine de requêtes. Leurs LIBELLÉS restent ici — le JS
+     ne pose que des chiffres, des noms et des dates, donc il n'y a toujours
+     qu'un seul jeu de libellés à tenir.
 -->
 <link rel="stylesheet" href="{{ url_for('static', filename='welcome_popup.css') }}">
 
@@ -47,7 +55,7 @@
             <circle cx="15" cy="15" r="11" stroke="#ffffff" stroke-width="1.8" opacity=".95"/>
             <circle cx="15" cy="15" r="7.5" stroke="#ffffff" stroke-width="1.5" opacity=".7"/>
             <circle cx="15" cy="15" r="4" stroke="#ffffff" stroke-width="1.5" opacity=".45"/>
-            <line x1="22" y1="22" x2="28" y2="28" stroke="#4ade80" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="22" y1="22" x2="28" y2="28" stroke="#a3e635" stroke-width="2.2" stroke-linecap="round"/>
           </svg>
         </span>
         <div class="wp-hello-txt">
@@ -67,9 +75,12 @@
 
     <div id="welcome-popup-body">
 
-      {# Colonne de gauche : ce qui a changé depuis la dernière visite. C'est
-         le changement des nouveautés qui FAIT apparaître la fenêtre — elles
-         ne doivent donc jamais se mériter un défilement. #}
+      {# ── Colonne de gauche : CE QUI BOUGE ────────────────────────────
+         Ce qui attend une action, puis ce qui a changé. C'est le changement
+         des nouveautés qui FAIT apparaître la fenêtre — elles ne doivent donc
+         jamais se mériter un défilement, et elles restent AVANT les portes
+         dans l'ordre du DOM (celui que retrouvent un lecteur d'écran, le
+         clavier, et le repli en colonne unique). #}
       <div class="wp-col wp-col--actu">
 
         {# ⚠️ EN TÊTE : c'est la seule chose de cette fenêtre sur laquelle
@@ -125,6 +136,25 @@
         </section>
         {% endif %}
 
+        {# ③ Vos prochains rendez-vous — le calendrier, en SECTION de rappel.
+           ⚠️ Pas la page entière : celle-ci montre tout un mois pour tout le
+           monde, avec ses quatre tuiles de filtre. Ici on rappelle les
+           prochains, et le lien mène à l'agenda complet. #}
+        <section class="wp-bloc wp-bloc--cal" id="wp-cal">
+          <h3 class="wp-label">
+            {{ t('welcome.cal') }}
+            <span class="wp-compte" id="wp-cal-n" hidden></span>
+          </h3>
+          <div id="wp-cal-corps" class="wp-charge">
+            <span class="wp-charge-txt">{{ t('welcome.loading') }}</span>
+          </div>
+          <p class="wp-vide" id="wp-cal-vide" hidden>{{ t('welcome.cal_vide') }}</p>
+          <a class="wp-mini-cta" id="wp-cal-cta" href="/competences/view" hidden>
+            <span>{{ t('welcome.cal_open') }}</span>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </section>
+
         <section class="wp-bloc wp-bloc--dernier">
           <h3 class="wp-label">
             {{ t('welcome.news') }}
@@ -154,10 +184,32 @@
 
       </div>
 
-      {# Colonne de droite : la carte des portes ouvertes à ce palier. Elle ne
-         bouge pas d'une visite à l'autre, d'où sa place en second — mais à la
-         même hauteur, pas en dessous. #}
-      <div class="wp-col wp-col--portes">
+      {# ── Colonne de droite : VOUS ────────────────────────────────────
+         Qui vous êtes dans l'outil : vos rôles et votre niveau dans chacun,
+         vos rendez-vous, puis ce que votre compte ouvre. Les deux premières
+         sections arrivent par `GET /api/bienvenue/profil` à l'ouverture — leur
+         squelette porte ses libellés, le JS n'y pose que des valeurs. #}
+      <div class="wp-col wp-col--vous">
+
+        {# ⑤ Vos rôles, et votre niveau dans chacun. #}
+        <section class="wp-bloc wp-bloc--roles" id="wp-roles">
+          <h3 class="wp-label">
+            {{ t('welcome.roles') }}
+            <span class="wp-compte" id="wp-roles-n" hidden></span>
+          </h3>
+          <div id="wp-roles-corps" class="wp-charge">
+            <span class="wp-charge-txt">{{ t('welcome.loading') }}</span>
+          </div>
+          <p class="wp-vide" id="wp-roles-vide" hidden>{{ t('welcome.roles_vide') }}</p>
+          <a class="wp-mini-cta" id="wp-roles-cta" href="/competences/view" hidden>
+            <span>{{ t('welcome.roles_open') }}</span>
+            <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+          </a>
+        </section>
+
+        {# ⑥ La carte des portes. Elle ne bouge pas d'une visite à l'autre,
+           d'où sa place en dernier — mais dans la même colonne, pas en
+           dessous de tout. #}
         <section class="wp-bloc wp-bloc--dernier">
           <h3 class="wp-label">{{ t('welcome.doors') }}</h3>
           <ul class="wp-portes">
@@ -171,6 +223,7 @@
             {% endfor %}
           </ul>
         </section>
+
       </div>
 
     </div>
@@ -183,6 +236,29 @@
   </div>
 </div>
 
+{# ⚠️ Les libellés que le JS pose sur des VALEURS. Injectés en `| tojson` :
+   `"{{ t(...) }}"` en dur laisserait les entités HTML dans la chaîne (le
+   piège des 34 occurrences de `test_78`). L'accesseur rend la CLÉ quand elle
+   manque, jamais un repli français : un repli en dur ne se voit pas. #}
+<script>
+window.WP_I18N = Object.assign(window.WP_I18N || {}, {
+  lang:          {{ (session.get('lang') or 'en') | tojson }},
+  non_eval:      {{ t('welcome.role_non_eval') | tojson }},
+  sans_act:      {{ t('welcome.role_sans_act') | tojson }},
+  tenu:          {{ t('welcome.role_tenu') | tojson }},
+  attendu:       {{ t('welcome.role_attendu') | tojson }},
+  reste_1:       {{ t('welcome.role_reste_1') | tojson }},
+  reste_n:       {{ t('welcome.role_reste_n') | tojson }},
+  ecart_1:       {{ t('welcome.role_ecart_1') | tojson }},
+  ecart_n:       {{ t('welcome.role_ecart_n') | tojson }},
+  cal_retard:    {{ t('welcome.cal_retard') | tojson }},
+  cal_tenue:     {{ t('welcome.cal_tenue') | tojson }},
+  cal_evalue:    {{ t('welcome.cal_evalue') | tojson }},
+  cal_reste_1:   {{ t('welcome.cal_reste_1') | tojson }},
+  cal_reste_n:   {{ t('welcome.cal_reste_n') | tojson }}
+});
+</script>
+
 <script>
 (function () {
   const voile  = document.getElementById('welcome-popup-overlay');
@@ -190,11 +266,16 @@
   const cta    = document.getElementById('welcome-popup-cta');
   if (!voile) return;
 
+  const L = (k) => (window.WP_I18N && window.WP_I18N[k]) || k;
+  const LANG = (window.WP_I18N && window.WP_I18N.lang) || 'en';
+  const nf = (k, n) => L(n === 1 ? k + '_1' : k + '_n').replace('%s', n);
+
   // Durée de l'estompe, alignée sur la transition CSS. Le voile ne repasse à
   // `display:none` qu'APRÈS, sans quoi la fenêtre disparaîtrait d'un coup.
   const ESTOMPE = 320;
   let ouverte = voile.style.display === 'flex';
   let rendue  = false;          // la lecture n'est annoncée qu'une fois
+  let profil  = false;          // le profil n'est demandé qu'une fois
 
   function ouvrir() {
     if (ouverte) return;
@@ -203,6 +284,7 @@
     requestAnimationFrame(() => requestAnimationFrame(
       () => voile.classList.add('wp-visible')));
     if (cta) cta.focus({preventScroll: true});
+    charger();
   }
 
   function refermer() {
@@ -226,6 +308,214 @@
     } catch (e) { /* jamais bloquant */ }
   }
 
+  // ── Le PROFIL : vos rôles et vos rendez-vous ────────────────────────
+  // ⚠️ Demandé À L'OUVERTURE, une seule fois, et la fenêtre s'affiche sans
+  // l'attendre — c'est la leçon de `/panel`, qui retenait son HTML le temps
+  // d'un appel et annonçait ensuite une panne.
+  function charger() {
+    if (profil) return;
+    profil = true;
+    fetch('/api/bienvenue/profil', {credentials: 'same-origin'})
+      .then(r => r.json())
+      .then(d => { if (d && d.ok) { poserRoles(d); poserCal(d); } else { echec(); } })
+      .catch(() => echec());
+  }
+
+  // ⚠️ Un échec RETIRE les deux sections au lieu de laisser « Chargement… »
+  // pour toujours : une section qui attend indéfiniment se lit comme un défaut.
+  function echec() {
+    for (const id of ['wp-roles', 'wp-cal']) {
+      const s = document.getElementById(id);
+      if (s) s.remove();
+    }
+  }
+
+  function montrer(id, on) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = !on;
+  }
+
+  // ── ④ Vos rôles ────────────────────────────────────────────────────
+  function poserRoles(d) {
+    const corps = document.getElementById('wp-roles-corps');
+    if (!corps) return;
+    const roles = d.roles || [];
+    corps.classList.remove('wp-charge');
+    corps.innerHTML = '';
+    if (!roles.length) {
+      montrer('wp-roles-vide', true);
+      return;
+    }
+    const n = document.getElementById('wp-roles-n');
+    if (n) { n.textContent = roles.length; n.hidden = false; }
+    for (const r of roles) {
+      const li = document.createElement('div');
+      // ⚠️ Une CLASSE, jamais `--c` : `color_for` rend un NOM sémantique
+      // (« red », « green »…) et non un hexadécimal — posé dans une variable
+      // CSS, « red » rendrait le rouge PUR du navigateur au lieu de la prune
+      // de l'application. C'est ainsi que la page Compétences le peint.
+      li.className = 'wp-role wp-role--' + (r.couleur || 'grey');
+      li.appendChild(jauge(r));
+      const txt = document.createElement('span');
+      txt.className = 'wp-role-txt';
+      const nom = document.createElement('span');
+      nom.className = 'wp-role-nom';
+      nom.textContent = r.nom || '';
+      txt.appendChild(nom);
+      const meta = document.createElement('span');
+      meta.className = 'wp-role-meta';
+      meta.textContent = metaRole(r);
+      txt.appendChild(meta);
+      li.appendChild(txt);
+      corps.appendChild(li);
+    }
+    montrer('wp-roles-cta', true);
+  }
+
+  // La JAUGE À QUATRE PAS : le device de l'application pour un niveau 0→4
+  // (page Compétences, page RH). Rien à inventer ici.
+  // ⚠️ NULL ≠ 0 : un rôle dont une activité n'est pas notée n'a PAS de niveau,
+  // et sa jauge est HACHURÉE — pas vide, qui voudrait dire « non démontré ».
+  function jauge(r) {
+    const box = document.createElement('span');
+    box.className = 'wp-jauge' + (r.niveau === null ? ' est-flou' : '');
+    box.setAttribute('aria-hidden', 'true');
+    for (let i = 1; i <= 4; i++) {
+      const p = document.createElement('i');
+      p.className = 'wp-pas' + (r.niveau !== null && i <= r.niveau ? ' est-plein' : '');
+      // Le trait de l'attendu, posé APRÈS son pas : « la jauge doit atteindre
+      // ce trait ». Un tiret sous le pas disparaît à cette densité.
+      if (r.requis === i) p.classList.add('est-cible');
+      box.appendChild(p);
+    }
+    return box;
+  }
+
+  function metaRole(r) {
+    if (!r.n_act) return L('sans_act');
+    const c = r.compte || {};
+    if (c.gap) return nf('ecart', c.gap);
+    const reste = (c.todo || 0) + (c.setup || 0);
+    if (reste) return nf('reste', reste);
+    if (r.niveau === null) return L('non_eval');
+    return r.niveau_label || L('tenu');
+  }
+
+  // ── ⑤ Vos prochains rendez-vous ────────────────────────────────────
+  function poserCal(d) {
+    const corps = document.getElementById('wp-cal-corps');
+    if (!corps) return;
+    const seances = d.seances || [];
+    corps.classList.remove('wp-charge');
+    corps.innerHTML = '';
+    if (!seances.length) {
+      montrer('wp-cal-vide', true);
+      return;
+    }
+    const n = document.getElementById('wp-cal-n');
+    if (n) { n.textContent = d.n_seances; n.hidden = false; }
+    corps.appendChild(mois(d));
+    const ul = document.createElement('ul');
+    ul.className = 'wp-rdvs';
+    for (const s of seances) ul.appendChild(rdv(s));
+    corps.appendChild(ul);
+    if (d.seances_reste) {
+      const p = document.createElement('p');
+      p.className = 'wp-rdv-reste';
+      p.textContent = nf('cal_reste', d.seances_reste);
+      corps.appendChild(p);
+    }
+    montrer('wp-cal-cta', true);
+  }
+
+  // Le MOIS COURANT en miniature : les jours qui portent une séance sont
+  // marqués, aujourd'hui est cerclé.
+  // ⚠️ Les noms des jours viennent d'`Intl`, dans la langue de la page — douze
+  // clés de catalogue seraient douze occasions de divergence pour ce qu'une
+  // bibliothèque standard fait déjà (la règle du mini calendrier de la page
+  // Temps).
+  // ⚠️ « Aujourd'hui » vient du SERVEUR : le navigateur peut être à un autre
+  // fuseau, et c'est lui qui décide de ce qui est en retard.
+  function mois(d) {
+    const auj = d.aujourdhui || '';
+    const [an, mo] = auj.split('-').map(Number);
+    const jours = new Set(d.jours || []);
+    const box = document.createElement('div');
+    box.className = 'wp-mois';
+    box.setAttribute('aria-hidden', 'true');   // la liste en dessous le dit
+
+    const t = document.createElement('div');
+    t.className = 'wp-mois-t';
+    try {
+      t.textContent = new Intl.DateTimeFormat(LANG, {month: 'long', year: 'numeric'})
+        .format(new Date(an, mo - 1, 1));
+    } catch (e) { t.textContent = auj.slice(0, 7); }
+    box.appendChild(t);
+
+    const g = document.createElement('div');
+    g.className = 'wp-mois-g';
+    // ⚠️ La semaine commence le LUNDI : `getDay()` rend 0 pour dimanche.
+    let noms = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+    try {
+      const f = new Intl.DateTimeFormat(LANG, {weekday: 'narrow'});
+      noms = [];
+      for (let i = 0; i < 7; i++) noms.push(f.format(new Date(2024, 0, 1 + i)));
+    } catch (e) { /* les initiales par défaut */ }
+    for (const nj of noms) {
+      const h = document.createElement('span');
+      h.className = 'wp-mois-h';
+      h.textContent = nj;
+      g.appendChild(h);
+    }
+    const premier = new Date(an, mo - 1, 1);
+    const decal = (premier.getDay() + 6) % 7;
+    const nJours = new Date(an, mo, 0).getDate();
+    for (let i = 0; i < decal; i++) {
+      const v = document.createElement('span');
+      v.className = 'wp-mois-c est-vide';
+      g.appendChild(v);
+    }
+    for (let j = 1; j <= nJours; j++) {
+      const iso = an + '-' + String(mo).padStart(2, '0') + '-' + String(j).padStart(2, '0');
+      const c = document.createElement('span');
+      c.className = 'wp-mois-c';
+      if (iso === auj) c.classList.add('est-auj');
+      if (jours.has(iso)) c.classList.add('a-seance');
+      c.textContent = j;
+      g.appendChild(c);
+    }
+    box.appendChild(g);
+    return box;
+  }
+
+  function rdv(s) {
+    const li = document.createElement('li');
+    li.className = 'wp-rdv' + (s.en_retard ? ' est-retard' : '');
+    const dt = document.createElement('span');
+    dt.className = 'wp-rdv-d';
+    try {
+      dt.textContent = new Intl.DateTimeFormat(LANG, {day: 'numeric', month: 'short'})
+        .format(new Date(s.date + 'T12:00:00'));
+    } catch (e) { dt.textContent = s.date; }
+    li.appendChild(dt);
+    const txt = document.createElement('span');
+    txt.className = 'wp-rdv-txt';
+    const haut = document.createElement('span');
+    haut.className = 'wp-rdv-qui';
+    haut.textContent = s.qui || (s.role || '');
+    txt.appendChild(haut);
+    const bas = document.createElement('span');
+    bas.className = 'wp-rdv-meta';
+    const bouts = [];
+    if (s.en_retard) bouts.push(L('cal_retard'));
+    bouts.push(s.je_tiens ? L('cal_tenue') : L('cal_evalue'));
+    if (s.qui && s.role) bouts.push(s.role);
+    bas.textContent = bouts.join(' \u00b7 ');
+    txt.appendChild(bas);
+    li.appendChild(txt);
+    return li;
+  }
+
   if (fermer) fermer.addEventListener('click', refermer);
   if (cta) cta.addEventListener('click', refermer);
   voile.addEventListener('click', (e) => { if (e.target === voile) refermer(); });
@@ -236,6 +526,7 @@
   if (ouverte) {
     requestAnimationFrame(() => requestAnimationFrame(
       () => voile.classList.add('wp-visible')));
+    charger();
   }
 
   // La réouverture : elle ne RE-REND rien — le contenu est déjà dans la page,

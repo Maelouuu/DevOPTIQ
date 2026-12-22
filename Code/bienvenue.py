@@ -439,28 +439,13 @@ def attentes(user=None, lang=None):
     except Exception:
         pass
 
-    # ── Les séances d'évaluation que VOUS tenez ────────────────────────
-    # ⚠️ Un COUNT indexé (`date_prevue`), pas `_sessions_lisibles` : celui-ci
-    # charge TOUTES les sessions pour un statut élevé, ce qui n'est pas une
-    # requête à faire sur chaque page de l'application.
-    try:
-        from datetime import date, timedelta
-        from Code.models.models import SessionEvaluation
-        n = (SessionEvaluation.query
-             .filter(SessionEvaluation.developpeur_user_id == user.id,
-                     SessionEvaluation.statut == "prevue",
-                     SessionEvaluation.date_prevue <= date.today() + timedelta(days=7))
-             .count())
-        if n:
-            liste.append({"cle": "seances", "n": n, "ton": "neutre",
-                          "libelle": t('welcome.wait.sessions', lang),
-                          # ⚠️ `/competences/` rend 404 : la page est
-                          # `/competences/view`. Trouvé au banc — le clic de
-                          # la fenêtre tombait sur une page d'erreur, et elle
-                          # s'affiche sur CHAQUE page.
-                          "href": "/competences/view"})
-    except Exception:
-        pass
+    # ⚠️⚠️ LES SÉANCES NE SONT PLUS COMPTÉES ICI. Elles ont désormais leur
+    # propre section, qui les NOMME avec leur date (`_mes_seances`) : une ligne
+    # « 3 séances d'évaluation à tenir » au-dessus d'une section qui les liste
+    # redirait la même chose deux fois — c'est exactement pour cette raison que
+    # la ligne « propositions à arbitrer » est partie le 08/11.
+    # Bénéfice net : un COUNT de moins sur CHAQUE page de l'application, et
+    # `welcome.wait.sessions` quitte le catalogue avec son dernier lecteur.
 
     return liste
 
@@ -581,4 +566,194 @@ def etat(user=None, lang=None):
         "palier": palier,
         "phrase_palier": t(PHRASE_PALIER.get(palier, "welcome.tier.user"), lang),
         "prenom": (getattr(user, "first_name", "") or "").strip(),
+    }
+
+
+# ══ LE PROFIL : vos rôles, vos niveaux, vos rendez-vous ════════════════════
+#
+# ⚠️⚠️ CE BLOC N'EST PAS DANS `etat()`, et c'est la règle même de ce fichier :
+# tout ce que la fenêtre rend se paie à CHAQUE page de l'application, puisque
+# le gabarit la rend même fermée. `apercu` fait une dizaine de requêtes et le
+# calendrier en fait trois de plus : on ne les demande qu'à l'OUVERTURE, par
+# `GET /api/bienvenue/profil`.
+#
+# C'est la leçon de `/panel`, qui retenait son HTML le temps d'un appel
+# inter-services et annonçait ensuite une panne : le squelette part tout de
+# suite, les valeurs arrivent. ⚠️ Et le gabarit garde ses LIBELLÉS — le JS ne
+# pose que des chiffres, des noms et des dates, donc il n'y a toujours qu'un
+# seul jeu de libellés à tenir.
+
+# Au-delà, « et n autres » : la section est un RAPPEL, pas l'agenda — celui-ci
+# est la page Compétences, et le lien y mène.
+SEANCES_MONTREES = 3
+# La fenêtre du calendrier, en jours. Le passé sert aux séances EN RETARD, qui
+# sont les plus urgentes et que personne ne verrait autrement.
+CAL_AVANT = 31
+CAL_APRES = 62
+# Un rôle sans activité ne porte aucun niveau : on le dit, on ne le cache pas.
+# (Le rôle système « Développeur de compétences » est dans ce cas par nature.)
+
+
+def _mes_roles(user, lang=None):
+    """[{nom, niveau, n_act, n_notees, compte, couleur}] — un par rôle tenu.
+
+    ⚠️ Le niveau d'un rôle est le MINIMUM de ses activités, et il n'existe QUE
+    si toutes les activités évaluables sont notées : c'est la règle de tout le
+    module (NULL ≠ 0), celle qui refuse de déclarer tenu quelqu'un à moitié
+    noté. Une moyenne partielle laisserait croire l'inverse.
+
+    ⚠️ On passe par `apercu_competences.apercu`, qui sert la vue d'ensemble de
+    la page Compétences : deux calculs d'un même niveau finiraient par afficher
+    deux chiffres, et c'est une enquête qu'on a déjà payée ici. Lui, au moins,
+    tient en un nombre FIXE de requêtes.
+    """
+    try:
+        from Code.apercu_competences import apercu
+        from Code.routes.mastery import color_for, level_label
+    except Exception:
+        return []
+    try:
+        vu = apercu(user, user.id)
+    except Exception:
+        return []
+    if not vu:
+        return []
+
+    par_role = {}
+    for r in vu.get("roles", []):
+        par_role[r["role_id"]] = {
+            "role_id": r["role_id"], "nom": r["role_name"],
+            "niveaux": [], "evaluables": 0, "compte": {"held": 0, "gap": 0,
+                                                       "todo": 0, "setup": 0},
+            "n_act": 0, "requis": [],
+        }
+    for a in vu.get("activites", []):
+        for rid in a.get("role_ids", ()):
+            bloc = par_role.get(rid)
+            if bloc is None:
+                continue
+            bloc["n_act"] += 1
+            bloc["compte"][a["etat"]] = bloc["compte"].get(a["etat"], 0) + 1
+            if a["n_results"]:
+                bloc["evaluables"] += 1
+            if a["demonstrated_level"] is not None:
+                bloc["niveaux"].append(a["demonstrated_level"])
+            if a["required_level"] is not None:
+                bloc["requis"].append(a["required_level"])
+
+    sortie = []
+    for bloc in par_role.values():
+        poses = bloc["niveaux"]
+        complet = bool(bloc["evaluables"]) and len(poses) == bloc["evaluables"]
+        niveau = min(poses) if (poses and complet) else None
+        # Le requis d'un rôle est le PLUS EXIGEANT de ses activités : c'est la
+        # barre qu'il faut franchir partout pour que le rôle soit tenu.
+        req = max(bloc["requis"]) if bloc["requis"] else None
+        sortie.append({
+            "role_id": bloc["role_id"],
+            "nom": bloc["nom"],
+            "niveau": niveau,
+            "niveau_label": level_label(niveau, lang) if niveau is not None else "",
+            "requis": req,
+            "n_act": bloc["n_act"],
+            "n_notees": len(poses),
+            "compte": bloc["compte"],
+            "couleur": color_for(niveau, req),
+        })
+    # Ce qui demande une action d'abord : en écart, puis à évaluer, puis le
+    # reste. Un rôle tenu n'appelle rien.
+    sortie.sort(key=lambda r: (-(r["compte"].get("gap") or 0),
+                               -(r["compte"].get("todo") or 0),
+                               r["nom"].lower()))
+    return sortie
+
+
+def _mes_seances(user, lang=None):
+    """Les rendez-vous d'évaluation qui me concernent, dans une fenêtre bornée.
+
+    ⚠️ Les miennes DES DEUX CÔTÉS : celles que je tiens (développeur) et celles
+    où je suis évalué. Un collaborateur n'en tient aucune, et sa section serait
+    vide alors qu'il a des rendez-vous — c'est précisément le rappel demandé.
+
+    ⚠️ Et JAMAIS `_sessions_lisibles` : celui-là rend `SessionEvaluation.query
+    .all()` pour un statut élevé. Une fenêtre bornée sur `date_prevue`, même
+    appelée à l'ouverture, ne doit pas charger la table entière.
+    """
+    from datetime import date, timedelta
+    try:
+        from sqlalchemy import or_
+        from Code.models.models import Role, SessionEvaluation, User
+        from Code.role_i18n import nom_affiche
+    except Exception:
+        return [], []
+
+    today = date.today()
+    try:
+        lignes = (SessionEvaluation.query
+                  .filter(or_(SessionEvaluation.developpeur_user_id == user.id,
+                              SessionEvaluation.user_id == user.id),
+                          SessionEvaluation.statut == "prevue",
+                          SessionEvaluation.date_prevue >= today - timedelta(days=CAL_AVANT),
+                          SessionEvaluation.date_prevue <= today + timedelta(days=CAL_APRES))
+                  .order_by(SessionEvaluation.date_prevue.asc())
+                  .all())
+    except Exception:
+        return [], []
+    if not lignes:
+        return [], []
+
+    # Les noms en BLOC, jamais un aller par ligne.
+    uids = {s.user_id for s in lignes if s.user_id}
+    rids = {s.role_id for s in lignes if s.role_id}
+    gens, roles = {}, {}
+    try:
+        if uids:
+            gens = {u.id: u for u in User.query.filter(User.id.in_(uids)).all()}
+        if rids:
+            roles = {r.id: r for r in Role.query.filter(Role.id.in_(rids)).all()}
+    except Exception:
+        pass
+
+    out, jours = [], []
+    for s in lignes:
+        qui = gens.get(s.user_id)
+        role = roles.get(s.role_id) if s.role_id else None
+        iso = s.date_prevue.isoformat() if s.date_prevue else ""
+        if iso:
+            jours.append(iso)
+        out.append({
+            "id": s.id,
+            "date": iso,
+            "en_retard": bool(s.date_prevue and s.date_prevue < today),
+            "je_tiens": bool(s.developpeur_user_id == user.id),
+            # ⚠️ Le nom de QUI est évalué, pas le mien : sur une séance que je
+            # tiens, c'est la seule chose qui la distingue d'une autre.
+            "qui": (("%s %s" % (qui.first_name or "", qui.last_name or "")).strip()
+                    if qui and qui.id != user.id else ""),
+            "role": (nom_affiche(role, lang) if role else ""),
+        })
+    return out, sorted(set(jours))
+
+
+def profil(user=None, lang=None):
+    """Tout ce que la fenêtre charge à son OUVERTURE, en une lecture.
+
+    ⚠️ Jamais appelée depuis `etat()` : voir l'avertissement en tête de bloc.
+    """
+    from datetime import date
+    user = user if user is not None else current_user()
+    if user is None:
+        return None
+    seances, jours = _mes_seances(user, lang)
+    return {
+        "ok": True,
+        "roles": _mes_roles(user, lang),
+        "seances": seances[:SEANCES_MONTREES],
+        "seances_reste": max(0, len(seances) - SEANCES_MONTREES),
+        "n_seances": len(seances),
+        # ⚠️ Les jours viennent du SERVEUR : le navigateur d'un collaborateur
+        # peut être à un autre fuseau, et « aujourd'hui » décide de ce qui est
+        # en retard.
+        "jours": jours,
+        "aujourdhui": date.today().isoformat(),
     }
