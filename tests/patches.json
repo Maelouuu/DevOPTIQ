@@ -1361,5 +1361,132 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-21T03:18:49"
+  },
+  {
+    "patch_uid": "2026-12-22-charge-avertissement-plafond-regle-perimee",
+    "title": "Charge RH : l'avertissement du plafond suivait encore la règle abandonnée le 28/11",
+    "node_ids": [
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeAvertissement::test_le_verdict_ne_se_borne_PAS_a_la_carto_cochee",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeAvertissement::test_le_poids_generique_passe_avant_le_mesure",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeAvertissement::test_en_vue_globale_un_role_seulement_mesure_previent_encore",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeAvertissement::test_le_calcul_du_navigateur_est_celui_du_serveur",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeRoutesReelles::test_cocher_depuis_la_carto_LEGERE_avertit_quand_meme",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeRoutesReelles::test_annuler_n_ecrit_rien",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeRoutesReelles::test_ajouter_quand_meme_ecrit_le_lien_et_recharge"
+    ],
+    "page_slug": "charge_travail_ecran_execute",
+    "failure_reason": "Cocher un rôle lourd depuis une carto où il pèse peu n'affichait aucun avertissement.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "verdict() ne lisait que la mesure de la carto cochée et ignorait le poids générique, alors que poids_du_role et verdict_ajout comptent depuis le 28/11 le générique, sinon la somme des cartos.",
+    "fix_description": "verdict() lit generique_min puis mesure_min, la cascade du serveur ; un test compare les deux calculs.",
+    "files_changed": [
+      "static/js/rh_charge.js",
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-22T03:25:59"
+  },
+  {
+    "patch_uid": "2026-12-22-charge-singulier-un-en-dur",
+    "title": "Charge RH : « 1 rôle » affiché pour zéro, « 1 temps plein » pour 0,3",
+    "node_ids": [
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeDamier::test_ZERO_role_sans_mesure_s_ecrit_zero",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeDamier::test_une_FRACTION_de_temps_plein_ne_se_lit_pas_un_plein",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeDamier::test_sans_calendrier_la_tuile_ne_finit_pas_sur_un_point"
+    ],
+    "page_slug": "charge_travail_ecran_execute",
+    "failure_reason": "La tuile « Sans mesure » annonçait 1 rôle quand il n'y en avait aucun, et toute charge sous un temps plein se lisait « 1 temps plein ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le singulier français couvre 0 et les fractions, mais les libellés *_1 portaient un « 1 » écrit en dur. La tuile finissait aussi par un « · » orphelin sans calendrier.",
+    "fix_description": "Les libellés *_1 du bloc portent {n} dans les deux langues ; le séparateur n'est écrit qu'avec la valeur.",
+    "files_changed": [
+      "Code/translations.py",
+      "static/js/rh_charge.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-22T03:25:59"
+  },
+  {
+    "patch_uid": "2026-12-22-charge-deplacement-refuse-muet",
+    "title": "Charge RH : un déplacement de carto refusé restait affiché comme enregistré",
+    "node_ids": [
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeJauge::test_un_deplacement_REFUSE_remet_la_carto_en_place[panne0]",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeJauge::test_un_deplacement_REFUSE_remet_la_carto_en_place[coupe]",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeJauge::test_deux_refus_ne_repetent_pas_le_message"
+    ],
+    "page_slug": "charge_travail_ecran_execute",
+    "failure_reason": "Après un refus du serveur ou une coupure, le sélecteur gardait la carto choisie, sans message.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "poserOu() réactivait le champ sans remettre sa valeur ni rien dire.",
+    "fix_description": "La valeur d'avant est remise et « Déplacement non enregistré. » s'affiche à côté du champ.",
+    "files_changed": [
+      "static/js/rh_charge.js",
+      "Code/translations.py",
+      "Code/routes/templates/gestion_rh.html",
+      "static/gestion_rh.css"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-22T03:25:59"
+  },
+  {
+    "patch_uid": "2026-12-22-charge-second-avertissement-case-cochee",
+    "title": "Charge RH : un second avertissement laissait la première case cochée sans l'enregistrer",
+    "node_ids": [
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeAvertissement::test_un_SECOND_avertissement_decoche_le_premier"
+    ],
+    "page_slug": "charge_travail_ecran_execute",
+    "failure_reason": "Cocher un deuxième rôle pendant qu'un avertissement attendait laissait le premier coché.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "avertir() retirait l'ancien encadré sans annuler le geste qu'il portait : la case disait « tenu », la base non.",
+    "fix_description": "Remplacer un avertissement vaut désormais un « Annuler » de celui-ci.",
+    "files_changed": [
+      "static/js/rh_charge.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-22T03:25:59"
+  },
+  {
+    "patch_uid": "2026-12-22-charge-reponses-croisees",
+    "title": "Charge RH : une réponse lente écrasait le mois choisi après elle",
+    "node_ids": [
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeLecture::test_une_reponse_LENTE_n_ecrase_pas_le_mois_choisi_apres",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeLecture::test_une_PANNE_tardive_n_efface_pas_la_lecture_suivante"
+    ],
+    "page_slug": "charge_travail_ecran_execute",
+    "failure_reason": "Deux changements de mois rapides pouvaient finir sur le premier mois, ou sur un message d'erreur.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "charger() peignait toute réponse reçue, dans l'ordre d'arrivée.",
+    "fix_description": "Chaque lecture est numérotée ; seule la dernière demandée peint, succès comme échec.",
+    "files_changed": [
+      "static/js/rh_charge.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-22T03:25:59"
+  },
+  {
+    "patch_uid": "2026-12-22-charge-panne-annonce-competences",
+    "title": "Charge RH : une panne de la charge annonçait une panne des compétences",
+    "node_ids": [
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeLecture::test_une_panne_nomme_la_CHARGE_pas_les_competences[reseau]",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeLecture::test_une_panne_nomme_la_CHARGE_pas_les_competences[refus]",
+      "tests/test_215_charge_travail_ecran_execute.py::TestChargeLecture::test_la_panne_se_dit_aussi_en_anglais"
+    ],
+    "page_slug": "charge_travail_ecran_execute",
+    "failure_reason": "Le bloc ④ affichait « Impossible de charger les compétences. »",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le gabarit branchait le message d'erreur du bloc ③ (rh.comp_err).",
+    "fix_description": "Nouvelle clé rh.ch_err dans les deux langues.",
+    "files_changed": [
+      "Code/routes/templates/gestion_rh.html",
+      "Code/translations.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-22T03:25:59"
   }
 ]

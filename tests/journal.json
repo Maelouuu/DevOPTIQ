@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "21/12/2026",
+    "updated_at": "22/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte au 21/12 : 7426 réussis, 1 sauté, 0 échec (dont 85 nouveaux test_214). playwright 1.63.0 requis dans .venv."
+        "note": "Suite complète verte au 22/12 : 7531 réussis, 1 sauté, 0 échec (dont 105 nouveaux test_215). playwright 1.63.0 requis dans .venv."
       },
       {
         "id": "isolation",
@@ -49,6 +49,25 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-22T03:46:11",
+      "date": "22/12/2026 · 03:46",
+      "author": "routine",
+      "title": "Charge de travail RH exécutée + 6 correctifs",
+      "summary": "Le bloc ④ de la page RH (rh_charge.js) tourne désormais dans le navigateur : damier rôle × carto, tuiles, zone sans mesure, jauge et fenêtre d'une personne, avertissement du plafond. Six défauts applicatifs corrigés, dont un avertissement de surcharge qui se taisait quand le rôle pesait peu sur la carto cochée.",
+      "new_tests": 105,
+      "tests_fixed": 19,
+      "patches": 6,
+      "page": "charge_travail_ecran_execute",
+      "highlights": [
+        "105 nouveaux tests : relevé forgé pour chaque branche + vraies routes avec effet vérifié en base",
+        "Avertissement du plafond : même calcul que le serveur (générique, sinon somme des cartos), comparé par un test",
+        "« 0 rôle » et « 0,3 temps plein » au lieu de « 1 rôle » et « 1 temps plein »",
+        "Déplacement refusé, second avertissement, réponses croisées, message de panne : l'écran dit enfin ce qui est enregistré",
+        "Suite complète verte : 7531 réussis, 1 sauté, 0 échec"
+      ],
+      "next": "Exécuter gestion_rh.js (page RH, blocs ① et ② : personnes, rôles, accès aux cartos) dans le navigateur."
+    },
     {
       "at": "2026-12-21T03:40:28",
       "date": "21/12/2026 · 03:40",

@@ -2706,6 +2706,7 @@ a.ch-sans-p.est-porte:hover {
     max-width: 230px;
 }
 .ch-ou-s:disabled { opacity: .6; }
+.ch-ou-err { font-size: 12.5px; font-style: normal; font-weight: 600; color: #b91c1c; }
 .ch-ou-rien { font-size: 12px; color: var(--faint, #94a3b8); font-style: italic; }
 /* ⚠️⚠️ LE REPLI ÉTROIT EST REDIT ICI. Le `@media (max-width: 900px)` qui
    remet la carte d'une personne sur deux colonnes est déclaré neuf cents

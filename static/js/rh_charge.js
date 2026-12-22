@@ -97,7 +97,13 @@
 
   /* ══ LECTURE ═══════════════════════════════════════════════════════════ */
 
+  /* ⚠️ Deux lectures peuvent se croiser (deux mois choisis coup sur coup) et
+     répondre dans le désordre : seule la DERNIÈRE demandée a le droit de
+     peindre, sinon l'écran montre un mois que personne ne regarde. */
+  let lecture = 0;
+
   async function charger(p) {
+    const moi = ++lecture;
     const corps = $('#ch-corps');
     if (corps && !D) corps.innerHTML = `<p class="grh-empty">${esc(L('loading'))}</p>`;
     try {
@@ -106,10 +112,12 @@
       if (portee === 'global') q.push('portee=global');
       const r = await fetch('/gestion_rh/api/charge' + (q.length ? '?' + q.join('&') : ''));
       const j = await r.json();
+      if (moi !== lecture) return;
       if (!j || !j.ok) throw new Error('ko');
       D = j;
       periode = j.periode;
     } catch (_) {
+      if (moi !== lecture) return;
       if (corps) corps.innerHTML = `<p class="grh-empty">${esc(L('err'))}</p>`;
       return;
     }
@@ -220,8 +228,8 @@
     corps.innerHTML = `
       <div class="ch-chif">
         <div><u>${esc(L('ch_tile_mes'))}</u><b>${heures(total)}</b>
-          <i>${esc(nf('ch_roles', mes.length))} · ${
-            etp == null ? '' : esc(nf('ch_etp', Math.round(etp * 10) / 10))}</i></div>
+          <i>${esc(nf('ch_roles', mes.length))}${
+            etp == null ? '' : ' · ' + esc(nf('ch_etp', Math.round(etp * 10) / 10))}</i></div>
         <button type="button" class="ch-k-al" data-aller="trop">
           <u>${esc(L('ch_tile_over'))}</u>
           <b>${trop.length ? esc(nf('ch_pers', trop.length)) : esc(L('ch_pers_0'))}</b>
@@ -544,7 +552,17 @@
       </div>`;
   }
 
-  async function poserOu(userId, roleId, entiteId, champ) {
+  /* ⚠️ Un refus REMET la carto en place et le dit : laisser à l'écran celle
+     qu'on vient de choisir la ferait croire enregistrée. */
+  function refuserOu(champ, avant) {
+    champ.disabled = false;
+    champ.value = avant;
+    if ($('.ch-ou-err', champ.parentElement)) return;
+    champ.insertAdjacentHTML('afterend',
+      `<em class="ch-ou-err" role="alert">${esc(L('ch_where_err'))}</em>`);
+  }
+
+  async function poserOu(userId, roleId, entiteId, champ, avant) {
     champ.disabled = true;
     try {
       const rep = await fetch('/gestion_rh/role_carto', {
@@ -553,7 +571,7 @@
                                entity_id: entiteId || null }),
       });
       const j = await rep.json();
-      if (!j || !j.ok) { champ.disabled = false; return; }
+      if (!j || !j.ok) { refuserOu(champ, avant); return; }
       /* ⚠️ On RECHARGE : l'attache change le poids de la personne, celui de
          ses voisins dans le damier et la colonne « non situés ». Redresser
          ces trois choses à la main donnerait une seconde règle pour un seul
@@ -561,7 +579,7 @@
          sur la personne, donc le réglage suivant est à un clic. */
       await charger(periode);
       ouvrirDetail(userId);
-    } catch (_) { champ.disabled = false; }
+    } catch (_) { refuserOu(champ, avant); }
   }
 
   /* ══ LA FENÊTRE DE DÉTAIL ══════════════════════════════════════════════ */
@@ -608,9 +626,10 @@
         <span class="ch-pc ${p.part_plafond > 1 ? 'hi' : 'lo'}">${pct(p.part_plafond)}</span>
       </div>`;
     $$('[data-ou]', $('#grh-ch-body')).forEach((s) => {
+      const avant = s.value;
       s.onchange = () => {
         const [u, r] = s.dataset.ou.split(':');
-        poserOu(+u, +r, s.value ? +s.value : null, s);
+        poserOu(+u, +r, s.value ? +s.value : null, s, avant);
       };
     });
     $('#grh-ch-win').classList.remove('hidden');
@@ -625,22 +644,19 @@
      pour décider (la règle déjà posée pour les formulaires de la page
      Compétences). */
 
-  /* ⚠️ `entiteId` est la carto DEPUIS LAQUELLE on coche — celle à laquelle le
-     lien va être attaché. Sans elle, l'avertissement annoncerait la somme de
-     toutes les cartos du rôle alors que la personne n'en portera qu'une : un
-     plafond franchi sur le papier et pas en vrai. C'est la MÊME règle que
-     `charge_travail.poids_du_role`, et le serveur sert déjà le poids carto
-     par carto (`r.mesures`) pour qu'elle ne soit pas réécrite ici. */
+  /* ⚠️ `entiteId` est la carto DEPUIS LAQUELLE on coche. Elle ne borne PLUS
+     le chiffre depuis le 28/11 : la personne portera le poids du rôle au sens
+     de `charge_travail.poids_du_role` — le générique d'abord, sinon la somme
+     des cartos mesurées. C'est la même cascade que `verdict_ajout`, et un
+     test compare les deux. `annuel_min`, lui, change de sens avec la vue. */
   function verdict(userId, roleId, entiteId) {
     if (!D) return null;
     const p = (D.personnes || []).find((x) => x.id === userId);
     const r = (D.roles || []).find((x) => x.id === roleId);
     const plafond = D.plafond_min || 0;
     if (!p || !r || !plafond) return null;
-    const ajout = entiteId == null ? r.annuel_min
-      : ((r.mesures || []).find((m) => m.entite_id === entiteId) || {}).annuel_min;
-    /* Un rôle non mesuré — ou non mesuré SUR CETTE CARTO — n'ajoute rien de
-       connu : on ne prévient pas d'un dépassement qu'on ne sait pas calculer. */
+    const ajout = r.generique_min == null ? r.mesure_min : r.generique_min;
+    /* Un rôle que personne n'a jamais pesé n'ajoute rien de connu : on ne prévient pas d'un dépassement qu'on ne sait pas calculer. */
     if (ajout == null) return null;
     const avant = p.annuel_min || 0;
     const apres = avant + ajout;
@@ -656,7 +672,9 @@
     const ligne = coche.closest('.grh-row') || coche.parentElement;
     if (!ligne) return false;
     const vieux = ligne.parentElement.querySelector('.ch-alerte');
-    if (vieux) vieux.remove();
+    /* ⚠️ Un avertissement remplacé vaut un « Annuler » : le retirer seul
+       laisserait sa case cochée alors que rien n'est enregistré. */
+    if (vieux) $('.ch-al-no', vieux).click();
 
     const box = document.createElement('div');
     box.className = 'ch-alerte';
