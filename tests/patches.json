@@ -1488,5 +1488,176 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-22T03:25:59"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-cartos-recherche-ferme-les-masquees",
+    "title": "RH : cocher une carto pendant une recherche fermait toutes les cartos masquées",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHCartosDuRole::test_cocher_SOUS_UNE_RECHERCHE_ne_ferme_pas_les_cartos_masquees",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHCartosDuRole::test_decocher_sous_une_recherche_ne_retire_qu_elle",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHRoutesReelles::test_ouvrir_une_seconde_carto_sous_recherche_garde_la_premiere"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "La requête ne portait que la carto trouvée par la recherche ; en base, l'accès du rôle à la première carto avait disparu.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "enregistrerCartos lisait les seules cases visibles, or la route retire le rôle de toute carto absente de la liste : perte d'accès silencieuse.",
+    "fix_description": "On part de toutes les cartos du rôle ; l'écran ne tranche que pour celles qu'il affiche.",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-dev-second-role-efface-le-premier",
+    "title": "RH : désigner un développeur sur un second rôle depuis la fiche le retirait du premier",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHFenetre::test_le_menu_d_un_role_ne_regle_QUE_ce_role",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHRoutesReelles::test_le_meme_developpeur_sur_DEUX_roles_depuis_la_fiche"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "Après avoir réglé P puis Q avec la même personne, user_roles.manager_id de P était nul.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La fiche appelait /dev_scope avec un seul rôle, ce qui signifie « exactement ce rôle » et retire le développeur des autres.",
+    "fix_description": "La fiche appelle /role_dev, qui ne touche qu'au rôle visé, comme le menu de la liste.",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-refus-laisse-la-case-cochee",
+    "title": "RH : une affectation ou un accès refusé restait affiché comme enregistré",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHFenetre::test_un_REFUS_remet_la_case_en_place",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHFenetre::test_sans_entite_la_case_revient_et_l_ecran_dit_pourquoi",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHRoles::test_un_acces_REFUSE_decoche_la_case",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHCartosDuRole::test_un_refus_remet_la_case"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "Après un refus ou une coupure réseau, la case gardait l'état demandé.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Les chemins d'erreur affichaient un message sans redessiner ; sans entité active, le clic était ignoré sans rien dire.",
+    "fix_description": "Tout échec redessine depuis le dernier état lu ; sans entité, l'écran dit pourquoi.",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-filtre-role-supprime",
+    "title": "RH : supprimer le rôle filtré vidait la liste des personnes",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHPersonnes::test_supprimer_le_role_FILTRE_rend_toute_la_liste"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "Zéro personne affichée au lieu de six après la suppression du rôle filtré.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le sélecteur retombait à vide mais filtreRole gardait l'identifiant disparu.",
+    "fix_description": "Le filtre en mémoire suit le sélecteur, remis à « tous » quand le rôle n'existe plus.",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-dev-plus-candidat-affiche-aucun",
+    "title": "RH : un développeur qui n'est plus candidat s'affichait « Aucun » dans la fiche",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHFenetre::test_un_developpeur_qui_n_est_PLUS_candidat_reste_nomme"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "La fiche disait « Aucun » là où la liste nommait le développeur.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "ligneRolePersonne le cherchait parmi les seuls candidats, alors que le lien existe toujours.",
+    "fix_description": "Recherche parmi toutes les personnes.",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-liste-avatar-undefined",
+    "title": "RH : l'avatar d'une personne sans nom de famille affichait « UNDEFINED » dans la liste",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHPersonnes::test_les_initiales_de_l_avatar"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "« AUNDEFINED » au lieu de « A ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "(nom || '')[0] vaut undefined ; même défaut que dans la matrice, corrigé là-bas le 21/12.",
+    "fix_description": "charAt(0).",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-entite-lente-ecrase-le-choix",
+    "title": "RH : une entité lente à répondre écrasait celle choisie après elle",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHLecture::test_une_entite_LENTE_n_ecrase_pas_celle_choisie_apres"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "Deux changements rapides : l'écran affichait la première entité, pas la dernière.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "charger() affichait toute réponse, dans l'ordre d'arrivée.",
+    "fix_description": "Chaque lecture est numérotée ; seule la dernière s'affiche.",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-panne-lecture-annonce-enregistrement",
+    "title": "RH : une panne de lecture annonçait un échec d'enregistrement et effaçait la page",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHLecture::test_une_panne_de_LECTURE_ne_parle_pas_d_enregistrement",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHLecture::test_une_relecture_ratee_apres_une_action_garde_la_page",
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHCartosDuRole::test_une_lecture_impossible_ne_parle_pas_d_enregistrement"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "Message « le paramètre n'a pas pu être enregistré » au chargement ; page vidée après une action réussie.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le même libellé servait aux lectures et aux écritures, et tout échec de lecture vidait les listes.",
+    "fix_description": "Libellé rh.load_error pour les lectures ; après une action, simple message et la page reste.",
+    "files_changed": [
+      "static/js/gestion_rh.js",
+      "Code/routes/templates/gestion_rh.html"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-23-rh-echap-ferme-menu-et-fenetre",
+    "title": "RH : Échap fermait le menu du développeur ET la fenêtre qui le porte",
+    "node_ids": [
+      "tests/test_216_personnes_roles_rh_executes.py::TestRHFenetre::test_echap_ferme_le_menu_PUIS_la_fenetre"
+    ],
+    "page_slug": "personnes_roles_rh_executes",
+    "failure_reason": "La fenêtre n'était plus visible après un seul Échap.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Les deux écouteurs du document recevaient la même touche.",
+    "fix_description": "Le menu ouvert arrête la propagation d'Échap.",
+    "files_changed": [
+      "static/js/gestion_rh.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-23T03:47:11"
   }
 ]

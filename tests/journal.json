@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "22/12/2026",
+    "updated_at": "23/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte au 22/12 : 7531 réussis, 1 sauté, 0 échec (dont 105 nouveaux test_215). playwright 1.63.0 requis dans .venv."
+        "note": "Suite complète verte au 23/12 : 7703 réussis, 1 sauté, 0 échec (dont 109 nouveaux test_216). playwright 1.63.0 requis dans .venv."
       },
       {
         "id": "isolation",
@@ -49,6 +49,25 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-23T03:47:11",
+      "date": "23/12/2026 · 03:47",
+      "author": "routine",
+      "title": "Personnes et rôles RH exécutés + 9 correctifs",
+      "summary": "Les blocs ① et ② de la page RH (gestion_rh.js) tournent désormais dans le navigateur : entité, calendrier, filtres, développeur par rôle, titulaires, cartos ouvertes par un rôle. Neuf défauts corrigés, dont deux pertes silencieuses : cocher une carto pendant une recherche fermait celles que la recherche masquait, et désigner un développeur sur un second rôle le retirait du premier.",
+      "new_tests": 109,
+      "tests_fixed": 24,
+      "patches": 9,
+      "page": "personnes_roles_rh_executes",
+      "highlights": [
+        "109 nouveaux tests : tableau forgé pour chaque branche + vraies routes avec effet vérifié en base",
+        "Accès aux cartos : une recherche ne fait plus perdre les accès des cartos masquées",
+        "Développeur par rôle : la fiche ne règle plus que le rôle visé",
+        "Refus, coupures, réponses croisées : l écran dit ce qui est réellement enregistré",
+        "Suite complète verte : 7703 réussis, 1 sauté, 0 échec"
+      ],
+      "next": "Exécuter projection_metier.js, chatbot.js ou carto_examen.js, encore jamais lancés dans le navigateur par un test dédié."
+    },
     {
       "at": "2026-12-22T03:46:11",
       "date": "22/12/2026 · 03:46",

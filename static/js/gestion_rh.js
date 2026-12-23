@@ -54,7 +54,7 @@
 
   /* ── Petits objets d'affichage ──────────────────────────────────────── */
 
-  const initiales = (p) => ((p.prenom || '?')[0] + (p.nom || '')[0] || '?')
+  const initiales = (p) => ((p.prenom || '?').charAt(0) + (p.nom || '').charAt(0))
     .toUpperCase();
 
   // Une teinte stable par personne : deux collègues ne se confondent pas, et la
@@ -90,7 +90,11 @@
   // ⚠️ `discret` : après une action de l'utilisateur, on remet à jour SANS
   // vider la page ni rejouer les entrées. C'est ce qui rendait la page Partage
   // insupportable à l'usage.
+  // ⚠️ Seule la DERNIÈRE lecture demandée s'affiche : une entité lente à
+  // répondre écrasait sinon celle qu'on a choisie après elle.
+  let lecture = 0;
   async function charger(opts) {
+    const tour = ++lecture;
     const discret = !!(opts && opts.discret);
     const cible = opts && opts.entityId;
     if (!discret) {
@@ -100,6 +104,7 @@
     try {
       const url = '/gestion_rh/api/tableau' + (cible ? `?entity_id=${cible}` : '');
       const data = await getJSON(url);
+      if (tour !== lecture) return;
       if (data.error) { erreurGlobale(data.error); return; }
       D = data;
       const y = window.scrollY;
@@ -110,7 +115,10 @@
       // compétences (bloc ③) se remet à jour de son côté.
       if (discret) document.dispatchEvent(new Event('grh:charge'));
     } catch (_) {
-      erreurGlobale(L('save_error'));
+      if (tour !== lecture) return;
+      // L'action qui précède a réussi : effacer la page ferait croire l'inverse.
+      if (discret && D) toast(L('load_error'), 'error');
+      else erreurGlobale(L('load_error'));
     }
   }
 
@@ -277,7 +285,10 @@
     sel.innerHTML = `<option value="">${esc(L('tile_roles'))}</option>`
       + (D.roles || []).map((r) =>
         `<option value="${r.id}">${esc(r.name)}</option>`).join('');
-    sel.value = avant;
+    // Le rôle filtré a pu être supprimé : l'écran retombait à vide, mais le
+    // filtre restait posé en mémoire et la liste avec lui.
+    sel.value = (D.roles || []).some((r) => String(r.id) === avant) ? avant : '';
+    filtreRole = sel.value;
   }
 
   function personnesVisibles() {
@@ -444,7 +455,13 @@
     document.removeEventListener('keydown', _echapMenu, true);
   }
 
-  function _echapMenu(e) { if (e.key === 'Escape') fermerMenuDev(); }
+  // Échap ne ferme que ce qui est AU-DESSUS : la fenêtre qui porte ce menu
+  // écoute la même touche.
+  function _echapMenu(e) {
+    if (e.key !== 'Escape') return;
+    e.stopPropagation();
+    fermerMenuDev();
+  }
 
   /* ⚠️ **Une ligne par rôle, et chaque ligne a SON développeur.** Le panneau
      demandait d'abord « sur quels rôles ? », puis « qui ? » : on cochait des
@@ -624,7 +641,7 @@
           b.addEventListener('click', () => {
             const v = b.dataset.choix;
             fermerMenuDev();
-            affecterPortee(userId, v ? parseInt(v, 10) : null, [roleId]);
+            affecterDevRole(userId, v ? parseInt(v, 10) : null, roleId);
           }));
         return;
       }
@@ -679,17 +696,16 @@
      envoyait « le même développeur pour tous les rôles ». Or celui qui suit
      quelqu'un sur « Qualité » ne le suit pas forcément sur « Logistique ».
 
-     ⚠️ Un SEUL appel porte les deux moitiés de la décision (qui, et sur quoi) :
-     en deux requêtes, un refus au milieu laisserait un développeur posé
-     partout en attendant une portée qui n'arrive jamais. */
-  async function affecterPortee(userId, devId, roleIds) {
+     ⚠️ `/role_dev`, JAMAIS `/dev_scope` avec une liste : celle-ci veut dire
+     « exactement ces rôles » et RETIRE ce développeur des autres. Le désigner
+     sur un second rôle effaçait donc le premier. */
+  async function affecterDevRole(userId, devId, roleId) {
     try {
-      const d = await postJSON('/gestion_rh/dev_scope',
-        { user_id: userId, dev_id: devId, role_ids: roleIds });
+      const d = await postJSON('/gestion_rh/role_dev',
+        { user_id: userId, role_id: roleId, dev_id: devId });
       if (!d.ok) throw new Error();
       toast(L('saved'));
       await charger({ discret: true });
-      if (fenetre) rendreFenetre();
     } catch (_) { toast(L('save_error'), 'error'); }
   }
 
@@ -778,14 +794,23 @@
         rendreFenetre();
       }
     } catch (_) {
-      if (fenetre && fenetre.mode === 'cartos') { fenetre.cartos = []; rendreFenetre(); }
-      toast(L('save_error'), 'error');
+      if (fenetre && fenetre.mode === 'cartos' && fenetre.id === roleId) {
+        fenetre.cartos = [];
+        rendreFenetre();
+      }
+      toast(L('load_error'), 'error');
     }
   }
 
   async function enregistrerCartos(roleId) {
-    const ids = [...document.querySelectorAll('.grh-map-pick:checked')]
-      .map((c) => parseInt(c.value, 10));
+    /* ⚠️ La route RETIRE le rôle des cartos absentes de la liste : on part donc
+       de TOUTES les cartos, et l'écran ne tranche que pour celles qu'il montre.
+       N'envoyer que les cases visibles fermait celles que la recherche masque. */
+    const cases = new Map([...document.querySelectorAll('.grh-map-pick')]
+      .map((c) => [parseInt(c.value, 10), c.checked]));
+    const ids = fenetre.cartos
+      .filter((c) => (cases.has(c.id) ? cases.get(c.id) : c.ouverte))
+      .map((c) => c.id);
     try {
       const d = await postJSON('/gestion_rh/role_cartos',
         { role_id: roleId, entity_ids: ids });
@@ -795,7 +820,7 @@
       // supposer, sinon l'avertissement affiché ne correspondrait plus.
       await charger_cartos(roleId);
       await charger({ discret: true });
-    } catch (_) { toast(L('save_error'), 'error'); }
+    } catch (_) { rendreFenetre(); toast(L('save_error'), 'error'); }
   }
 
   // Cocher enregistre tout de suite : un bouton « Enregistrer » de plus laisse
@@ -811,7 +836,7 @@
       if (data.error) { toast(data.error, 'error'); await charger({ discret: true }); return; }
       toast(L('saved'));
       await charger({ discret: true });
-    } catch (_) { toast(L('save_error'), 'error'); }
+    } catch (_) { rendreRoles(); toast(L('save_error'), 'error'); }
   }
 
   async function supprimerRole(roleId) {
@@ -919,7 +944,6 @@
       $('#grh-modal-over').textContent = L('manage_roles');
       $('#grh-modal-titre').textContent = nomDe(p);
       const roles = (D.roles || []).filter((r) => !q || r.name.toLowerCase().includes(q));
-      const devs = (D.personnes || []).filter((x) => x.est_dev && x.id !== p.id);
       // ⚠️ La liste détaillait sans jamais RÉSUMER : sur dix-neuf rôles dont
       // deux sont tenus, « lesquels sont suivis » ne se lisait qu'en parcourant
       // tout. Le compte est dit d'abord.
@@ -930,7 +954,7 @@
                         .replace('{k}', c.k).replace('{n}', c.n))}</b>
              <span>${esc(L('dev_per_role_hint'))}</span>
            </div>`
-          + roles.map((r) => ligneRolePersonne(p, r, devs)).join('')
+          + roles.map((r) => ligneRolePersonne(p, r)).join('')
         : `<p class="grh-empty">${esc(L('roles_empty'))}</p>`;
     }
 
@@ -986,10 +1010,12 @@
   // ⚠️ Le sélecteur n'apparaît que sur un rôle RÉELLEMENT tenu : le lien
   // `user_roles` qui porterait le développeur n'existe pas avant, et la route
   // refuserait — autant le dire plutôt que d'offrir un bouton qui échoue.
-  function ligneRolePersonne(p, r, devs) {
+  function ligneRolePersonne(p, r) {
     const tenu = r.titulaires.includes(p.id);
     const devId = devDuRole(p, r.id);
-    const dev = devs.find((d) => d.id === devId);
+    // Pas dans `devs` : un développeur qui n'est plus candidat suit toujours
+    // la personne (voir `nomCompte`).
+    const dev = devId ? personneParId(devId) : null;
     return `
       <div class="grh-row grh-row--role${tenu && dev ? ' is-suivi' : ''}">
         <label class="grh-row-main">
@@ -1052,18 +1078,20 @@
   // routes de la page Comptes, elles, remplacent TOUS les rôles d'une personne
   // (delete puis insert) — les appeler d'ici lui retirerait ses rôles sur les
   // autres cartos.
+  // ⚠️ Tout refus REDESSINE la fenêtre : la case cochée par le clic disait
+  // sinon qu'un lien existe alors que rien n'est enregistré.
   async function majLien(userId, roleId, ajouter) {
-    if (!D.entite) return;
+    if (!D.entite) { rendreFenetre(); toast(L('entity_none'), 'error'); return; }
     try {
       const data = await postJSON(
         `/cartography/api/access/${D.entite.id}/roles/${roleId}/holders`,
         ajouter ? { add: [userId] } : { remove: [userId] });
-      if (data.error) { toast(data.error, 'error'); return; }
+      if (data.error) { rendreFenetre(); toast(data.error, 'error'); return; }
       await charger({ discret: true });
       // Le poids de la personne vient de changer : la section ④ et sa
       // cellule disent sinon la charge d'avant l'affectation.
       if (window.RHCharge) window.RHCharge.recharger();
-    } catch (_) { toast(L('save_error'), 'error'); }
+    } catch (_) { rendreFenetre(); toast(L('save_error'), 'error'); }
   }
 
   /* ── Démarrage ──────────────────────────────────────────────────────── */
