@@ -278,7 +278,10 @@ class TestSvgExtractAndSync:
                 (Link.source_activity_id == to_delete_id) | (Link.target_activity_id == to_delete_id)
             ).count() == 0
 
-    def test_keep_svg_without_existing_file_does_not_crash(self, app, auth_client, ids):
+    def test_keep_svg_without_existing_file_does_not_crash(
+            self, app, auth_client, ids, monkeypatch, tmp_path):
+        # Un identifiant d'entité réutilisé retrouvait le SVG d'un autre test.
+        monkeypatch.setattr("Code.routes.activities_map.ENTITIES_DIR", str(tmp_path))
         eid = _create_entity(app, ids["user_id"], "Entité Keep Svg Sans Fichier")
         _set_active(auth_client, ids["user_id"], eid)
 

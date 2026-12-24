@@ -302,7 +302,11 @@ def inject_tasks():
     created   = []
 
     try:
-        for i, t in enumerate(tasks_in):
+        # À la SUITE des tâches existantes : repartir de 1 les entrelaçait.
+        rang = max((t.order for t in activity.tasks if t.order is not None),
+                   default=0) + 1
+
+        for t in tasks_in:
             label = (t.get('label') or '').strip()
             if not label:
                 continue
@@ -311,11 +315,12 @@ def inject_tasks():
             task = Task(
                 name=label,
                 description='',
-                order=i + 1,
+                order=rang,
                 activity_id=activity_id,
             )
             db.session.add(task)
             db.session.flush()  # pour avoir task.id
+            rang += 1
 
             # ── Résoudre / créer les outils ──────────────────────
             for tool_name in (t.get('tools') or []):

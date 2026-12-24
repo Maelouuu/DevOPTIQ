@@ -1659,5 +1659,260 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-23T03:47:11"
+  },
+  {
+    "patch_uid": "2026-12-24-projection-analyses-croisees",
+    "title": "Projection métiers : deux personnes choisies de suite se mélangeaient",
+    "node_ids": [
+      "tests/test_217_projection_metier_executee.py::TestChangerDePersonne::test_deux_analyses_croisees_ne_se_MELANGENT_pas",
+      "tests/test_217_projection_metier_executee.py::TestChangerDePersonne::test_l_echec_d_une_analyse_abandonnee_ne_s_affiche_pas",
+      "tests/test_217_projection_metier_executee.py::TestChangerDePersonne::test_le_sablier_attend_la_DERNIERE_analyse",
+      "tests/test_217_projection_metier_executee.py::TestChangerDePersonne::test_revenir_a_selectionner_ABANDONNE_l_analyse_en_vol",
+      "tests/test_217_projection_metier_executee.py::TestAfficherPlus::test_la_suite_d_une_personne_quittee_ne_s_ajoute_pas"
+    ],
+    "page_slug": "projection_metier_executee",
+    "failure_reason": "La page listait les métiers de la personne quittée avec ceux de la nouvelle.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Toute réponse était ajoutée à la page, même celle d'une analyse abandonnée.",
+    "fix_description": "Chaque choix prend un numéro ; seule la réponse du dernier s'affiche.",
+    "files_changed": [
+      "static/js/projection_metier.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-projection-libelles-html",
+    "title": "Projection métiers : un libellé ROME était interprété comme du HTML",
+    "node_ids": [
+      "tests/test_217_projection_metier_executee.py::TestDetail::test_un_libelle_ROME_n_est_jamais_du_HTML"
+    ],
+    "page_slug": "projection_metier_executee",
+    "failure_reason": "Une balise contenue dans un libellé ROME était exécutée dans le détail du métier.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le détail insérait nom, code et compétences dans innerHTML sans échappement.",
+    "fix_description": "Échappement de toutes les valeurs venues de l'API.",
+    "files_changed": [
+      "static/js/projection_metier.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-projection-motifs",
+    "title": "Projection métiers : ROME injoignable s'affichait « Aucun métier trouvé »",
+    "node_ids": [
+      "tests/test_217_projection_metier_executee.py::TestMessages::test_le_motif_du_serveur_prime",
+      "tests/test_217_projection_metier_executee.py::TestVraieRoute::test_rome_injoignable_n_est_pas_un_resultat_vide",
+      "tests/test_217_projection_metier_executee.py::TestVraieRoute::test_une_personne_sans_role_apprend_pourquoi"
+    ],
+    "page_slug": "projection_metier_executee",
+    "failure_reason": "Panne du service ou personne sans rôle : même message que pour un vrai résultat vide.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La route ne signalait pas l'absence de jeton, son message « aucune compétence » était mal encodé et l'écran l'ignorait.",
+    "fix_description": "La route donne le motif en clair et la page l'affiche.",
+    "files_changed": [
+      "Code/routes/projection_metier.py",
+      "static/js/projection_metier.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-projection-pagination-500",
+    "title": "Projection métiers : une pagination illisible rendait une erreur 500",
+    "node_ids": [
+      "tests/test_217_projection_metier_executee.py::TestVraieRoute::test_une_pagination_illisible_vaut_son_defaut"
+    ],
+    "page_slug": "projection_metier_executee",
+    "failure_reason": "full_limit=abc rendait 500 ; un décalage négatif était pris tel quel.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "int() appliqué directement au paramètre d'URL.",
+    "fix_description": "Valeur illisible ou négative : le défaut s'applique.",
+    "files_changed": [
+      "Code/routes/projection_metier.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-projection-etats-residuels",
+    "title": "Projection métiers : erreur, invitation et compteurs restaient périmés",
+    "node_ids": [
+      "tests/test_217_projection_metier_executee.py::TestAfficherPlus::test_un_nouvel_essai_reussi_EFFACE_l_erreur",
+      "tests/test_217_projection_metier_executee.py::TestAnalyse::test_l_invitation_disparait_une_fois_la_personne_choisie",
+      "tests/test_217_projection_metier_executee.py::TestChangerDePersonne::test_revenir_a_selectionner_vide_tout"
+    ],
+    "page_slug": "projection_metier_executee",
+    "failure_reason": "Erreur affichée après un essai réussi, « Sélectionnez un collaborateur » sous les résultats, compteur « 0/0 ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Ces trois éléments n'étaient pas remis à jour.",
+    "fix_description": "Alerte effacée à chaque demande, invitation masquée après le choix, compteur à 0.",
+    "files_changed": [
+      "static/js/projection_metier.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-assistant-reponse-mauvaise-activite",
+    "title": "Assistant OPTIQ : une réponse tardive entrait dans la conversation d'une autre activité",
+    "node_ids": [
+      "tests/test_218_assistant_optiq_execute.py::TestDUneActiviteALAutre::test_la_reponse_de_A_n_entre_pas_dans_B",
+      "tests/test_218_assistant_optiq_execute.py::TestDUneActiviteALAutre::test_B_n_attend_pas_la_reponse_de_A",
+      "tests/test_218_assistant_optiq_execute.py::TestDUneActiviteALAutre::test_la_reponse_de_A_ne_debloque_pas_la_saisie_de_B",
+      "tests/test_218_assistant_optiq_execute.py::TestDUneActiviteALAutre::test_l_echec_de_A_ne_s_affiche_pas_dans_B"
+    ],
+    "page_slug": "assistant_optiq_execute",
+    "failure_reason": "Le brouillon de A apparaissait dans B, avec « Injecter » actif : les tâches de A partaient dans B.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La réponse de l'IA n'était rattachée à aucune ouverture de la fenêtre.",
+    "fix_description": "Chaque ouverture est numérotée ; une réponse d'une ouverture précédente est ignorée.",
+    "files_changed": [
+      "static/js/chatbot.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-assistant-injection-recharge-page",
+    "title": "Assistant OPTIQ : injecter rechargeait la page et fermait la conversation suivante",
+    "node_ids": [
+      "tests/test_218_assistant_optiq_execute.py::TestInjection::test_la_fiche_se_met_a_jour_SANS_recharger_la_page",
+      "tests/test_218_assistant_optiq_execute.py::TestDUneActiviteALAutre::test_injecter_dans_A_puis_ouvrir_B_laisse_B_ouverte"
+    ],
+    "page_slug": "assistant_optiq_execute",
+    "failure_reason": "Toute la page se rechargeait après l'injection.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le script appelait loadTasksForActivity, qui n'existe nulle part, d'où un rechargement systématique.",
+    "fix_description": "Seule la section des tâches se rafraîchit (updateTasks) ; la fermeture automatique vise la bonne conversation.",
+    "files_changed": [
+      "static/js/chatbot.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-assistant-ordre-des-taches",
+    "title": "Assistant OPTIQ : les tâches injectées s'entrelaçaient aux existantes",
+    "node_ids": [
+      "tests/test_218_assistant_optiq_execute.py::TestInjection::test_les_taches_se_rangent_A_LA_SUITE_des_existantes"
+    ],
+    "page_slug": "assistant_optiq_execute",
+    "failure_reason": "Avec trois tâches existantes, une tâche injectée s'intercalait avant la dernière.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "L'injection numérotait à partir de 1 sans regarder les rangs déjà pris.",
+    "fix_description": "La numérotation reprend après le dernier rang de l'activité.",
+    "files_changed": [
+      "Code/routes/chatbot.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-assistant-echecs-muets",
+    "title": "Assistant OPTIQ : échecs d'injection et de réponse sans motif",
+    "node_ids": [
+      "tests/test_218_assistant_optiq_execute.py::TestInjection::test_un_refus_dit_POURQUOI_et_permet_de_reessayer",
+      "tests/test_218_assistant_optiq_execute.py::TestInjection::test_un_refus_sans_motif_ne_se_repete_pas",
+      "tests/test_218_assistant_optiq_execute.py::TestInjection::test_apres_un_refus_le_brouillon_suivant_retrouve_son_bouton",
+      "tests/test_218_assistant_optiq_execute.py::TestConversation::test_une_page_d_erreur_HTML_donne_son_statut"
+    ],
+    "page_slug": "assistant_optiq_execute",
+    "failure_reason": "Le bouton disait « réessayer » sans motif, et le disait encore sur le brouillon suivant.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Motif écrit dans la seule console ; le libellé du bouton était détruit par l'échec.",
+    "fix_description": "Motif affiché dans la conversation, bouton rebâti à chaque brouillon, statut HTTP donné.",
+    "files_changed": [
+      "static/js/chatbot.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-assistant-message-perdu",
+    "title": "Assistant OPTIQ : un message tapé pendant le chargement disparaissait",
+    "node_ids": [
+      "tests/test_218_assistant_optiq_execute.py::TestOuverture::test_un_message_tape_pendant_le_chargement_RESTE_dans_le_champ"
+    ],
+    "page_slug": "assistant_optiq_execute",
+    "failure_reason": "Le champ se vidait et rien ne partait.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "L'envoi sans contexte était abandonné après avoir vidé le champ.",
+    "fix_description": "Sans contexte chargé, le texte reste dans le champ.",
+    "files_changed": [
+      "static/js/chatbot.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-assistant-titre-et-puces",
+    "title": "Assistant OPTIQ : apostrophes échappées dans le titre et puces éclatées",
+    "node_ids": [
+      "tests/test_218_assistant_optiq_execute.py::TestOuverture::test_le_titre_porte_le_nom_EXACT_de_l_activite",
+      "tests/test_218_assistant_optiq_execute.py::TestMiseEnForme::test_les_puces_forment_UNE_liste",
+      "tests/test_218_assistant_optiq_execute.py::TestMiseEnForme::test_deux_suites_de_puces_font_deux_listes"
+    ],
+    "page_slug": "assistant_optiq_execute",
+    "failure_reason": "Le titre affichait « L\\'accueil » ; chaque puce formait sa propre liste.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Filtre escapejs dans un attribut HTML ; expression régulière appliquée puce par puce.",
+    "fix_description": "Attribut écrit sans escapejs ; les puces consécutives sont regroupées.",
+    "files_changed": [
+      "Code/routes/templates/tasks_partial.html",
+      "static/js/chatbot.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:16:26"
+  },
+  {
+    "patch_uid": "2026-12-24-temps-session-fantome",
+    "title": "Temps : une faiblesse supprimée revenait d'un test à l'autre",
+    "node_ids": [
+      "tests/test_150_temps_residuel.py::TestFaiblesseParTaches::test_put_par_taches_remplace_les_anciennes_lignes",
+      "tests/test_150_temps_residuel.py::TestFaiblesseParTaches::test_get_tache_supprimee_rend_un_nom_vide",
+      "tests/test_150_temps_residuel.py::TestFaiblesseParTaches::test_put_repasse_en_mode_activite_efface_le_detail"
+    ],
+    "page_slug": "temps_residuel",
+    "failure_reason": "Échec intermittent, sur un test différent d'un lancement à l'autre.",
+    "was_real_bug": false,
+    "root_cause": "test_isolation",
+    "error": "La session SQLAlchemy partagée gardait l'objet supprimé d'un test précédent, dont SQLite réutilise l'identifiant.",
+    "fix_description": "Le décor vide la session partagée avant chaque test.",
+    "files_changed": [
+      "tests/test_150_temps_residuel.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:25:26"
+  },
+  {
+    "patch_uid": "2026-12-24-carte-svg-residuel",
+    "title": "Carte : le SVG d'un autre test faisait croire à un fichier conservé",
+    "node_ids": [
+      "tests/test_64_activities_map_gaps.py::TestSvgExtractAndSync::test_keep_svg_without_existing_file_does_not_crash"
+    ],
+    "page_slug": "activities_map_gaps",
+    "failure_reason": "svg_kept valait True selon l'ordre des fichiers de tests.",
+    "was_real_bug": false,
+    "root_cause": "test_isolation",
+    "error": "L'entité créée recevait l'identifiant 30, dont un carto.svg de test est versionné dans Code/static/entities.",
+    "fix_description": "Le test écrit dans un dossier temporaire.",
+    "files_changed": [
+      "tests/test_64_activities_map_gaps.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-24T03:25:26"
   }
 ]

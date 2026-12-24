@@ -70,6 +70,8 @@ PAGE_LABELS = {
     "test_214_matrice_competences_rh_executee": "Gestion RH — Matrice des compétences et bulle de détail (exécutées)",
     "test_215_charge_travail_ecran_execute": "Gestion RH — Charge de travail : damier, zone sans mesure, fenêtre et avertissement (exécutés)",
     "test_216_personnes_roles_rh_executes": "Gestion RH — Personnes, rôles, développeur par rôle et cartos ouvertes (exécutés)",
+    "test_217_projection_metier_executee": "Projection métiers ROME — page exécutée",
+    "test_218_assistant_optiq_execute": "Assistant OPTIQ de la fiche activité — exécuté",
     "test_172_charge_travail_residuel": "Charge de travail — Branches résiduelles (analyses atypiques, verdict sans objet, gardes RH, lignes sans activité, replis du plan de formation)",
     "test_91_noms_uniques_et_historique": "Cartographie — Noms uniques et historique",
     "test_94_page_carte_scene": "Page Carte — Tuiles, dessin et liste",

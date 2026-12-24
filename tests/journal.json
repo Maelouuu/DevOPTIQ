@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "23/12/2026",
+    "updated_at": "24/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,13 +16,13 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte au 23/12 : 7703 réussis, 1 sauté, 0 échec (dont 109 nouveaux test_216). playwright 1.63.0 requis dans .venv."
+        "note": "Suite complète verte au 24/12 : 7843 réussis, 1 sauté, 0 échec (dont 140 nouveaux test_217 et test_218). playwright 1.63.0 requis dans .venv."
       },
       {
         "id": "isolation",
         "title": "Isolation des tests (anti-pollution)",
         "status": "in_progress",
-        "progress": 78,
+        "progress": 79,
         "note": "Base et session partagées (scope=session) : rendre chaque test autonome (données dédiées + cleanup)."
       },
       {
@@ -49,6 +49,25 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-24T03:34:35",
+      "date": "24/12/2026 · 03:34",
+      "author": "routine",
+      "title": "Projection métiers et assistant OPTIQ exécutés + 13 patchs",
+      "summary": "Deux scripts jamais lancés par un test dédié tournent désormais dans le navigateur : la projection métiers ROME et l'assistant IA de la fiche activité. Onze défauts applicatifs corrigés, dont un grave : une réponse tardive de l'assistant pouvait injecter les tâches d'une activité dans une autre. Deux tests dépendants de l'ordre ont été isolés.",
+      "new_tests": 140,
+      "tests_fixed": 36,
+      "patches": 13,
+      "page": "assistant_optiq_execute",
+      "highlights": [
+        "68 tests sur la projection métiers, 72 sur l'assistant (contexte et injection par les vraies routes, IA forgée)",
+        "Assistant : chaque réponse reste dans la conversation qui l'a demandée",
+        "Assistant : les tâches injectées se rangent après les existantes, sans recharger la page",
+        "Projection : les métiers de deux personnes ne se mélangent plus ; ROME injoignable est annoncé",
+        "Suite complète verte : 7843 réussis, 1 sauté, 0 échec"
+      ],
+      "next": "Exécuter carto_examen.js. À trancher : /projection_metier/analyze/<id> répond sans connexion et pour une personne de n'importe quelle entité."
+    },
     {
       "at": "2026-12-23T03:47:11",
       "date": "23/12/2026 · 03:47",

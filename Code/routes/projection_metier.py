@@ -616,6 +616,12 @@ def _extract_job_code(job_data: dict) -> str:
 #  ROUTES FLASK
 # ============================================================
 
+def _entier_positif(nom: str, defaut: int) -> int:
+    """Paramètre de pagination ; illisible ou négatif, il vaut son défaut."""
+    valeur = request.args.get(nom, type=int)
+    return defaut if valeur is None or valeur < 0 else valeur
+
+
 @projection_metier_bp.route("/", methods=["GET"])
 def index():
     """Page d'accueil de la projection métiers."""
@@ -652,7 +658,7 @@ def analyze_user(uid: int):
     user_competencies = _extract_user_competencies(uid)
     
     if not user_competencies:
-        logger.warning("âš ï¸  Aucune compÃ©tence trouvÃ©e pour l'utilisateur %d", uid)
+        logger.warning("âš ï¸  Aucune compétence trouvée pour l'utilisateur %d", uid)
         return jsonify({
             "full": [],
             "partial": [],
@@ -660,7 +666,7 @@ def analyze_user(uid: int):
                 "full": {"offset": 0, "limit": 0, "total": 0, "has_more": False},
                 "partial": {"offset": 0, "limit": 0, "total": 0, "has_more": False},
             },
-            "info": {"user": uid, "message": "Aucune compÃ©tence trouvÃ©e"}
+            "info": {"user": uid, "message": "Aucune compétence trouvée pour cette personne : ses rôles ne portent encore aucune activité ni compétence."}
         })
     
     # PrÃ©parer les donnÃ©es pour le matching
@@ -797,11 +803,17 @@ def analyze_user(uid: int):
                 len(fully_matching), len(partially_matching))
     
     # Pagination
-    full_offset = int(request.args.get("full_offset", 0))
-    full_limit = int(request.args.get("full_limit", 30))
-    partial_offset = int(request.args.get("partial_offset", 0))
-    partial_limit = int(request.args.get("partial_limit", 30))
+    full_offset = _entier_positif("full_offset", 0)
+    full_limit = _entier_positif("full_limit", 30)
+    partial_offset = _entier_positif("partial_offset", 0)
+    partial_limit = _entier_positif("partial_limit", 30)
     
+    # Sans jeton, « aucun métier trouvé » ferait croire à un vrai résultat.
+    info = {"user": uid}
+    if not rome_jobs_pool and _get_auth_headers() is None:
+        info["message"] = ("Le service ROME (France Travail) est injoignable ou "
+                           "n'est pas configuré : l'analyse n'a pas pu être faite.")
+
     full_total = len(fully_matching)
     partial_total = len(partially_matching)
     
@@ -825,5 +837,5 @@ def analyze_user(uid: int):
                 "has_more": partial_offset + partial_limit < partial_total,
             },
         },
-        "info": {"user": uid}
+        "info": info
     }), 200

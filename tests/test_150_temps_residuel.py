@@ -40,6 +40,12 @@ def carto(app, auth_client, ids):
     with auth_client.session_transaction() as sess:
         avant = sess.get("active_entity_id")
         sess["active_entity_id"] = ids["entity_id"]
+    # ⚠️ La session du contexte de `app` vit toute la suite : elle garde des
+    # objets supprimés ailleurs, et SQLite RÉUTILISE leurs identifiants. Une
+    # route y retrouvait la faiblesse du test précédent, selon le passage du
+    # ramasse-miettes.
+    db.session.rollback()
+    db.session.expunge_all()
     with app.app_context():
         a1 = Activities(entity_id=ids["entity_id"], name=f"T150 A1 {_uid()}", description="")
         a2 = Activities(entity_id=ids["entity_id"], name=f"T150 A2 {_uid()}", description="")

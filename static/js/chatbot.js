@@ -14,6 +14,10 @@
   let lastDraftTasks      = [];
   let currentMode         = null;   // 'ameliorer' | 'creer'
   let _fetchController    = null;   // AbortController pour annuler les fetches en vol
+  // ⚠️ Chaque ouverture est une conversation NEUVE. Une réponse de l'IA met
+  // plusieurs secondes : arrivée après l'ouverture d'une autre activité, elle
+  // y posait SON brouillon — et « Injecter » écrivait dans la mauvaise fiche.
+  let _ouverture          = 0;
 
   /* ── Les libellés ───────────────────────────────────────────
      ⚠️ `CL()` rend la CLÉ quand elle manque, jamais un repli français : un
@@ -46,6 +50,10 @@
     if (_fetchController) _fetchController.abort();
     _fetchController = new AbortController();
     const signal = _fetchController.signal;
+
+    _ouverture++;
+    isWaiting           = false;
+    _setInputEnabled(true);
 
     currentActId        = actId;
     storedContext       = null;
@@ -199,7 +207,8 @@
   // ── Envoi du message utilisateur ──────────────────────────
   window.sendMessage = function () {
     const inp = inputEl();
-    if (!inp || isWaiting) return;
+    // Sans contexte rien ne partirait : on garde le texte dans le champ.
+    if (!inp || isWaiting || !storedContext) return;
     const text = inp.value.trim();
     if (!text) return;
 
@@ -216,7 +225,9 @@
   window.injectTasks = function () {
     if (!currentActId || lastDraftTasks.length === 0) return;
 
-    const btn = injectBtn();
+    const moi   = _ouverture;
+    const actId = currentActId;
+    const btn   = injectBtn();
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ' + _esc(CL('injecting'));
 
@@ -234,11 +245,11 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        activity_id: parseInt(currentActId),
+        activity_id: parseInt(actId),
         tasks: validTasks,
       }),
     })
-      .then(r => r.json().then(data => ({ ok: r.ok, data })))
+      .then(r => r.json().catch(() => ({})).then(data => ({ ok: r.ok, data })))
       .then(({ ok, data }) => {
         if (!ok) throw new Error(data.error || CL('inject_err'));
         // ⚠️ Sur une carto commune, le geste est DÉTOURNÉ vers la proposition
@@ -246,30 +257,39 @@
         // tâches ajoutées » puis recharger la fiche montrerait une liste
         // inchangée — on croirait avoir perdu sa saisie.
         const propose = data.code === 'proposition';
-        btn.innerHTML = '<i class="fa-solid fa-check"></i> ' + _esc(
-          propose ? CL('proposed') : CF('injected', { n: data.count }));
-        btn.style.background = 'linear-gradient(135deg, #667eea, #8b5cf6)';
+        if (moi === _ouverture) {
+          btn.innerHTML = '<i class="fa-solid fa-check"></i> ' + _esc(
+            propose ? CL('proposed') : CF('injected', { n: data.count }));
+          btn.style.background = 'linear-gradient(135deg, #667eea, #8b5cf6)';
+        }
 
         setTimeout(() => {
-          if (typeof loadTasksForActivity === 'function') {
-            loadTasksForActivity(currentActId);
+          // La seule section des tâches : recharger la page effaçait la
+          // conversation ouverte entre-temps sur une autre activité.
+          if (typeof updateTasks === 'function') {
+            updateTasks(actId);
           } else if (!propose) {
             location.reload();
           }
         }, 800);
 
-        setTimeout(() => closeChatbot(), 1600);
+        setTimeout(() => { if (moi === _ouverture) closeChatbot(); }, 1600);
       })
       .catch(err => {
+        console.error('Inject error:', err);
+        if (moi !== _ouverture) return;
         btn.disabled = false;
         btn.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> ' + _esc(CL('retry'));
-        console.error('Inject error:', err);
+        const motif = CL('inject_err');
+        _appendBotMessage('❌ ' + (err.message === motif
+          ? motif : motif + ' — ' + err.message));
       });
   };
 
   // ── Appel API chat (stateless) ────────────────────────────
   function _sendToBot(message, demarrage) {
     if (!storedContext) return;
+    const moi = _ouverture;
     isWaiting = true;
     _setInputEnabled(false);
     const typingEl = _showTyping();
@@ -285,8 +305,9 @@
         demarrage: !!demarrage,
       }),
     })
-      .then(r => r.json())
+      .then(r => r.json().catch(() => { throw new Error('HTTP ' + r.status); }))
       .then(data => {
+        if (moi !== _ouverture) return;
         _removeTyping(typingEl);
         if (data.error) {
           _appendBotMessage('❌ ' + data.error);
@@ -300,10 +321,12 @@
         }
       })
       .catch(err => {
+        if (moi !== _ouverture) return;
         _removeTyping(typingEl);
         _appendBotMessage('❌ ' + CL('err_network') + err.message);
       })
       .finally(() => {
+        if (moi !== _ouverture) return;
         isWaiting = false;
         _setInputEnabled(true);
         inputEl()?.focus();
@@ -541,8 +564,7 @@
   }
 
   function _updateInjectBtn(tasks, status) {
-    const btn   = injectBtn();
-    const label = document.getElementById('chatbot-inject-label');
+    const btn = injectBtn();
     if (!btn) return;
 
     const validTasks = tasks.filter(t => !t.flags?.out_of_scope);
@@ -553,7 +575,9 @@
       // ⚠️ Toute la phrase, pas seulement le nombre : « Injecter » + compteur
       // + « tâche(s) dans l'activité » découpait une phrase en trois, et
       // l'ordre des mots n'est pas le même d'une langue à l'autre.
-      if (label) label.textContent = CF('inject', { n: validTasks.length });
+      // ⚠️ Bouton REBÂTI : une injection refusée y a écrit « réessayer », et
+      // le libellé à réécrire n'existe alors plus.
+      _boutonInjecter(validTasks.length);
     } else {
       btn.classList.remove('visible');
     }
@@ -572,16 +596,20 @@
     if (btn) {
       btn.classList.remove('visible');
       btn.disabled = false;
+      _boutonInjecter(0);
+    }
+  }
+
+  function _boutonInjecter(n) {
+    const btn = injectBtn();
+    if (btn) {
       // ⚠️ Cette réécriture ÉCRASE le gabarit, qui était pourtant traduit :
       // c'est ici que le français en dur revenait, dès l'ouverture de
       // l'assistant. Le sous-titre suit en plus le régime d'écriture — on ne
       // promet pas un ajout immédiat à qui va déposer une proposition.
-      // ⚠️ L'id `chatbot-inject-label` DOIT survivre : c'est lui que
-      // `_updateInjectBtn` réécrit pour poser le compte. Sans lui, le bouton
-      // reste à « 0 tâche » quoi que l'assistant propose.
       btn.innerHTML =
         '<span><i class="fa-solid fa-wand-magic-sparkles"></i> '
-        + '<span id="chatbot-inject-label">' + _esc(CF('inject', { n: 0 }))
+        + '<span id="chatbot-inject-label">' + _esc(CF('inject', { n: n }))
         + '</span></span>'
         + '<span class="inject-subtitle">'
         + _esc(CL(window.CHAT_PROPOSE ? 'inject_sub_prop' : 'inject_sub'))
@@ -614,7 +642,9 @@
     html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/\*(.+?)\*/g, '<em>$1</em>');
     html = html.replace(/^[-•] (.+)$/gm, '<li>$1</li>');
-    html = html.replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>');
+    // Une seule liste par suite de puces, sans <br> entre elles.
+    html = html.replace(/(?:<li>.*<\/li>(?:\n|$))+/g,
+      m => '<ul>' + m.replace(/\n/g, '') + '</ul>');
     html = html.replace(/\n/g, '<br>');
     return html;
   }

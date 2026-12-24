@@ -538,9 +538,9 @@ class TestLeChatbot:
 
     def test_le_bouton_garde_l_id_que_le_compteur_reecrit(self):
         """Sans lui, le bouton reste à « 0 tâche » quoi que l'IA propose."""
-        corps = _corps(_sans_commentaires_js(_lire(JS_CHAT)),
-                       "function _clearDraft()")
-        assert "chatbot-inject-label" in corps
+        js = _sans_commentaires_js(_lire(JS_CHAT))
+        assert "_boutonInjecter(0)" in _corps(js, "function _clearDraft()")
+        assert "chatbot-inject-label" in _corps(js, "function _boutonInjecter(n)")
 
     def test_le_sous_titre_dit_le_REGIME_d_ecriture(self):
         """On ne promet pas un ajout immédiat à qui va déposer une
@@ -548,7 +548,7 @@ class TestLeChatbot:
         gab = _lire(os.path.join(GAB, "chatbot_widget.html"))
         assert "chat.inject_sub_prop" in gab and "propose_activites" in gab
         corps = _corps(_sans_commentaires_js(_lire(JS_CHAT)),
-                       "function _clearDraft()")
+                       "function _boutonInjecter(n)")
         assert "CHAT_PROPOSE" in corps
 
     def test_une_injection_DETOURNEE_ne_recharge_pas_la_fiche(self):
