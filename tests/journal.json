@@ -56,7 +56,7 @@
       "title": "Projection métiers et assistant OPTIQ exécutés + 13 patchs",
       "summary": "Deux scripts jamais lancés par un test dédié tournent désormais dans le navigateur : la projection métiers ROME et l'assistant IA de la fiche activité. Onze défauts applicatifs corrigés, dont un grave : une réponse tardive de l'assistant pouvait injecter les tâches d'une activité dans une autre. Deux tests dépendants de l'ordre ont été isolés.",
       "new_tests": 140,
-      "tests_fixed": 36,
+      "tests_fixed": 32,
       "patches": 13,
       "page": "assistant_optiq_execute",
       "highlights": [
