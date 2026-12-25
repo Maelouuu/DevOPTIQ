@@ -54,6 +54,8 @@
     recharger: false,   // la carto AFFICHÉE a changé : recharger à la fermeture
     occupe: false,
     cmp: null,          // la comparaison avant / après montée dans le détail
+    mots: {},           // le message en cours de frappe, par proposition
+    partiel: false,     // la file des activités n'a pas pu être lue
   };
 
   /* ── Ouvrir, fermer ──────────────────────────────────────────────────── */
@@ -61,9 +63,11 @@
   async function ouvrir() {
     const fen = $('#cex');
     if (!fen) return;
+    garderMot();
     fen.hidden = false;
     fen.querySelector('.cex-boite').classList.remove('is-fini');
     document.body.classList.add('cex-ouverte');
+    $('#cex-sous').textContent = '';
     $('#cex-liste').innerHTML = '';
     $('#cex-detail').innerHTML = attente();
     try {
@@ -73,31 +77,36 @@
       // serait jamais ouvert.
       const [rc, ra] = await Promise.all([
         fetch('/cartography/api/changes/a_examiner'),
-        fetch('/api/propositions/a_examiner'),
+        fetch('/api/propositions/a_examiner').catch(() => null),
       ]);
       const dc = await rc.json();
       if (!rc.ok) throw new Error(dc.error || '');
-      const da = ra.ok ? await ra.json() : { requests: [] };
+      const da = ra && ra.ok ? await ra.json().catch(() => null) : null;
+      // ⚠️ Une file illisible n'est pas une file VIDE : sans ce témoin, la
+      // fenêtre annonçait « Plus rien à examiner » et éteignait le bandeau.
+      S.partiel = !da;
       // ⚠️ Les identifiants des DEUX tables se chevauchent : la proposition
       // de carto n° 3 et celle d'activité n° 3 existent toutes les deux. Tout
       // passe donc par `cle`, jamais par `id` seul.
       S.liste = [
         ...(dc.requests || []).map((r) => ({ ...r, genre: 'carto', cle: 'c' + r.id })),
-        ...(da.requests || []).map((r) => ({ ...r, genre: 'activite', cle: 'a' + r.id })),
+        ...((da || {}).requests || []).map((r) => ({ ...r, genre: 'activite', cle: 'a' + r.id })),
       ];
     } catch (_) {
       $('#cex-detail').innerHTML = `<p class="cex-err">${esc(L('err'))}</p>`;
       return;
     }
     majBandeau();
+    if (fen.hidden) return;             // refermée avant la réponse
     if (!S.liste.length) { rendreFini(); return; }
-    rendreListe();
+    if (S.partiel) annoncer(L('err_partiel'), 'warn');
     choisir(S.liste[0].cle);
   }
 
   function fermer() {
     const fen = $('#cex');
     if (!fen || fen.hidden) return;
+    garderMot();
     fen.hidden = true;
     demonter();
     document.body.classList.remove('cex-ouverte');
@@ -152,9 +161,21 @@
 
   const parCle = (cle) => S.liste.find((x) => x.cle === cle);
 
+  /* Le message tapé survit à un refus du serveur, à un aller-retour vers une
+     autre proposition et à la fermeture : seule une décision prise l'efface. */
+  function garderMot() {
+    const champ = $('#cex-comment');
+    if (champ && S.detail) S.mots[S.detail.cle] = champ.value;
+  }
+
   async function choisir(cle) {
+    garderMot();
+    // Redessiner la liste détruit le bouton qui porte le focus : au clavier,
+    // on repartait du haut de la page à chaque proposition ouverte.
+    const auClavier = !!document.activeElement?.closest?.('.cex-item');
     S.choisi = cle;
     rendreListe();
+    if (auClavier) $('#cex-liste .cex-item.is-on')?.focus();
     const zone = $('#cex-detail');
     demonter();
     zone.innerHTML = attente();
@@ -167,10 +188,13 @@
       const rep = await fetch(url);
       const r = await rep.json();
       if (!rep.ok) throw new Error(r.error || '');
-      if (S.choisi !== cle) return;     // on a cliqué ailleurs entre-temps
+      // On a cliqué ailleurs entre-temps, ou refermé la fenêtre.
+      if (S.choisi !== cle || $('#cex').hidden) return;
       S.detail = { ...r, genre: item.genre, cle };
       demonter();
       zone.innerHTML = item.genre === 'activite' ? detailActiviteHtml(r) : detailHtml(r);
+      const champ = $('#cex-comment');
+      if (champ) champ.value = S.mots[cle] || '';
       zone.scrollTop = 0;
       if (item.genre !== 'activite') monterComparaison(r);
     } catch (_) {
@@ -183,20 +207,13 @@
      dessin. Ce qu'on examine, ce sont les GESTES — et c'est aussi ce qui
      sera rejoué, dans cet ordre, à l'application. */
 
-  function phraseGeste(g) {
-    const bouts = String(g.op || '').split('.');
-    const objet = g.objet
-      ? (L('lang') === 'en' ? ` “${g.objet}”` : ` « ${g.objet} »`) : '';
-    return L('v_' + (bouts[1] || 'update')) + ' ' + L('f_' + (bouts[0] || 'task')) + objet;
-  }
-
   function detailActiviteHtml(r) {
     const gestes = r.gestes || [];
     return `
       <div class="cex-acp-tete">
         <span class="cex-acp-ic"><i class="fa-solid fa-code-pull-request"></i></span>
         <div class="cex-acp-t">
-          <p class="cex-acp-sur">${esc(L('par').replace('%s', r.author))} ·
+          <p class="cex-acp-sur">${esc(L('par').replace('%s', () => r.author))} ·
             ${esc(dateCourte(r.submitted_at || r.created_at))}</p>
           <h4>${esc(r.title || L('sans_activite'))}</h4>
           <p class="cex-acp-carto"><i class="fa-solid fa-diagram-project"></i>${esc(r.entity_name || '—')}</p>
@@ -273,7 +290,7 @@
         <span class="cex-chip"><i class="fa-solid fa-diagram-project"></i>${esc(r.entity_name || '—')}</span>
         <h4>${esc(r.title || L('sans_titre'))}</h4>
         <p class="cex-d-meta">
-          <i class="fa-solid fa-user-pen"></i>${esc(L('par').replace('%s', r.author))}
+          <i class="fa-solid fa-user-pen"></i>${esc(L('par').replace('%s', () => r.author))}
           <span>·</span>${esc(dateCourte(r.created_at))}
         </p>
       </div>
@@ -374,12 +391,12 @@
     // pour que le coordinateur puisse en parler à son auteur.
     if (rep && rep.status === 409 && data.code === 'rejeu') {
       annoncer(F('rejeu', { n: (data.rang || 0) + 1, quoi: data.objet || '—' }), 'err');
-      choisir(r.cle);
+      reafficher(r.cle);
       return;
     }
     if (!rep || !rep.ok) {
       annoncer(rep && rep.status === 403 ? L('interdit') : L('err_decision'), 'err');
-      choisir(r.cle);
+      reafficher(r.cle);
       return;
     }
 
@@ -399,6 +416,15 @@
       annoncer(L('refuse') + averti, 'ok');
     }
     retirer(r.cle);
+    // Fenêtre fermée pendant l'enregistrement : `fermer` est déjà passé, et
+    // personne d'autre ne rechargerait la carto affichée derrière.
+    if (S.recharger && $('#cex').hidden) window.location.reload();
+  }
+
+  // Le serveur a refusé : on rend la main sur CETTE proposition — sauf si l'on
+  // en lit une autre entre-temps, ou si la fenêtre est fermée.
+  function reafficher(cle) {
+    if (S.choisi === cle && !$('#cex').hidden) choisir(cle);
   }
 
   function estActive(eid) {
@@ -412,14 +438,27 @@
   function retirer(cle) {
     const pos = ordreAffiche().indexOf(cle);
     S.liste = S.liste.filter((x) => x.cle !== cle);
+    if (S.detail && S.detail.cle === cle) S.detail = null;
+    delete S.mots[cle];
     majBandeau();
+    if ($('#cex').hidden) return;      // rouvrir relira la file
     if (!S.liste.length) { rendreFini(); return; }
+    // La décision est revenue pendant qu'on en lisait une autre : on l'y laisse.
+    if (S.choisi !== cle) { rendreListe(); return; }
     // La suivante : celle qui était juste en dessous dans la liste.
     const ordre = ordreAffiche();
     choisir(ordre[Math.min(Math.max(pos, 0), ordre.length - 1)]);
   }
 
   function rendreFini() {
+    if (S.partiel) {
+      demonter();
+      $('#cex-sous').textContent = '';
+      $('#cex-corps').classList.add('is-seule');
+      $('#cex-liste').innerHTML = '';
+      $('#cex-detail').innerHTML = `<p class="cex-err">${esc(L('err_partiel'))}</p>`;
+      return;
+    }
     // Plus de liste ni de proposition : la fenêtre se resserre sur son message
     // au lieu de le laisser flotter dans un grand cadre vide.
     $('#cex .cex-boite').classList.add('is-fini');
@@ -440,7 +479,7 @@
 
   function majBandeau() {
     const b = $('#cex-bandeau');
-    if (!b) return;
+    if (!b || S.partiel) return;       // un compte tronqué mentirait
     const n = S.liste.length;
     if (!n) { b.hidden = true; return; }
     const cartos = new Map(S.liste.map((x) => [x.entity_id, x.entity_name || '—']));
@@ -484,14 +523,19 @@
       if (vers) {
         const eid = vers.getAttribute('data-ouvrir');
         vers.disabled = true;
+        const rate = () => { vers.disabled = false; annoncer(L('err_ouvrir'), 'err'); };
         fetch(`/activities/api/entities/${eid}/activate`, { method: 'POST' })
-          .then((r) => { if (r.ok) window.location.reload();
-                         else vers.disabled = false; })
-          .catch(() => { vers.disabled = false; });
+          .then((r) => { if (r.ok) window.location.reload(); else rate(); })
+          .catch(rate);
         return;
       }
       const item = e.target.closest('.cex-item');
-      if (item) { choisir(item.dataset.id); return; }
+      if (item) {
+        // Re-cliquer celle qu'on lit déjà ne la recharge pas.
+        const la = S.detail && S.detail.cle === item.dataset.id && S.choisi === S.detail.cle;
+        if (!la || $('#cex-detail .cex-err')) choisir(item.dataset.id);
+        return;
+      }
       const t = e.target.closest('[data-trancher]');
       if (t) trancher(t.dataset.trancher);
     });

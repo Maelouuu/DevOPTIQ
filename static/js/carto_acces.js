@@ -26,7 +26,8 @@
 
   let D = null;          // { cartos, roles, statuts }
   let filtre = '';
-  let occupe = false;
+  let enCours = Promise.resolve();   // les envois, l'un après l'autre
+  let attente = 0;
 
   async function ouvrir() {
     const f = $('#cacc');
@@ -45,14 +46,22 @@
 
   async function charger() {
     try {
-      const r = await fetch('/cartography/api/access/matrice', { credentials: 'same-origin' });
-      D = await r.json();
-      if (!r.ok) throw new Error(D.error || L('err'));
+      D = await lire(await fetch('/cartography/api/access/matrice', { credentials: 'same-origin' }));
     } catch (e) {
-      $('#cacc-corps').innerHTML = `<p class="cacc-err">${esc(e.message || L('err'))}</p>`;
+      D = null;
+      $('#cacc-corps').innerHTML = `<p class="cacc-err">${esc(e.dit || L('err_lecture'))}</p>`;
       return;
     }
     rendre();
+  }
+
+  /* Le corps d'une réponse, ou une erreur. Seul le motif écrit par le serveur
+     (`dit`) est montrable : une coupure ou une page d'erreur en HTML donnaient
+     « Failed to fetch » ou « Unexpected token < » à l'écran. */
+  async function lire(r) {
+    const d = await r.json().catch(() => null);
+    if (r.ok && d) return d;
+    throw Object.assign(new Error('matrice'), { dit: d && d.error });
   }
 
   const ouvert = (ligne, eid) => (ligne.cartos || []).includes(eid);
@@ -166,23 +175,27 @@
       </section>`;
   }
 
+  /* ⚠️ Le filtre vaut aussi pour les gestes en bloc : « tout cocher » une
+     colonne ouvrait la carto aux lignes que la recherche MASQUAIT. */
+  const cherche = () => filtre.trim().toLowerCase();
+  const rolesVus = () => D.roles.filter(r => (r.nom || '').toLowerCase().includes(cherche()));
+  // Le NOM et l'adresse : deux « Martin » ne se distinguent que par la seconde.
+  const personnesVues = () => (D.personnes || []).filter(p =>
+    (p.nom || '').toLowerCase().includes(cherche())
+    || (p.sous || '').toLowerCase().includes(cherche()));
+
   function rendre() {
     const zone = $('#cacc-corps');
     if (!D || !D.cartos.length) {
       zone.innerHTML = `<p class="cacc-vide">${esc(L('aucune'))}</p>`;
       return;
     }
-    const q = filtre.trim().toLowerCase();
-    const roles = D.roles
-      .filter(r => !q || (r.nom || '').toLowerCase().includes(q))
+    const focus = reperer(document.activeElement);
+    const roles = rolesVus()
       .map(r => ({ id: r.id, nom: r.nom, cartos: r.cartos }));
     const statuts = (D.statuts || [])
       .map(s => ({ id: s.cle, nom: s.nom, cartos: s.cartos, verrou: !!s.verrou }));
-    // ⚠️ Le filtre porte sur le NOM et sur l'adresse : deux « Martin » ne se
-    // distinguent que par la seconde.
-    const personnes = (D.personnes || []).filter(p => !q
-      || (p.nom || '').toLowerCase().includes(q)
-      || (p.sous || '').toLowerCase().includes(q));
+    const personnes = personnesVues();
 
     // Les statuts d'abord : quatre lignes fixes, donc toujours visibles ;
     // les rôles sont une liste longue, elle prend la suite et défile.
@@ -210,6 +223,17 @@
     // qui dépend des libellés de cartos (un nom long passe à la ligne).
     const te = zone.querySelector('thead');
     zone.style.setProperty('--cacc-thead', (te ? te.offsetHeight : 62) + 'px');
+    // Tout le tableau vient d'être remplacé : au clavier, chaque case cochée
+    // renvoyait en haut de la page.
+    const cible = focus && zone.querySelector(focus);
+    if (cible) cible.focus({ preventScroll: true });
+  }
+
+  function reperer(el) {
+    if (!el || !el.closest || !el.closest('#cacc-corps') || !el.dataset.sec) return null;
+    const quoi = ['cacc-case', 'cacc-col', 'cacc-lig'].find(c => el.classList.contains(c));
+    return '.' + quoi + ['sec', 'cle', 'carto'].filter(k => el.dataset[k] !== undefined)
+      .map(k => `[data-${k}="${CSS.escape(el.dataset[k])}"]`).join('');
   }
 
   /* Cocher une colonne ou une ligne = envoyer ses cases. Si tout est déjà
@@ -222,12 +246,13 @@
       return { cases_statut: st.map(s => ({ statut: s.cle, entity_id: eid, on: !tous })) };
     }
     if (sec === 'personne') {
-      const ps = D.personnes || [];
+      const ps = personnesVues();
       const tous = ps.length && ps.every(p => ouvert(p, eid));
       return { cases_personne: ps.map(p => ({ user_id: p.id, entity_id: eid, on: !tous })) };
     }
-    const tous = D.roles.every(r => ouvert(r, eid));
-    return { cases: D.roles.map(r => ({ role_id: r.id, entity_id: eid, on: !tous })) };
+    const rs = rolesVus();
+    const tous = rs.every(r => ouvert(r, eid));
+    return { cases: rs.map(r => ({ role_id: r.id, entity_id: eid, on: !tous })) };
   }
 
   function casesLigne(cle, sec) {
@@ -251,30 +276,35 @@
     return { cases: D.cartos.map(c => ({ role_id: rid, entity_id: c.id, on: !tous })) };
   }
 
-  async function envoyer(cases) {
+  /* ⚠️ À la suite, jamais à la place : une case cochée pendant qu'une autre
+     s'enregistrait n'était pas envoyée, et rien ne le disait. */
+  function envoyer(cases) {
     const combien = (cases.cases || []).length + (cases.cases_statut || []).length
                   + (cases.cases_personne || []).length;
-    if (occupe || !combien) return;
-    occupe = true;
+    if (!combien) return;
+    attente += 1;
     $('#cacc-corps').classList.add('est-occupe');
+    enCours = enCours.then(() => enregistrer(cases)).then(() => {
+      attente -= 1;
+      if (!attente) $('#cacc-corps').classList.remove('est-occupe');
+    });
+  }
+
+  async function enregistrer(cases) {
     try {
-      const r = await fetch('/cartography/api/access/matrice', {
+      const d = await lire(await fetch('/cartography/api/access/matrice', {
         method: 'POST', credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(cases),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || L('err'));
+      }));
       D = d;
       rendre();
       const communes = (d.rendues_communes || []).length;
       message(communes ? L('enregistre') + ' · ' + P('commune_faite', communes) : L('enregistre'));
     } catch (e) {
-      message(e.message || L('err'), true);
-      charger();          // on relit plutôt que de laisser l'écran mentir
+      message(e.dit || L('err'), true);
+      await charger();    // on relit plutôt que de laisser l'écran mentir
     }
-    occupe = false;
-    $('#cacc-corps').classList.remove('est-occupe');
   }
 
   let minuterie = null;
@@ -321,7 +351,7 @@
         : { cases: [{ role_id: Number(el.dataset.cle), entity_id: eid, on: el.checked }] });
     });
     const q = $('#cacc-q');
-    if (q) q.addEventListener('input', () => { filtre = q.value; rendre(); });
+    if (q) q.addEventListener('input', () => { filtre = q.value; if (D) rendre(); });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !f.hidden) fermer();
     });

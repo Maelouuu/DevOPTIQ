@@ -170,7 +170,7 @@ def _matrice(user):
     lang = session.get("lang", "fr")
     cartos = sorted(_cartos_reglables(user).values(), key=lambda e: (e.name or "").lower())
     ouverts = {e.id: entity_role_ids(e.id) for e in cartos}
-    noms = {e.id: e.name for e in cartos}
+    nommes = {e.id: entity_user_ids(e.id) for e in cartos}
     lignes = []
     for r in Role.query.all():
         lignes.append({
@@ -183,7 +183,10 @@ def _matrice(user):
         "peut": True,
         "cartos": [{"id": e.id, "name": e.name,
                     "commune": bool(getattr(e, "is_shared", False)),
-                    "ouverte_a_tous": bool(getattr(e, "is_shared", False)) and not ouverts[e.id],
+                    # ⚠️ Même règle que `can_read` : nommer quelqu'un est déjà
+                    # une restriction.
+                    "ouverte_a_tous": (bool(getattr(e, "is_shared", False))
+                                       and not ouverts[e.id] and not nommes[e.id]),
                     "n_roles": len(ouverts[e.id])} for e in cartos],
         "roles": lignes,
         "statuts": _lignes_statuts(cartos, lang),

@@ -2,7 +2,7 @@
   "plan": {
     "title": "Plan de couverture & fiabilisation des tests",
     "objective": "À chaque exécution, la routine répartit sa capacité : ~70% pour étendre la couverture (nouveaux tests) et ~30% pour repérer et corriger les tests défaillants, en traçant chaque correctif.",
-    "updated_at": "24/12/2026",
+    "updated_at": "25/12/2026",
     "steps": [
       {
         "id": "coverage",
@@ -16,7 +16,7 @@
         "title": "Maintien à 100% de réussite",
         "status": "in_progress",
         "progress": 100,
-        "note": "Suite complète verte au 24/12 : 7843 réussis, 1 sauté, 0 échec (dont 140 nouveaux test_217 et test_218). playwright 1.63.0 requis dans .venv."
+        "note": "Suite complète au 25/12 : 7978 réussis, 1 sauté, 0 échec restant (dont 135 nouveaux test_219 et test_220). playwright 1.63.0 requis dans .venv."
       },
       {
         "id": "isolation",
@@ -49,6 +49,25 @@
     ]
   },
   "entries": [
+    {
+      "at": "2026-12-25T03:32:54",
+      "date": "25/12/2026 · 03:32",
+      "author": "routine",
+      "title": "Examen des propositions et matrice des accès exécutés + 11 correctifs",
+      "summary": "Deux écrans de la page Carte tournent désormais dans le navigateur : la fenêtre où l'on examine les propositions (avec sa comparaison avant/après) et la matrice « Qui ouvre quelles cartos ». Aucun test n'était rouge au départ ; l'exécution a révélé onze défauts, dont un grave : « tout cocher » pendant une recherche ouvrait la carto aux personnes que la recherche masquait.",
+      "new_tests": 135,
+      "tests_fixed": 0,
+      "patches": 11,
+      "page": "matrice_acces_executee",
+      "highlights": [
+        "88 tests sur la fenêtre d'examen, 47 sur la matrice des accès, par les vraies routes avec effet lu en base",
+        "Accès : les gestes en bloc ne touchent plus que les lignes visibles ; « Ouverte à tous » suit enfin la règle réelle",
+        "Examen : le message tapé survit à un refus, une décision tardive n'arrache plus la proposition lue",
+        "Examen : une file illisible n'est plus annoncée comme « Plus rien à examiner »",
+        "Suite complète en trois lots : 7978 réussis, 1 sauté (un échec de traduction corrigé puis relancé)"
+      ],
+      "next": "Exécuter carto_validation.js ou import_hub.js. À trancher : /projection_metier/analyze/<id> répond sans connexion et pour une personne de n'importe quelle entité."
+    },
     {
       "at": "2026-12-24T03:34:35",
       "date": "24/12/2026 · 03:34",

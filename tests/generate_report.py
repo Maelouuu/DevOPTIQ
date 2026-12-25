@@ -72,6 +72,8 @@ PAGE_LABELS = {
     "test_216_personnes_roles_rh_executes": "Gestion RH — Personnes, rôles, développeur par rôle et cartos ouvertes (exécutés)",
     "test_217_projection_metier_executee": "Projection métiers ROME — page exécutée",
     "test_218_assistant_optiq_execute": "Assistant OPTIQ de la fiche activité — exécuté",
+    "test_219_fenetre_examen_executee": "Page Carte — Fenêtre d'examen des propositions et comparaison avant/après (exécutées)",
+    "test_220_matrice_acces_executee": "Page Carte — Matrice des accès aux cartos (exécutée)",
     "test_172_charge_travail_residuel": "Charge de travail — Branches résiduelles (analyses atypiques, verdict sans objet, gardes RH, lignes sans activité, replis du plan de formation)",
     "test_91_noms_uniques_et_historique": "Cartographie — Noms uniques et historique",
     "test_94_page_carte_scene": "Page Carte — Tuiles, dessin et liste",

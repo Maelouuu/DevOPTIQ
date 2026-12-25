@@ -111,6 +111,8 @@
       if (!fig) return;
       if (absent[q]) {
         fig.remove();
+        // Son onglet aussi : en grand format, il ne menait nulle part.
+        racine.querySelector(`.cmp-onglet[data-quel="${q}"]`)?.remove();
         racine.classList.add('is-une');
         racine.dataset.vue = q === 'avant' ? 'apres' : 'avant';
       } else {

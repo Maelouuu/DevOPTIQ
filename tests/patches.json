@@ -1914,5 +1914,228 @@
     ],
     "author": "routine",
     "fixed_at": "2026-12-24T03:25:26"
+  },
+  {
+    "patch_uid": "2026-12-25-examen-message-perdu",
+    "title": "Examen : le message tapé disparaissait après un refus ou un aller-retour",
+    "node_ids": [
+      "tests/test_219_fenetre_examen_executee.py::TestDecisionImpossible::test_le_refus_est_dit_et_le_message_reste",
+      "tests/test_219_fenetre_examen_executee.py::TestDecisionImpossible::test_un_geste_impossible_est_nomme_et_rien_n_est_ecrit",
+      "tests/test_219_fenetre_examen_executee.py::TestChangerDeProposition::test_recliquer_la_meme_ne_recharge_rien",
+      "tests/test_219_fenetre_examen_executee.py::TestChangerDeProposition::test_le_message_survit_a_un_aller_retour",
+      "tests/test_219_fenetre_examen_executee.py::TestChangerDeProposition::test_le_message_survit_a_la_fermeture"
+    ],
+    "page_slug": "fenetre_examen_executee",
+    "failure_reason": "Le champ du message à l'auteur était vide après une décision refusée par le serveur, un détour par une autre proposition ou une fermeture.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "choisir() redessine tout le détail, champ compris, sans rien garder de la frappe.",
+    "fix_description": "Le message en cours est gardé par proposition et rendu à l'affichage ; seule une décision enregistrée l'efface. Re-cliquer la proposition affichée ne la recharge plus.",
+    "files_changed": [
+      "static/js/carto_examen.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-examen-decision-tardive",
+    "title": "Examen : une décision revenue tard arrachait la proposition qu'on lisait",
+    "node_ids": [
+      "tests/test_219_fenetre_examen_executee.py::TestDecisionEnCours::test_un_succes_tardif_n_arrache_pas_celle_qu_on_lit",
+      "tests/test_219_fenetre_examen_executee.py::TestDecisionEnCours::test_un_echec_tardif_non_plus"
+    ],
+    "page_slug": "fenetre_examen_executee",
+    "failure_reason": "Pendant l'enregistrement d'une décision, ouvrir une autre proposition ramenait de force ailleurs à la réponse.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La réponse rappelait choisir() sans regarder ce qui était affiché entre-temps.",
+    "fix_description": "Succès ou échec, l'écran ne change de proposition que si celle qu'on a tranchée est toujours affichée.",
+    "files_changed": [
+      "static/js/carto_examen.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-examen-file-illisible-dite-vide",
+    "title": "Examen : une file d'activités illisible passait pour « Plus rien à examiner »",
+    "node_ids": [
+      "tests/test_219_fenetre_examen_executee.py::TestPannesDeLecture::test_la_file_des_activites_illisible_est_dite",
+      "tests/test_219_fenetre_examen_executee.py::TestPannesDeLecture::test_file_illisible_et_rien_d_autre_n_est_pas_FINI",
+      "tests/test_219_fenetre_examen_executee.py::TestRefuser::test_file_partielle_tout_trancher_n_annonce_pas_la_fin"
+    ],
+    "page_slug": "fenetre_examen_executee",
+    "failure_reason": "Quand la liste des propositions d'activité ne se lisait pas, la fenêtre annonçait que tout était traité et éteignait le bandeau.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Une réponse en erreur était remplacée par une liste vide ; une coupure cachait aussi les propositions de carto.",
+    "fix_description": "La panne est annoncée, les propositions de carto restent offertes, et ni la fin ni un compte tronqué ne s'affichent.",
+    "files_changed": [
+      "static/js/carto_examen.js",
+      "Code/routes/templates/carto_examen_modal.html",
+      "Code/translations.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-examen-fermeture-pendant-decision",
+    "title": "Examen : fermer pendant l'enregistrement laissait l'ancienne carto à l'écran",
+    "node_ids": [
+      "tests/test_219_fenetre_examen_executee.py::TestAppliquer::test_fermer_pendant_l_enregistrement_recharge_quand_meme",
+      "tests/test_219_fenetre_examen_executee.py::TestFermer::test_refermee_avant_la_liste_elle_ne_charge_aucun_detail",
+      "tests/test_219_fenetre_examen_executee.py::TestFermer::test_refermee_avant_le_detail_aucun_viewer_ne_se_monte"
+    ],
+    "page_slug": "fenetre_examen_executee",
+    "failure_reason": "Une proposition appliquée après la fermeture ne rechargeait pas la page ; des viewers se montaient dans une fenêtre fermée.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le rechargement ne se décidait qu'à la fermeture, et les réponses ignoraient que la fenêtre était refermée.",
+    "fix_description": "La page se recharge à la réponse si la fenêtre est déjà fermée ; une réponse tardive n'affiche plus rien.",
+    "files_changed": [
+      "static/js/carto_examen.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-examen-ouvrir-carto-muet",
+    "title": "Examen : « Ouvrir cette carto » refusé ne disait rien",
+    "node_ids": [
+      "tests/test_219_fenetre_examen_executee.py::TestOuvrirLaCarto::test_un_echec_est_dit_et_le_bouton_revient"
+    ],
+    "page_slug": "fenetre_examen_executee",
+    "failure_reason": "Un refus ou une coupure rendait le bouton sans un mot.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Les deux branches d'échec ne faisaient que réactiver le bouton.",
+    "fix_description": "L'échec est annoncé.",
+    "files_changed": [
+      "static/js/carto_examen.js",
+      "Code/routes/templates/carto_examen_modal.html",
+      "Code/translations.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-examen-focus-et-nom",
+    "title": "Examen : focus perdu au clavier et nom d'auteur contenant « $& » déformé",
+    "node_ids": [
+      "tests/test_219_fenetre_examen_executee.py::TestChangerDeProposition::test_au_clavier_le_focus_reste_sur_la_proposition",
+      "tests/test_219_fenetre_examen_executee.py::TestDetailCarto::test_un_nom_d_auteur_a_dollar_reste_intact"
+    ],
+    "page_slug": "fenetre_examen_executee",
+    "failure_reason": "Ouvrir une proposition au clavier renvoyait en haut de la page ; « A$&B » s'affichait « A%sB ».",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La liste est redessinée à chaque choix, et replace() interprète $& dans une chaîne de remplacement.",
+    "fix_description": "Le focus est rendu à la proposition choisie ; le remplacement passe par une fonction.",
+    "files_changed": [
+      "static/js/carto_examen.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-comparaison-onglet-vue-absente",
+    "title": "Comparaison avant/après : l'onglet d'une vue absente ne menait nulle part",
+    "node_ids": [
+      "tests/test_219_fenetre_examen_executee.py::TestComparaisonSansAvant::test_l_onglet_de_la_vue_absente_disparait"
+    ],
+    "page_slug": "fenetre_examen_executee",
+    "failure_reason": "Pour une proposition sans dessin de départ, l'onglet « Avant » restait en grand format et ne réagissait pas.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La vue absente était retirée, pas son onglet.",
+    "fix_description": "L'onglet est retiré avec sa vue.",
+    "files_changed": [
+      "static/js/carto_comparaison.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-acces-tout-cocher-lignes-masquees",
+    "title": "Accès aux cartos : « tout cocher » pendant une recherche touchait les lignes masquées",
+    "node_ids": [
+      "tests/test_220_matrice_acces_executee.py::TestRecherche::test_tout_cocher_les_personnes_epargne_les_masquees",
+      "tests/test_220_matrice_acces_executee.py::TestRecherche::test_tout_cocher_les_roles_epargne_les_masques",
+      "tests/test_220_matrice_acces_executee.py::TestRecherche::test_tout_decocher_n_enleve_pas_les_masques",
+      "tests/test_220_matrice_acces_executee.py::TestRecherche::test_colonne_sans_aucune_ligne_visible_n_envoie_rien"
+    ],
+    "page_slug": "matrice_acces_executee",
+    "failure_reason": "Filtrer sur une personne puis cocher la colonne ouvrait la carto à TOUS les comptes ; décocher retirait aussi les accès invisibles.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "casesColonne() parcourait toute la liste, sans tenir compte du filtre affiché.",
+    "fix_description": "Les gestes en bloc portent sur les seules lignes visibles, avec le même filtre que l'affichage.",
+    "files_changed": [
+      "static/js/carto_acces.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-acces-etiquette-ouverte-a-tous",
+    "title": "Accès aux cartos : une carto réservée à une personne nommée s'affichait « Ouverte à tous »",
+    "node_ids": [
+      "tests/test_220_matrice_acces_executee.py::TestEtiquettes::test_nommer_quelqu_un_n_est_plus_ouverte_a_tous"
+    ],
+    "page_slug": "matrice_acces_executee",
+    "failure_reason": "L'étiquette restait « Ouverte à tous » alors que can_read refusait déjà les autres comptes.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "La matrice ne regardait que les rôles ; can_read compte aussi les personnes nommées comme une restriction.",
+    "fix_description": "L'étiquette suit la même règle que can_read.",
+    "files_changed": [
+      "Code/routes/carto_sharing.py"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-acces-case-perdue-pendant-envoi",
+    "title": "Accès aux cartos : une case cochée pendant un enregistrement n'était pas envoyée, et le focus se perdait",
+    "node_ids": [
+      "tests/test_220_matrice_acces_executee.py::TestUneCase::test_deux_cases_de_suite_partent_toutes_les_deux",
+      "tests/test_220_matrice_acces_executee.py::TestUneCase::test_au_clavier_le_focus_reste_sur_la_case"
+    ],
+    "page_slug": "matrice_acces_executee",
+    "failure_reason": "Au clavier, la seconde case était ignorée sans message, et chaque enregistrement renvoyait en haut de la page.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Un verrou abandonnait l'envoi, et tout le tableau est remplacé à chaque réponse.",
+    "fix_description": "Les envois se suivent l'un après l'autre ; le focus revient sur la même case.",
+    "files_changed": [
+      "static/js/carto_acces.js"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
+  },
+  {
+    "patch_uid": "2026-12-25-acces-pannes-et-libelles",
+    "title": "Accès aux cartos : motifs techniques, recherche en erreur après une panne, « 1 personne nommée » pour zéro",
+    "node_ids": [
+      "tests/test_220_matrice_acces_executee.py::TestPannes::test_lecture_impossible",
+      "tests/test_220_matrice_acces_executee.py::TestPannes::test_chercher_apres_une_panne_ne_leve_rien",
+      "tests/test_220_matrice_acces_executee.py::TestPannes::test_un_refus_est_dit_et_la_case_revient",
+      "tests/test_220_matrice_acces_executee.py::TestPannes::test_apres_un_refus_on_peut_recommencer",
+      "tests/test_220_matrice_acces_executee.py::TestEtiquettes::test_le_compteur_accorde",
+      "tests/test_220_matrice_acces_executee.py::TestRecherche::test_rien_ne_correspond"
+    ],
+    "page_slug": "matrice_acces_executee",
+    "failure_reason": "« Failed to fetch » ou « Unexpected token < » affichés tels quels ; TypeError en cherchant après une panne ; compteur et texte de recherche faux.",
+    "was_real_bug": true,
+    "root_cause": "app_bug",
+    "error": "Le corps de l'erreur remplaçait les données de la matrice, le message d'exception était montré, et le singulier contenait un 1 en dur.",
+    "fix_description": "Seul un motif écrit par le serveur est montré, sinon une phrase du catalogue ; l'erreur n'écrase plus les données ; libellés corrigés (la recherche porte aussi sur les personnes).",
+    "files_changed": [
+      "static/js/carto_acces.js",
+      "Code/translations.py",
+      "Code/routes/templates/carto_acces_modal.html"
+    ],
+    "author": "routine",
+    "fixed_at": "2026-12-25T03:25:06"
   }
 ]
